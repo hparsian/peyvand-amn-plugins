@@ -13,6 +13,7 @@ import {
 import {
   AUDIT_PLUGINS,
   AUDIT_ROLE_LABELS,
+  AUDIT_SEVERITY_LABELS,
   AUDIT_STATUS_LABELS,
   buildAuditStats,
   filterAuditEntries,
@@ -23,7 +24,9 @@ import {
   isValidSeverity,
   resolveDefaultSeverity,
   sanitizeAuditText,
+  verifyAuditChain,
 } from '../audit.js';
+import { loadEcosystemPlugins } from '../plugins.js';
 import {
   formatJalali,
   formatJalaliAscii,
@@ -478,20 +481,30 @@ dashboardRouter.get('/', (req: Request, res: Response) => {
       allActive: cases.filter((c) => c.status === 'فعال'),
     };
   } else if (moduleId === 'ecosystem') {
+    const ecosystemPlugins = loadEcosystemPlugins();
     moduleData = {
-      plugins: [
-        { key: 'pivand-amn-core', label: 'هستهٔ مشترک پیوند امن', active: true, version: '2.1.0', tables: '3 از 3', status: 'ok' },
-        { key: 'peyvand-amn-unified-dashboard', label: 'داشبورد یکپارچه درمانگر', active: true, version: '2.1.0', tables: '2 از 2', status: 'ok' },
-        { key: 'pivand-amn-case-file', label: 'پرونده‌های بالینی رمزنگاری‌شده', active: true, version: '2.4.0', tables: '3 از 3', status: 'ok' },
-        { key: 'pivand-amn-client-portal', label: 'پنل مراجعان و نوبت‌دهی', active: true, version: '1.11.1', tables: '3 از 3', status: 'ok' },
-        { key: 'pivand-amn-quiz-enterprise', label: 'سامانهٔ آزمون‌های روان‌شناختی', active: true, version: '2.9.5', tables: '3 از 3', status: 'ok' },
-        { key: 'pivand-amn-sms-bridge', label: 'پل پیامک و الگوهای OTP', active: Boolean(process.env.PAS_SMS_USERNAME), version: '1.4.0', tables: '1 از 1', status: process.env.PAS_SMS_USERNAME ? 'ok' : 'warn' },
-      ],
-      smsLog: store.smsLog,
+      plugins: ecosystemPlugins,
+      totalCount: ecosystemPlugins.length,
+      auditedCount: ecosystemPlugins.filter((p) => p.audited).length,
+      smsReady: Boolean(process.env.PAS_SMS_USERNAME),
     };
   } else if (moduleId === 'system_health') {
+    const chain = verifyAuditChain(store.auditLog);
+    const ecosystemPlugins = loadEcosystemPlugins();
     moduleData = {
       checks: [
+        {
+          label: 'زنجیرهٔ یکپارچگی ممیزی',
+          ok: chain.valid,
+          detail: chain.valid
+            ? `تأیید ${chain.checked} رکورد پیوسته؛ آخرین هش ${chain.latestHash.slice(0, 8) || '—'}`
+            : `ناهم‌خوانی زنجیره از رکورد #${chain.brokenId}`,
+        },
+        {
+          label: 'اکوسیستم افزونه‌ها',
+          ok: ecosystemPlugins.length > 0,
+          detail: `${ecosystemPlugins.length} افزونه شناسایی شد؛ ${ecosystemPlugins.filter((p) => p.audited).length} افزونه رویداد ممیزی می‌فرستد`,
+        },
         { label: 'محیط اجرا (Node.js)', ok: true, detail: `${process.version} (Express + EJS)` },
         { label: 'ذخیره‌سازی نشست', ok: true, detail: 'In-Memory Store (Map/Array)' },
         { label: 'کلید رمزنگاری بالینی', ok: cryptoStatus.configured, detail: cryptoStatus.source },
@@ -512,12 +525,19 @@ dashboardRouter.get('/', (req: Request, res: Response) => {
     };
   } else if (moduleId === 'audit') {
     const stats = buildAuditStats(store.auditLog, today);
+    const chain = verifyAuditChain(store.auditLog);
+    const pageSize = 150;
+    const entries = store.auditLog.slice(0, pageSize);
     moduleData = {
-      entries: store.auditLog.slice(0, 150),
+      entries,
       stats,
+      chain,
+      pageSize,
+      oldestId: entries.length ? entries[entries.length - 1].id : 0,
       plugins: Object.values(AUDIT_PLUGINS),
       roleLabels: AUDIT_ROLE_LABELS,
       statusLabels: AUDIT_STATUS_LABELS,
+      severityLabels: AUDIT_SEVERITY_LABELS,
     };
   }
 
@@ -611,9 +631,28 @@ dashboardRouter.post('/api/cases', (req: Request, res: Response) => {
 dashboardRouter.post('/api/cases/:id/intake', (req: Request, res: Response) => {
   const caseId = Number(req.params.id);
   const overwrite = Boolean(req.body.overwrite);
+
+  if (!store.cases.has(caseId)) {
+    store.recordAudit(
+      'case.intake',
+      'case',
+      caseId,
+      'denied',
+      `تلاش اعمال فرم ارزیابی روی پروندهٔ ناموجود #${caseId}`,
+      { plugin: 'pivand-amn-case-file', ip: getClientIp(req) }
+    );
+    pushFlash('error', 'پرونده یافت نشد.');
+    return res.redirect('/dashboard?module=case_files');
+  }
+
   const count = store.applyIntake(caseId, overwrite);
+  if (count === 0) {
+    pushFlash('warning', 'هیچ فیلدی از فرم ارزیابی برای اعمال وجود نداشت.');
+    return res.redirect(`/dashboard?module=case_files&case_id=${caseId}#intake`);
+  }
+
   pushFlash('success', `${toPersianDigits(count)} فیلد از فرم ارزیابی روی پرونده اعمال شد.`);
-  res.redirect(`/dashboard?module=case_files&case_id=${caseId}#intake`);
+  return res.redirect(`/dashboard?module=case_files&case_id=${caseId}#intake`);
 });
 
 // Send case reminder
@@ -849,6 +888,10 @@ dashboardRouter.post('/api/bookings/:id/reminder', (req: Request, res: Response)
     return res.redirect('/dashboard?module=appointments');
   }
   store.logSms(b.mobile, 'Booking-Reminder', `یادآور نوبت ${b.ref_id}`);
+  store.recordAudit('booking.reminder', 'booking', id, 'ok', `ارسال یادآور نوبت ${b.ref_id}`, {
+    plugin: 'pivand-amn-client-portal',
+    ip: getClientIp(req),
+  });
   pushFlash('success', `یادآور نوبت برای ${b.full_name} ارسال شد.`);
   return res.redirect('/dashboard?module=appointments');
 });
@@ -929,15 +972,29 @@ dashboardRouter.post('/api/export/cases', (req: Request, res: Response) => {
 
 // Real-time Audit Log Query API
 dashboardRouter.get('/api/audit', (req: Request, res: Response) => {
+  // خواندن گزارش ممیزی خودش یک رخداد ممیزی است؛ پیش از شمارش ثبت می‌شود تا
+  // آمار تحویلی با فهرست برگشتی هم‌خوان بماند.
+  store.recordAudit(
+    'audit.read',
+    'audit',
+    0,
+    'ok',
+    `مرور گزارش ممیزی${Number(req.query.before_id || 0) > 0 ? ' — صفحهٔ قدیمی‌تر' : ''}`,
+    { plugin: 'peyvand-amn-unified-dashboard', severity: 'info', ip: getClientIp(req) }
+  );
+
   const entries = filterAuditEntries(store.auditLog, {
     plugin: typeof req.query.plugin === 'string' ? req.query.plugin : undefined,
     status: typeof req.query.status === 'string' ? req.query.status : undefined,
     actorRole: typeof req.query.actor_role === 'string' ? req.query.actor_role : undefined,
+    severity: typeof req.query.severity === 'string' ? req.query.severity : undefined,
     q: typeof req.query.q === 'string' ? req.query.q : undefined,
     sinceId: Number(req.query.since_id || 0),
+    beforeId: Number(req.query.before_id || 0),
     limit: Number(req.query.limit || 150),
   });
   const stats = buildAuditStats(store.auditLog, todayIso());
+
   res.json({
     ok: true,
     entries,
@@ -946,14 +1003,44 @@ dashboardRouter.get('/api/audit', (req: Request, res: Response) => {
   });
 });
 
+// Audit integrity chain verification
+dashboardRouter.get('/api/audit/verify', (_req: Request, res: Response) => {
+  res.json({ ok: true, verification: verifyAuditChain(store.auditLog) });
+});
+
 // Secured Cross-Plugin Audit Event Ingestion Endpoint
 dashboardRouter.post('/api/audit/events', (req: Request, res: Response) => {
   if (!verifyAuditIngestAuth(req)) {
+    store.recordAudit(
+      'audit.ingest',
+      'audit',
+      0,
+      'denied',
+      'رد درخواست ثبت رویداد ممیزی از سوی واسط افزونه (احراز هویت نامعتبر)',
+      {
+        plugin: 'peyvand-amn-unified-dashboard',
+        actor: 'واسط افزونهٔ ناشناس',
+        actorRole: 'system',
+        severity: 'critical',
+        ip: getClientIp(req),
+      }
+    );
     return res.status(401).json({
       ok: false,
       error: 'احراز هویت ثبت رویداد ممیزی معتبر نیست.',
     });
   }
+
+  const rejectIngest = (message: string, reason: string) => {
+    store.recordAudit('audit.ingest', 'audit', 0, 'denied', reason, {
+      plugin: 'peyvand-amn-unified-dashboard',
+      actor: 'واسط افزونه',
+      actorRole: 'system',
+      severity: 'warning',
+      ip: getClientIp(req),
+    });
+    return res.status(400).json({ ok: false, error: message });
+  };
 
   const rawPlugin = typeof req.body.plugin === 'string' ? req.body.plugin.trim() : '';
   const rawAction = sanitizeAuditText(req.body.action, 64);
@@ -966,25 +1053,34 @@ dashboardRouter.post('/api/audit/events', (req: Request, res: Response) => {
   const rawDetail = sanitizeAuditText(req.body.detail, 220);
 
   if (!isValidPluginId(rawPlugin)) {
-    return res.status(400).json({ ok: false, error: 'شناسهٔ افزونهٔ بالینی معتبر نیست.' });
+    return rejectIngest(
+      'شناسهٔ افزونهٔ بالینی معتبر نیست.',
+      'رد ثبت رویداد ممیزی: شناسهٔ افزونهٔ بالینی نامعتبر'
+    );
   }
   if (!/^[a-z0-9_.-]{2,64}$/i.test(rawAction)) {
-    return res.status(400).json({ ok: false, error: 'فرمت نام رویداد معتبر نیست.' });
+    return rejectIngest('فرمت نام رویداد معتبر نیست.', 'رد ثبت رویداد ممیزی: فرمت نام رویداد نامعتبر');
   }
   if (!/^[a-z0-9_-]{2,32}$/i.test(rawEntityType)) {
-    return res.status(400).json({ ok: false, error: 'فرمت نوع موجودیت معتبر نیست.' });
+    return rejectIngest(
+      'فرمت نوع موجودیت معتبر نیست.',
+      'رد ثبت رویداد ممیزی: فرمت نوع موجودیت نامعتبر'
+    );
   }
   if (!Number.isFinite(rawEntityId) || rawEntityId < 0) {
-    return res.status(400).json({ ok: false, error: 'شناسهٔ موجودیت باید عدد غیرمنفی باشد.' });
+    return rejectIngest(
+      'شناسهٔ موجودیت باید عدد غیرمنفی باشد.',
+      'رد ثبت رویداد ممیزی: شناسهٔ موجودیت نامعتبر'
+    );
   }
   if (!isValidAuditStatus(rawStatus)) {
-    return res.status(400).json({ ok: false, error: 'وضعیت رویداد معتبر نیست.' });
+    return rejectIngest('وضعیت رویداد معتبر نیست.', 'رد ثبت رویداد ممیزی: وضعیت رویداد نامعتبر');
   }
   if (!isValidActorRole(rawActorRole)) {
-    return res.status(400).json({ ok: false, error: 'نقش کاربر معتبر نیست.' });
+    return rejectIngest('نقش کاربر معتبر نیست.', 'رد ثبت رویداد ممیزی: نقش کاربر نامعتبر');
   }
   if (!rawDetail) {
-    return res.status(400).json({ ok: false, error: 'شرح رویداد الزامی است.' });
+    return rejectIngest('شرح رویداد الزامی است.', 'رد ثبت رویداد ممیزی: شرح رویداد خالی');
   }
 
   const severity = isValidSeverity(rawSeverity)
@@ -1012,6 +1108,7 @@ dashboardRouter.post('/api/audit/export', (req: Request, res: Response) => {
     plugin: typeof req.body.plugin === 'string' ? req.body.plugin : undefined,
     status: typeof req.body.status === 'string' ? req.body.status : undefined,
     actorRole: typeof req.body.actor_role === 'string' ? req.body.actor_role : undefined,
+    severity: typeof req.body.severity === 'string' ? req.body.severity : undefined,
     q: typeof req.body.q === 'string' ? req.body.q : undefined,
     limit: 500,
   });

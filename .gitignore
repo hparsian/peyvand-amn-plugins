@@ -8,6 +8,9 @@ _analysis/
 .DS_Store
 *.log
 
+# وابستگی‌های نصب‌شدهٔ اپ پیش‌نمایش داشبورد (از lockfile بازتولید می‌شوند)
+node_modules/
+
 # ابزارهای توسعه (نصب با composer، بازتولیدپذیر از composer.lock)
 # فقط vendor ریشه؛ پوشه‌های assets/vendor داخل افزونه‌ها دارایی سلف‌هاست‌اند و باید منتشر شوند.
 /vendor/

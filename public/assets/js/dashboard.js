@@ -461,10 +461,16 @@
     var searchInput = document.getElementById('pvn-audit-search');
     var pluginSelect = document.getElementById('pvn-audit-plugin-select');
     var statusSelect = document.getElementById('pvn-audit-status-select');
+    var severitySelect = document.getElementById('pvn-audit-severity-select');
     var roleSelect = document.getElementById('pvn-audit-role-select');
     var resetBtn = document.getElementById('pvn-audit-reset');
     var countEl = document.getElementById('pvn-audit-count');
     var emptyEl = document.getElementById('pvn-audit-empty');
+    var moreBtn = document.getElementById('pvn-audit-more');
+    var moreStatusEl = document.getElementById('pvn-audit-more-status');
+    var chainBadge = document.getElementById('pvn-audit-chain-badge');
+    var chainText = document.getElementById('pvn-audit-chain-text');
+    var verifyBtn = document.getElementById('pvn-audit-verify');
 
     var statTotal = document.getElementById('pvn-audit-stat-total');
     var statToday = document.getElementById('pvn-audit-stat-today');
@@ -475,6 +481,7 @@
     var exportPlugin = document.getElementById('pvn-export-plugin');
     var exportStatus = document.getElementById('pvn-export-status');
     var exportRole = document.getElementById('pvn-export-role');
+    var exportSeverity = document.getElementById('pvn-export-severity');
     var exportQ = document.getElementById('pvn-export-q');
 
     var ROLE_LABELS = {
@@ -488,14 +495,24 @@
       denied: 'رد شده',
       error: 'خطا',
     };
+    var SEVERITY_LABELS = {
+      info: 'اطلاع',
+      notice: 'توجه',
+      warning: 'هشدار',
+      critical: 'بحرانی',
+    };
 
     var seenIds = new Set();
     var latestId = Number(rootEl.getAttribute('data-latest-id') || 0);
+    var oldestId = Number(rootEl.getAttribute('data-oldest-id') || 0);
+    var pageSize = Math.max(1, Number(rootEl.getAttribute('data-page-size') || 150));
+    var loadingOlder = false;
     Array.prototype.forEach.call(tbody.querySelectorAll('tr[data-audit-id]'), function (tr) {
       var idNum = Number(tr.getAttribute('data-audit-id') || 0);
       if (idNum > 0) {
         seenIds.add(idNum);
         if (idNum > latestId) latestId = idNum;
+        if (!oldestId || idNum < oldestId) oldestId = idNum;
       }
     });
 
@@ -510,21 +527,23 @@
       return String(val == null ? '' : val).replace(/\d/g, function (x) { return d[Number(x)]; });
     }
 
+    // زمان‌ها همان‌طور که سرور ثبت کرده نمایش داده می‌شوند؛ بدون جابه‌جایی
+    // منطقهٔ زمانی، تا ردیف تازه با ردیف رندرشدهٔ سرور یکسان بماند.
     function formatIsoToJalaliDisplay(isoDateTime) {
       var raw = String(isoDateTime || '').trim();
       if (!raw) return '—';
-      var normalized = raw.indexOf('T') === -1 ? raw.replace(' ', 'T') + 'Z' : raw;
-      var dt = new Date(normalized);
+      var m = raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}:\d{2}))?/);
+      if (!m) return toFa(raw);
+      var dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0));
       if (isNaN(dt.getTime())) return toFa(raw);
       try {
         var dateFmt = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
           year: 'numeric',
           month: '2-digit',
           day: '2-digit',
+          timeZone: 'UTC',
         }).format(dt);
-        var timeMatch = raw.match(/[T\s](\d{2}:\d{2})/);
-        var timePart = timeMatch ? toFa(timeMatch[1]) : toFa(dt.toISOString().slice(11, 16));
-        return dateFmt + ' — ' + timePart;
+        return m[4] ? dateFmt + ' — ' + toFa(m[4]) : dateFmt;
       } catch (e) {
         return toFa(raw);
       }
@@ -566,10 +585,21 @@
       tr.setAttribute('data-audit-id', String(entry.id));
       tr.setAttribute('data-plugin', String(entry.plugin || ''));
       tr.setAttribute('data-status', String(entry.status || 'ok'));
+      tr.setAttribute('data-severity', String(entry.severity || 'info'));
       tr.setAttribute('data-role', String(entry.actor_role || 'therapist'));
       tr.setAttribute(
         'data-filter-text',
-        [entry.action, entry.entity_type, entry.entity_id, entry.actor, entry.plugin_label, entry.detail, entry.correlation_id].join(' ')
+        [
+          entry.action,
+          entry.entity_type,
+          entry.entity_id,
+          entry.actor,
+          entry.plugin_label,
+          entry.severity,
+          SEVERITY_LABELS[entry.severity] || '',
+          entry.detail,
+          entry.correlation_id,
+        ].join(' ')
       );
       if (isLive) tr.className = 'is-live-new';
 
@@ -635,6 +665,15 @@
       tdStatus.appendChild(statusBadge);
       tr.appendChild(tdStatus);
 
+      var tdSeverity = document.createElement('td');
+      tdSeverity.setAttribute('data-label', 'شدت');
+      var sevBadge = document.createElement('span');
+      sevBadge.className = 'pvn-audit-sev';
+      sevBadge.setAttribute('data-severity', String(entry.severity || 'info'));
+      sevBadge.textContent = SEVERITY_LABELS[entry.severity] || entry.severity || '';
+      tdSeverity.appendChild(sevBadge);
+      tr.appendChild(tdSeverity);
+
       var tdDetail = document.createElement('td');
       tdDetail.setAttribute('data-label', 'توضیح');
       var detailWrap = document.createElement('div');
@@ -663,9 +702,18 @@
       var row = buildRow(entry, isLive);
       tbody.insertBefore(row, tbody.firstChild);
 
-      while (tbody.children.length > 250) {
+      while (tbody.children.length > 400) {
         tbody.removeChild(tbody.lastChild);
       }
+      return true;
+    }
+
+    function appendEntry(entry) {
+      if (!entry || typeof entry.id !== 'number') return false;
+      if (seenIds.has(entry.id)) return false;
+      seenIds.add(entry.id);
+      if (!oldestId || entry.id < oldestId) oldestId = entry.id;
+      tbody.appendChild(buildRow(entry, false));
       return true;
     }
 
@@ -676,10 +724,12 @@
         : String(queryRaw || '').trim().toLowerCase();
       var plugin = pluginSelect ? pluginSelect.value : '';
       var status = statusSelect ? statusSelect.value : '';
+      var severity = severitySelect ? severitySelect.value : '';
       var role = roleSelect ? roleSelect.value : '';
 
       if (exportPlugin) exportPlugin.value = plugin;
       if (exportStatus) exportStatus.value = status;
+      if (exportSeverity) exportSeverity.value = severity;
       if (exportRole) exportRole.value = role;
       if (exportQ) exportQ.value = queryRaw.trim();
 
@@ -696,18 +746,19 @@
       rows.forEach(function (tr) {
         var matchPlugin = !plugin || tr.getAttribute('data-plugin') === plugin;
         var matchStatus = !status || tr.getAttribute('data-status') === status;
+        var matchSeverity = !severity || tr.getAttribute('data-severity') === severity;
         var matchRole = !role || tr.getAttribute('data-role') === role;
         var hay = window.PUI && window.PUI.normalizeSearch
           ? window.PUI.normalizeSearch(tr.getAttribute('data-filter-text') || tr.textContent || '')
           : String(tr.textContent || '').toLowerCase();
         var matchText = !normQuery || hay.indexOf(normQuery) !== -1;
 
-        var show = matchPlugin && matchStatus && matchRole && matchText;
+        var show = matchPlugin && matchStatus && matchSeverity && matchRole && matchText;
         tr.hidden = !show;
         if (show) visible += 1;
       });
 
-      var hasFilters = Boolean(normQuery || plugin || status || role);
+      var hasFilters = Boolean(normQuery || plugin || status || severity || role);
       if (resetBtn) resetBtn.hidden = !hasFilters;
       if (countEl) {
         countEl.textContent = hasFilters
@@ -757,6 +808,7 @@
     if (searchInput) searchInput.addEventListener('input', applyFilters);
     if (pluginSelect) pluginSelect.addEventListener('change', applyFilters);
     if (statusSelect) statusSelect.addEventListener('change', applyFilters);
+    if (severitySelect) severitySelect.addEventListener('change', applyFilters);
     if (roleSelect) roleSelect.addEventListener('change', applyFilters);
 
     if (resetBtn) {
@@ -764,8 +816,86 @@
         if (searchInput) searchInput.value = '';
         if (pluginSelect) pluginSelect.value = '';
         if (statusSelect) statusSelect.value = '';
+        if (severitySelect) severitySelect.value = '';
         if (roleSelect) roleSelect.value = '';
         applyFilters();
+      });
+    }
+
+    /* ── بازبینی زنجیرهٔ یکپارچگی ──────────────────────────── */
+    function renderChainState(verification) {
+      if (!verification) return;
+      var valid = Boolean(verification.valid);
+      if (chainBadge) {
+        chainBadge.setAttribute('data-state', valid ? 'valid' : 'broken');
+        chainBadge.className = 'pas-badge ' + (valid ? 'pas-badge-good' : 'pas-badge-danger');
+        chainBadge.textContent = valid ? 'زنجیره سالم' : 'زنجیره نامعتبر';
+      }
+      if (chainText) {
+        chainText.textContent = valid
+          ? 'زنجیرهٔ هش ' + toFa(verification.checked || 0) + ' رکورد پیوسته تأیید شد؛ آخرین هش #' + String(verification.latestHash || '').slice(0, 8)
+          : 'ناهم‌خوانی در رکورد #' + toFa(verification.brokenId || 0) + ' — احتمال دست‌کاری یا حذف رکورد.';
+      }
+    }
+
+    if (verifyBtn) {
+      verifyBtn.addEventListener('click', function () {
+        verifyBtn.disabled = true;
+        var original = verifyBtn.textContent;
+        verifyBtn.textContent = 'در حال بازبینی...';
+        fetch('/api/audit/verify', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+          .then(function (r) { return r.json(); })
+          .then(function (res) {
+            renderChainState(res && res.verification);
+            toast('بازبینی زنجیرهٔ ممیزی انجام شد.', 'success');
+          })
+          .catch(function () {
+            toast('بازبینی زنجیرهٔ ممیزی ناموفق بود.', 'error');
+          })
+          .then(function () {
+            verifyBtn.disabled = false;
+            verifyBtn.textContent = original;
+          });
+      });
+    }
+
+    /* ── بارگذاری صفحه‌های قدیمی‌تر ─────────────────────────── */
+    if (moreBtn) {
+      moreBtn.addEventListener('click', function () {
+        if (loadingOlder || !oldestId) return;
+        loadingOlder = true;
+        moreBtn.disabled = true;
+        moreBtn.textContent = 'در حال بارگذاری...';
+
+        fetch('/api/audit?before_id=' + encodeURIComponent(String(oldestId)) + '&limit=' + encodeURIComponent(String(pageSize)), {
+          headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        })
+          .then(function (r) { return r.json(); })
+          .then(function (res) {
+            var entries = res && Array.isArray(res.entries) ? res.entries : [];
+            var added = 0;
+            for (var i = entries.length - 1; i >= 0; i--) {
+              if (appendEntry(entries[i])) added += 1;
+            }
+            if (res && res.stats) updateStatsUI(res.stats);
+            applyFilters();
+            if (moreStatusEl) {
+              moreStatusEl.textContent = added
+                ? toFa(added) + ' رویداد قدیمی‌تر بارگذاری شد.'
+                : 'رویداد قدیمی‌تری باقی نمانده است.';
+            }
+            if (!entries.length && moreBtn) {
+              moreBtn.hidden = true;
+            }
+          })
+          .catch(function () {
+            toast('بارگذاری رویدادهای قدیمی‌تر ناموفق بود.', 'error');
+          })
+          .then(function () {
+            loadingOlder = false;
+            moreBtn.disabled = false;
+            moreBtn.textContent = 'بارگذاری رویدادهای قدیمی‌تر';
+          });
       });
     }
 

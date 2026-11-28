@@ -1606,6 +1606,74 @@ body.pas-dashboard-page { --pvn-adminbar-h: 32px; }
     border-color: color-mix(in srgb, var(--pui-accent-line) 36%, transparent);
 }
 
+.pvn-audit-sev {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border: 1px solid var(--pui-border-soft);
+    border-radius: 6px;
+    background: var(--pui-surface-2);
+    color: var(--pui-text-muted);
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.pvn-audit-sev[data-severity="notice"] {
+    background: var(--pui-accent-soft);
+    color: var(--pui-primary);
+    border-color: color-mix(in srgb, var(--pui-primary) 20%, transparent);
+}
+
+.pvn-audit-sev[data-severity="warning"] {
+    background: var(--pui-warning-bg);
+    color: var(--pui-warning);
+    border-color: color-mix(in srgb, var(--pui-warning) 26%, transparent);
+}
+
+.pvn-audit-sev[data-severity="critical"] {
+    background: var(--pui-danger-bg);
+    color: var(--pui-danger);
+    border-color: color-mix(in srgb, var(--pui-danger) 28%, transparent);
+}
+
+.pvn-audit-chain {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--pui-s3);
+}
+
+.pvn-audit-chain__text {
+    flex: 1 1 320px;
+}
+
+.pvn-audit-chain__title {
+    margin: 0 0 4px;
+    padding: 0;
+    border: 0;
+}
+
+.pvn-audit-chain__text p {
+    margin: 0;
+}
+
+.pvn-audit-chain__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.pvn-audit-more {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-block-start: var(--pui-s4);
+}
+
 @keyframes pvn-audit-row-in {
     0% {
         background: var(--pui-accent-soft);

@@ -1,4 +1,10 @@
-<div id="pvn-audit-root" data-audit-today="<%= new Date().toISOString().slice(0, 10) %>" data-latest-id="<%= data.entries.length ? data.entries[0].id : 0 %>">
+<div
+  id="pvn-audit-root"
+  data-audit-today="<%= new Date().toISOString().slice(0, 10) %>"
+  data-latest-id="<%= data.entries.length ? data.entries[0].id : 0 %>"
+  data-oldest-id="<%= data.oldestId || 0 %>"
+  data-page-size="<%= data.pageSize || 150 %>"
+>
   <section class="pas-card">
     <div class="pvn-audit-head">
       <div class="pvn-audit-head__info">
@@ -22,6 +28,7 @@
           <input type="hidden" name="plugin" id="pvn-export-plugin" value="" />
           <input type="hidden" name="status" id="pvn-export-status" value="" />
           <input type="hidden" name="actor_role" id="pvn-export-role" value="" />
+          <input type="hidden" name="severity" id="pvn-export-severity" value="" />
           <input type="hidden" name="q" id="pvn-export-q" value="" />
           <button type="submit" class="pas-btn pas-btn-sm pas-btn-primary">خروجی CSV</button>
         </form>
@@ -44,6 +51,28 @@
       <div class="pas-stat">
         <span class="pas-stat-value pui-num" id="pvn-audit-stat-plugins"><%= h.persianNum(data.stats.activePluginsCount) %></span>
         <span class="pas-stat-label">افزونهٔ فعال در ممیزی</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="pas-card">
+    <div class="pvn-audit-chain">
+      <div class="pvn-audit-chain__text">
+        <h3 class="pas-card-title pvn-audit-chain__title">زنجیرهٔ یکپارچگی ممیزی</h3>
+        <p class="pas-muted" id="pvn-audit-chain-text">
+          <% if (data.chain.valid) { %>
+            زنجیرهٔ هش <span class="pui-num"><%= h.persianNum(data.chain.checked) %></span> رکورد پیوسته تأیید شد؛ آخرین هش
+            <code class="pvn-audit-hash" dir="ltr">#<%= data.chain.latestHash.slice(0, 8) %></code>
+          <% } else { %>
+            ناهم‌خوانی در رکورد <span class="pui-num">#<%= h.persianNum(data.chain.brokenId || 0) %></span> — احتمال دست‌کاری یا حذف رکورد.
+          <% } %>
+        </p>
+      </div>
+      <div class="pvn-audit-chain__actions">
+        <span class="pas-badge <%= data.chain.valid ? 'pas-badge-good' : 'pas-badge-danger' %>" id="pvn-audit-chain-badge" data-state="<%= data.chain.valid ? 'valid' : 'broken' %>">
+          <%= data.chain.valid ? 'زنجیره سالم' : 'زنجیره نامعتبر' %>
+        </span>
+        <button type="button" class="pas-btn pas-btn-sm" id="pvn-audit-verify">بازبینی زنجیره</button>
       </div>
     </div>
   </section>
@@ -87,6 +116,14 @@
         <option value="error">خطا (error)</option>
       </select>
 
+      <select class="pas-select pvn-audit-filters__select" id="pvn-audit-severity-select" aria-label="فیلتر شدت">
+        <option value="">همهٔ شدت‌ها</option>
+        <option value="info">اطلاع</option>
+        <option value="notice">توجه</option>
+        <option value="warning">هشدار</option>
+        <option value="critical">بحرانی</option>
+      </select>
+
       <select class="pas-select pvn-audit-filters__select" id="pvn-audit-role-select" aria-label="فیلتر نقش">
         <option value="">همهٔ نقش‌ها</option>
         <option value="therapist">درمانگر</option>
@@ -109,6 +146,7 @@
             <th>موجودیت</th>
             <th>کاربر</th>
             <th>نتیجه</th>
+            <th>شدت</th>
             <th>توضیح و یکپارچگی</th>
           </tr>
         </thead>
@@ -117,6 +155,7 @@
             const statusClass = e.status === 'ok' ? 'pas-badge-good' : (e.status === 'denied' ? 'pas-badge-warn' : 'pas-badge-danger');
             const statusText = data.statusLabels[e.status] || e.status;
             const roleText = data.roleLabels[e.actor_role] || e.actor_role;
+            const severityText = data.severityLabels[e.severity] || e.severity;
             let entityHref = '';
             if (e.entity_type === 'case' && e.entity_id > 0) entityHref = '/dashboard?module=case_files&case_id=' + e.entity_id;
             else if (e.entity_type === 'assessment') entityHref = '/dashboard?module=assessments';
@@ -127,8 +166,9 @@
               data-audit-id="<%= e.id %>"
               data-plugin="<%= e.plugin %>"
               data-status="<%= e.status %>"
+              data-severity="<%= e.severity %>"
               data-role="<%= e.actor_role %>"
-              data-filter-text="<%= [e.action, e.entity_type, e.entity_id, e.actor, e.plugin_label, e.detail, e.correlation_id].join(' ') %>"
+              data-filter-text="<%= [e.action, e.entity_type, e.entity_id, e.actor, e.plugin_label, e.severity, severityText, e.detail, e.correlation_id].join(' ') %>"
             >
               <td data-label="زمان" class="pui-num"><%= h.jalaliDateTime(e.created_at) %></td>
               <td data-label="افزونه"><span class="pas-badge pvn-audit-plugin-tag"><%= e.plugin_label %></span></td>
@@ -147,6 +187,7 @@
                 </div>
               </td>
               <td data-label="نتیجه"><span class="pas-badge <%= statusClass %>"><%= statusText %></span></td>
+              <td data-label="شدت"><span class="pvn-audit-sev" data-severity="<%= e.severity %>"><%= severityText %></span></td>
               <td data-label="توضیح">
                 <div class="pvn-audit-detail">
                   <span><%= e.detail %></span>
@@ -159,5 +200,10 @@
       </table>
     </div>
     <p class="pas-empty pas-card-gap" id="pvn-audit-empty" hidden>رویدادی با فیلترهای انتخاب‌شده یافت نشد.</p>
+
+    <div class="pvn-audit-more">
+      <button type="button" class="pas-btn pas-btn-sm" id="pvn-audit-more">بارگذاری رویدادهای قدیمی‌تر</button>
+      <span class="pas-muted" id="pvn-audit-more-status" role="status" aria-live="polite"></span>
+    </div>
   </section>
 </div>

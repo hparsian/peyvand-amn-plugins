@@ -117,13 +117,32 @@ export interface AuditStats {
   byStatus: Record<AuditStatus, number>;
 }
 
+export const AUDIT_SEVERITY_LABELS: Record<AuditSeverity, string> = {
+  info: 'اطلاع',
+  notice: 'توجه',
+  warning: 'هشدار',
+  critical: 'بحرانی',
+};
+
 export interface AuditFilterOptions {
   plugin?: string;
   status?: string;
   actorRole?: string;
+  severity?: string;
   q?: string;
   sinceId?: number;
+  beforeId?: number;
   limit?: number;
+}
+
+export interface AuditChainVerification {
+  valid: boolean;
+  checked: number;
+  brokenId: number | null;
+  windowStartId: number | null;
+  latestId: number | null;
+  latestHash: string;
+  verifiedAt: string;
 }
 
 class AuditEventBus extends EventEmitter {}
@@ -241,15 +260,19 @@ export function filterAuditEntries(entries: AuditEntry[], opts: AuditFilterOptio
   const plugin = sanitizeAuditText(opts.plugin || '', 64);
   const status = sanitizeAuditText(opts.status || '', 16);
   const actorRole = sanitizeAuditText(opts.actorRole || '', 16);
+  const severity = sanitizeAuditText(opts.severity || '', 16);
   const q = sanitizeAuditText(opts.q || '', 120).toLowerCase();
   const sinceId = Number(opts.sinceId || 0);
+  const beforeId = Number(opts.beforeId || 0);
   const limit = Math.max(1, Math.min(500, Number(opts.limit || 200)));
 
   const filtered = entries.filter((e) => {
     if (sinceId > 0 && e.id <= sinceId) return false;
+    if (beforeId > 0 && e.id >= beforeId) return false;
     if (plugin && e.plugin !== plugin) return false;
     if (status && e.status !== status) return false;
     if (actorRole && e.actor_role !== actorRole) return false;
+    if (severity && e.severity !== severity) return false;
     if (q) {
       const hay = `${e.action} ${e.entity_type} ${e.entity_id} ${e.actor} ${e.plugin_label} ${e.detail} ${e.correlation_id}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -258,6 +281,54 @@ export function filterAuditEntries(entries: AuditEntry[], opts: AuditFilterOptio
   });
 
   return filtered.slice(0, limit);
+}
+
+/**
+ * زنجیرهٔ هش ممیزی را بازبینی می‌کند.
+ *
+ * هر رکورد هش خود را از هش رکورد قبلی می‌سازد؛ بنابراین تغییر یا حذف یک
+ * رکورد، همهٔ هش‌های بعدی را نامعتبر می‌کند. قدیمی‌ترین رکورد نگه‌داری‌شده
+ * (پنجرهٔ حافظه) هش قبلی‌اش را از دست داده است، پس بازبینی از دومین رکورد
+ * نگه‌داری‌شده آغاز می‌شود.
+ */
+export function verifyAuditChain(entries: AuditEntry[]): AuditChainVerification {
+  const ascending = entries.slice().sort((a, b) => a.id - b.id);
+  const verifiedAt = new Date().toISOString().replace('T', ' ').slice(0, 19);
+
+  if (!ascending.length) {
+    return {
+      valid: true,
+      checked: 0,
+      brokenId: null,
+      windowStartId: null,
+      latestId: null,
+      latestHash: '',
+      verifiedAt,
+    };
+  }
+
+  let checked = 0;
+  let brokenId: number | null = null;
+  for (let i = 1; i < ascending.length; i++) {
+    const prev = ascending[i - 1];
+    const cur = ascending[i];
+    checked++;
+    if (computeAuditDigest(prev.integrity_hash, cur) !== cur.integrity_hash) {
+      brokenId = cur.id;
+      break;
+    }
+  }
+
+  const latest = ascending[ascending.length - 1];
+  return {
+    valid: brokenId === null,
+    checked,
+    brokenId,
+    windowStartId: ascending[0].id,
+    latestId: latest.id,
+    latestHash: latest.integrity_hash,
+    verifiedAt,
+  };
 }
 
 export function isValidPluginId(value: string): value is AuditPluginId {

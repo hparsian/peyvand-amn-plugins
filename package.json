@@ -1,6 +1,6 @@
 {
   "name": "peyvand-amn-plugins",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Peyvand Amn clinical dashboard, encrypted case files, assessments, and client portal",
   "type": "module",
   "scripts": {

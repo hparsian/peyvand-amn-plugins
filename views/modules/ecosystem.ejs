@@ -1,5 +1,10 @@
 <section class="pas-card">
   <h2 class="pas-card-title">وضعیت ماژول‌های اکوسیستم پیوند امن</h2>
+  <p class="pas-muted">
+    <span class="pui-num"><%= h.persianNum(data.totalCount) %></span> افزونه از سورس مخزن شناسایی شد؛
+    <span class="pui-num"><%= h.persianNum(data.auditedCount) %></span> افزونه رویدادهای خود را به کنسول ممیزی می‌فرستد.
+    نسخه‌ها مستقیم از هدر افزونه‌ها خوانده می‌شوند.
+  </p>
   <div class="pui-filter-bar">
     <div class="pui-filter-bar__search">
       <span class="pui-filter-bar__icon" aria-hidden="true">
@@ -11,15 +16,18 @@
   </div>
   <div class="pas-table-wrap">
     <table class="pas-table">
-      <thead><tr><th>ماژول</th><th>وضعیت</th><th>نسخه</th><th>جداول</th><th>سلامت</th></tr></thead>
+      <thead><tr><th>ماژول</th><th>نسخه</th><th>گزارش ممیزی</th><th>سلامت بسته</th></tr></thead>
       <tbody id="pvn-eco-tbody">
         <% data.plugins.forEach(function(p) { %>
           <tr>
             <td data-label="ماژول"><strong><%= p.label %></strong><br /><code dir="ltr"><%= p.key %></code></td>
-            <td data-label="وضعیت"><%= p.active ? 'فعال' : 'حالت پیش‌نمایش' %></td>
             <td data-label="نسخه" class="pui-num" dir="ltr"><%= p.version %></td>
-            <td data-label="جداول" class="pui-num"><%= p.tables %></td>
-            <td data-label="سلامت"><span class="pas-badge <%= p.status === 'ok' ? 'pas-badge-good' : 'pas-badge-warn' %>"><%= p.status === 'ok' ? 'سالم' : 'نیازمند بررسی' %></span></td>
+            <td data-label="گزارش ممیزی">
+              <span class="pas-badge <%= p.audited ? 'pas-badge-good' : 'pas-badge-muted' %>"><%= p.auditLabel %></span>
+            </td>
+            <td data-label="سلامت">
+              <span class="pas-badge <%= p.health === 'ok' ? 'pas-badge-good' : 'pas-badge-warn' %>"><%= p.health === 'ok' ? 'سالم' : 'نیازمند بررسی' %></span>
+            </td>
           </tr>
         <% }); %>
       </tbody>
