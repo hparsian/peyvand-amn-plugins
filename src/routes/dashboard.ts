@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Router, Request, Response } from 'express';
 import {
   store,
@@ -9,6 +10,20 @@ import {
   QUIZZES,
   getEncryptionStatus,
 } from '../store.js';
+import {
+  AUDIT_PLUGINS,
+  AUDIT_ROLE_LABELS,
+  AUDIT_STATUS_LABELS,
+  buildAuditStats,
+  filterAuditEntries,
+  getClientIp,
+  isValidActorRole,
+  isValidAuditStatus,
+  isValidPluginId,
+  isValidSeverity,
+  resolveDefaultSeverity,
+  sanitizeAuditText,
+} from '../audit.js';
 import {
   formatJalali,
   formatJalaliAscii,
@@ -25,6 +40,61 @@ import {
 import { renderSvg, NAV_GROUPS, MODULE_META } from '../icons.js';
 
 export const dashboardRouter = Router();
+
+function safeTokenEquals(a: string, b: string): boolean {
+  const ha = crypto.createHash('sha256').update(a).digest();
+  const hb = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
+function isSameOriginBrowserRequest(req: Request): boolean {
+  const xrw = req.headers['x-requested-with'];
+  if (String(xrw || '').toLowerCase() !== 'xmlhttprequest') {
+    return false;
+  }
+  const forwardedHost = req.headers['x-forwarded-host'];
+  const expectedHost = Array.isArray(forwardedHost)
+    ? forwardedHost[0]
+    : typeof forwardedHost === 'string' && forwardedHost.trim()
+      ? forwardedHost.split(',')[0].trim()
+      : req.headers.host || '';
+  if (!expectedHost) {
+    return false;
+  }
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && origin.trim()) {
+    try {
+      return new URL(origin).host === expectedHost;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+function verifyAuditIngestAuth(req: Request): boolean {
+  const envSecret = (process.env.AUDIT_INGEST_SECRET || '').trim();
+  const headerSecret =
+    typeof req.headers['x-audit-secret'] === 'string'
+      ? req.headers['x-audit-secret'].trim()
+      : '';
+  const authHeader =
+    typeof req.headers.authorization === 'string'
+      ? req.headers.authorization.trim()
+      : '';
+  const bearerToken = authHeader.toLowerCase().startsWith('bearer ')
+    ? authHeader.slice(7).trim()
+    : '';
+  const providedSecret = headerSecret || bearerToken;
+
+  if (envSecret.length > 0 && providedSecret.length > 0) {
+    return safeTokenEquals(providedSecret, envSecret);
+  }
+  if (isSameOriginBrowserRequest(req)) {
+    return true;
+  }
+  return false;
+}
 
 interface FlashMessage {
   type: 'success' | 'warning' | 'error' | 'info';
@@ -140,6 +210,21 @@ dashboardRouter.get('/', (req: Request, res: Response) => {
     const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
     const searchType = typeof req.query.type === 'string' ? req.query.type : 'client_id';
     const selectedClient = clientIdParam ? store.clients.get(clientIdParam) ?? null : null;
+    const ip = getClientIp(req);
+
+    if (clientIdParam) {
+      const numericId = Number(clientIdParam.replace(/\D/g, '')) || 0;
+      store.recordAudit(
+        'patient.view',
+        'patient',
+        numericId,
+        selectedClient ? 'ok' : 'denied',
+        selectedClient
+          ? `مشاهدهٔ مشخصات هویت ${selectedClient.client_id}`
+          : `درخواست مشاهدهٔ شناسهٔ نامعتبر ${sanitizeAuditText(clientIdParam, 32)}`,
+        { plugin: 'pivand-amn-core', ip }
+      );
+    }
 
     let searchResult = null;
     if (query) {
@@ -153,6 +238,16 @@ dashboardRouter.get('/', (req: Request, res: Response) => {
           }
         }
       }
+      store.recordAudit(
+        'patient.search',
+        'patient',
+        0,
+        searchResult ? 'ok' : 'error',
+        searchResult
+          ? `جست‌وجوی موفق در رجیستری هویت (${sanitizeAuditText(searchType, 16)})`
+          : `جست‌وجوی بدون نتیجه در رجیستری (${sanitizeAuditText(searchType, 16)})`,
+        { plugin: 'pivand-amn-core', ip }
+      );
     }
 
     moduleData = {
@@ -166,6 +261,21 @@ dashboardRouter.get('/', (req: Request, res: Response) => {
     const isNew = req.query.new === '1';
     const caseId = Number(req.query.case_id || 0);
     const selectedCase = caseId > 0 ? store.cases.get(caseId) ?? null : null;
+    const ip = getClientIp(req);
+
+    if (caseId > 0) {
+      store.recordAudit(
+        'case.view',
+        'case',
+        caseId,
+        selectedCase ? 'ok' : 'denied',
+        selectedCase
+          ? `مشاهدهٔ پروندهٔ مجاز #${selectedCase.id}`
+          : `تلاش دسترسی به پروندهٔ ناموجود #${caseId}`,
+        { plugin: 'pivand-amn-case-file', ip }
+      );
+    }
+
     const caseNotes = selectedCase ? store.notes.get(selectedCase.id) ?? [] : [];
     const noteHistories: Record<number, ReturnType<typeof store.noteHistory.get>> = {};
     for (const n of caseNotes) {
@@ -197,12 +307,24 @@ dashboardRouter.get('/', (req: Request, res: Response) => {
     const statusFilter = typeof req.query.status === 'string' ? req.query.status : '';
     const invitationId = Number(req.query.invitation_id || 0);
     const attemptId = Number(req.query.attempt_id || 0);
+    const ip = getClientIp(req);
 
     const invitation = invitationId > 0 ? store.invitations.find((i) => i.id === invitationId) ?? null : null;
     const report =
       invitation && attemptId > 0
         ? store.scores.find((s) => s.attempt_id === attemptId && s.client_phone === invitation.client_phone) ?? null
         : null;
+
+    if (report) {
+      store.recordAudit(
+        'assessment.report',
+        'assessment',
+        report.attempt_id,
+        'ok',
+        `مشاهدهٔ گزارش ${report.quiz_id.toUpperCase()} — ${report.client_name}`,
+        { plugin: 'pivand-amn-quiz-enterprise', ip }
+      );
+    }
 
     const trendScores = invitation
       ? store.scores.filter((s) => s.client_phone === invitation.client_phone)
@@ -389,8 +511,13 @@ dashboardRouter.get('/', (req: Request, res: Response) => {
       ],
     };
   } else if (moduleId === 'audit') {
+    const stats = buildAuditStats(store.auditLog, today);
     moduleData = {
-      entries: store.auditLog,
+      entries: store.auditLog.slice(0, 150),
+      stats,
+      plugins: Object.values(AUDIT_PLUGINS),
+      roleLabels: AUDIT_ROLE_LABELS,
+      statusLabels: AUDIT_STATUS_LABELS,
     };
   }
 
@@ -511,13 +638,22 @@ dashboardRouter.post('/api/notes/save', (req: Request, res: Response) => {
   const sessionDateRaw = String(req.body.session_date || '');
   const sessionNumber = Number(req.body.session_number || 0);
   const content = String(req.body.content || '').trim();
+  const ip = getClientIp(req);
 
   if (!content) {
+    store.recordAudit('note.save', 'note', noteId, 'error', 'تلاش ثبت یادداشت خالی در پرونده', {
+      plugin: 'pivand-amn-case-file',
+      ip,
+    });
     return res.status(400).json({ success: false, data: { message: 'متن یادداشت نمی‌تواند خالی باشد.' } });
   }
   const isoDate = parseJalaliInputToIso(sessionDateRaw) ?? todayIso();
   const saved = store.saveNote(caseId, noteId, isoDate, sessionNumber, content);
   if (!saved) {
+    store.recordAudit('note.save', 'note', noteId, 'denied', `پرونده یا یادداشت مجاز یافت نشد (#${caseId})`, {
+      plugin: 'pivand-amn-case-file',
+      ip,
+    });
     return res.status(404).json({ success: false, data: { message: 'پرونده یا یادداشت یافت نشد.' } });
   }
   return res.json({
@@ -534,6 +670,10 @@ dashboardRouter.post('/api/notes/delete', (req: Request, res: Response) => {
   const noteId = Number(req.body.note_id || 0);
   const ok = store.deleteNote(caseId, noteId);
   if (!ok) {
+    store.recordAudit('note.delete', 'note', noteId, 'denied', `حذف ناموفق یادداشت در پرونده #${caseId}`, {
+      plugin: 'pivand-amn-case-file',
+      ip: getClientIp(req),
+    });
     return res.status(404).json({ success: false, data: { message: 'یادداشت یافت نشد.' } });
   }
   return res.json({ success: true, data: { message: 'یادداشت با موفقیت حذف شد.' } });
@@ -544,6 +684,10 @@ dashboardRouter.post('/api/notes/restore', (req: Request, res: Response) => {
   const historyId = Number(req.body.history_id || 0);
   const ok = store.restoreNote(caseId, historyId);
   if (!ok) {
+    store.recordAudit('note.restore', 'note', historyId, 'denied', `بازگردانی ناموفق نسخه در پرونده #${caseId}`, {
+      plugin: 'pivand-amn-case-file',
+      ip: getClientIp(req),
+    });
     return res.status(404).json({ success: false, data: { message: 'نسخهٔ انتخاب‌شده یافت نشد.' } });
   }
   return res.json({ success: true, data: { message: 'نسخهٔ قبلی یادداشت بازگردانی شد.' } });
@@ -564,7 +708,7 @@ dashboardRouter.post('/api/assessments/invite', (req: Request, res: Response) =>
 
   store.createInvitation(quizId, clientName, clientPhone, clientEmail, expiryDays);
   if (req.body.notify) {
-    store.logSms(clientPhone, 'Assessment-Invite', `ارسال دعوت آزمون ${quizId}`);
+    store.logSms(clientPhone, 'Assessment-Invite', `ارسال دعوت آزمون ${quizId}`, getClientIp(req));
   }
   pushFlash('success', 'دعوت‌نامهٔ آزمون با موفقیت ساخته شد.');
   return res.redirect('/dashboard?module=assessments');
@@ -577,7 +721,11 @@ dashboardRouter.post('/api/assessments/:id/notify', (req: Request, res: Response
     pushFlash('error', 'دعوت‌نامه مورد نظر یافت نشد.');
     return res.redirect('/dashboard?module=assessments');
   }
-  store.logSms(inv.client_phone, 'Assessment-Invite', `ارسال مجدد دعوت #${id}`);
+  store.logSms(inv.client_phone, 'Assessment-Invite', `ارسال مجدد دعوت #${id}`, getClientIp(req));
+  store.recordAudit('assessment.notify', 'assessment', id, 'ok', `ارسال مجدد دعوت آزمون برای ${inv.client_name}`, {
+    plugin: 'pivand-amn-quiz-enterprise',
+    ip: getClientIp(req),
+  });
   pushFlash('success', `دعوت‌نامه دوباره برای ${inv.client_name} ارسال شد.`);
   return res.redirect('/dashboard?module=assessments');
 });
@@ -590,7 +738,10 @@ dashboardRouter.post('/api/assessments/:id/revoke', (req: Request, res: Response
     return res.redirect('/dashboard?module=assessments');
   }
   inv.status = 'revoked';
-  store.recordAudit('assessment.revoke', 'assessment', id, 'ok', 'ابطال دعوت‌نامهٔ آزمون');
+  store.recordAudit('assessment.revoke', 'assessment', id, 'ok', 'ابطال دعوت‌نامهٔ آزمون', {
+    plugin: 'pivand-amn-quiz-enterprise',
+    ip: getClientIp(req),
+  });
   pushFlash('warning', 'دعوت‌نامه باطل شد.');
   return res.redirect('/dashboard?module=assessments');
 });
@@ -719,6 +870,14 @@ dashboardRouter.post('/api/bookings/:id/delete', (req: Request, res: Response) =
 dashboardRouter.post('/api/notifications/read', (req: Request, res: Response) => {
   const id = Number(req.body.notification_id || 0);
   store.markNotificationRead(id > 0 ? id : undefined);
+  store.recordAudit(
+    'notification.read',
+    'notification',
+    id > 0 ? id : 0,
+    'ok',
+    id > 0 ? `علامت‌گذاری اعلان #${id} به عنوان خوانده‌شده` : 'خوانده‌شدن همهٔ اعلان‌ها',
+    { plugin: 'peyvand-amn-unified-dashboard', ip: getClientIp(req) }
+  );
   res.json({ success: true });
 });
 
@@ -733,7 +892,10 @@ dashboardRouter.post('/api/settings', (req: Request, res: Response) => {
     enable_notifications: Boolean(req.body.enable_notifications),
     delete_data_on_uninstall: Boolean(req.body.delete_data_on_uninstall),
   };
-  store.recordAudit('settings.save', 'settings', 0, 'ok', 'ذخیرهٔ تنظیمات داشبورد');
+  store.recordAudit('settings.save', 'settings', 0, 'ok', 'ذخیرهٔ تنظیمات داشبورد', {
+    plugin: 'peyvand-amn-unified-dashboard',
+    ip: getClientIp(req),
+  });
   pushFlash('success', 'تنظیمات داشبورد ذخیره شد.');
   res.redirect('/dashboard?module=settings');
 });
@@ -747,7 +909,7 @@ function csvCell(value: unknown): string {
 }
 
 // CSV export (de-identified clinical metrics)
-dashboardRouter.post('/api/export/cases', (_req: Request, res: Response) => {
+dashboardRouter.post('/api/export/cases', (req: Request, res: Response) => {
   const header = 'case_id,status,therapist,notes_count,updated_at\n';
   const rows = Array.from(store.cases.values())
     .map((c) => {
@@ -756,8 +918,130 @@ dashboardRouter.post('/api/export/cases', (_req: Request, res: Response) => {
     })
     .join('\n');
 
-  store.recordAudit('export.cases', 'report', 0, 'ok', 'دریافت خروجی CSV پرونده‌ها');
+  store.recordAudit('export.cases', 'report', 0, 'ok', 'دریافت خروجی CSV پرونده‌ها', {
+    plugin: 'peyvand-amn-unified-dashboard',
+    ip: getClientIp(req),
+  });
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="peyvand-amn-cases.csv"');
+  res.send(`\uFEFF${header}${rows}\n`);
+});
+
+// Real-time Audit Log Query API
+dashboardRouter.get('/api/audit', (req: Request, res: Response) => {
+  const entries = filterAuditEntries(store.auditLog, {
+    plugin: typeof req.query.plugin === 'string' ? req.query.plugin : undefined,
+    status: typeof req.query.status === 'string' ? req.query.status : undefined,
+    actorRole: typeof req.query.actor_role === 'string' ? req.query.actor_role : undefined,
+    q: typeof req.query.q === 'string' ? req.query.q : undefined,
+    sinceId: Number(req.query.since_id || 0),
+    limit: Number(req.query.limit || 150),
+  });
+  const stats = buildAuditStats(store.auditLog, todayIso());
+  res.json({
+    ok: true,
+    entries,
+    total: store.auditLog.length,
+    stats,
+  });
+});
+
+// Secured Cross-Plugin Audit Event Ingestion Endpoint
+dashboardRouter.post('/api/audit/events', (req: Request, res: Response) => {
+  if (!verifyAuditIngestAuth(req)) {
+    return res.status(401).json({
+      ok: false,
+      error: 'احراز هویت ثبت رویداد ممیزی معتبر نیست.',
+    });
+  }
+
+  const rawPlugin = typeof req.body.plugin === 'string' ? req.body.plugin.trim() : '';
+  const rawAction = sanitizeAuditText(req.body.action, 64);
+  const rawEntityType = sanitizeAuditText(req.body.entity_type, 32);
+  const rawEntityId = Number(req.body.entity_id ?? 0);
+  const rawStatus = typeof req.body.status === 'string' ? req.body.status.trim() : 'ok';
+  const rawActorRole = typeof req.body.actor_role === 'string' ? req.body.actor_role.trim() : 'therapist';
+  const rawSeverity = typeof req.body.severity === 'string' ? req.body.severity.trim() : '';
+  const rawActor = sanitizeAuditText(req.body.actor, 80);
+  const rawDetail = sanitizeAuditText(req.body.detail, 220);
+
+  if (!isValidPluginId(rawPlugin)) {
+    return res.status(400).json({ ok: false, error: 'شناسهٔ افزونهٔ بالینی معتبر نیست.' });
+  }
+  if (!/^[a-z0-9_.-]{2,64}$/i.test(rawAction)) {
+    return res.status(400).json({ ok: false, error: 'فرمت نام رویداد معتبر نیست.' });
+  }
+  if (!/^[a-z0-9_-]{2,32}$/i.test(rawEntityType)) {
+    return res.status(400).json({ ok: false, error: 'فرمت نوع موجودیت معتبر نیست.' });
+  }
+  if (!Number.isFinite(rawEntityId) || rawEntityId < 0) {
+    return res.status(400).json({ ok: false, error: 'شناسهٔ موجودیت باید عدد غیرمنفی باشد.' });
+  }
+  if (!isValidAuditStatus(rawStatus)) {
+    return res.status(400).json({ ok: false, error: 'وضعیت رویداد معتبر نیست.' });
+  }
+  if (!isValidActorRole(rawActorRole)) {
+    return res.status(400).json({ ok: false, error: 'نقش کاربر معتبر نیست.' });
+  }
+  if (!rawDetail) {
+    return res.status(400).json({ ok: false, error: 'شرح رویداد الزامی است.' });
+  }
+
+  const severity = isValidSeverity(rawSeverity)
+    ? rawSeverity
+    : resolveDefaultSeverity(rawAction, rawStatus);
+
+  const entry = store.recordAudit(rawAction, rawEntityType, Math.trunc(rawEntityId), rawStatus, rawDetail, {
+    plugin: rawPlugin,
+    actor: rawActor || 'درمانگر سامانه',
+    actorRole: rawActorRole,
+    severity,
+    ip: getClientIp(req),
+  });
+
+  return res.status(201).json({
+    ok: true,
+    entry,
+    stats: buildAuditStats(store.auditLog, todayIso()),
+  });
+});
+
+// Audit Log CSV Export (formula-injection safe, de-identified metadata only)
+dashboardRouter.post('/api/audit/export', (req: Request, res: Response) => {
+  const filtered = filterAuditEntries(store.auditLog, {
+    plugin: typeof req.body.plugin === 'string' ? req.body.plugin : undefined,
+    status: typeof req.body.status === 'string' ? req.body.status : undefined,
+    actorRole: typeof req.body.actor_role === 'string' ? req.body.actor_role : undefined,
+    q: typeof req.body.q === 'string' ? req.body.q : undefined,
+    limit: 500,
+  });
+
+  const header = 'id,created_at,plugin,action,entity_type,entity_id,actor,actor_role,status,severity,detail,integrity_hash\n';
+  const rows = filtered
+    .map((e) =>
+      [
+        e.id,
+        csvCell(e.created_at),
+        csvCell(e.plugin),
+        csvCell(e.action),
+        csvCell(e.entity_type),
+        e.entity_id,
+        csvCell(e.actor),
+        csvCell(e.actor_role),
+        csvCell(e.status),
+        csvCell(e.severity),
+        csvCell(e.detail),
+        csvCell(e.integrity_hash),
+      ].join(',')
+    )
+    .join('\n');
+
+  store.recordAudit('export.audit', 'audit', filtered.length, 'ok', `دریافت خروجی CSV گزارش ممیزی (${filtered.length} ردیف)`, {
+    plugin: 'peyvand-amn-unified-dashboard',
+    ip: getClientIp(req),
+  });
+
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="peyvand-amn-audit-log.csv"');
   res.send(`\uFEFF${header}${rows}\n`);
 });

@@ -448,5 +448,428 @@
       });
   });
 
+  /* ── کنسول زندهٔ ممیزی بالینی (WebSocket) ────────────────── */
+  function initRealtimeAudit() {
+    var rootEl = document.getElementById('pvn-audit-root');
+    var tbody = document.getElementById('pvn-audit-tbody');
+    if (!rootEl || !tbody) return;
+
+    var connBadge = document.getElementById('pvn-audit-conn');
+    var connText = document.getElementById('pvn-audit-conn-text');
+    var observersNum = document.getElementById('pvn-audit-observers-num');
+    var pauseBtn = document.getElementById('pvn-audit-pause');
+    var searchInput = document.getElementById('pvn-audit-search');
+    var pluginSelect = document.getElementById('pvn-audit-plugin-select');
+    var statusSelect = document.getElementById('pvn-audit-status-select');
+    var roleSelect = document.getElementById('pvn-audit-role-select');
+    var resetBtn = document.getElementById('pvn-audit-reset');
+    var countEl = document.getElementById('pvn-audit-count');
+    var emptyEl = document.getElementById('pvn-audit-empty');
+
+    var statTotal = document.getElementById('pvn-audit-stat-total');
+    var statToday = document.getElementById('pvn-audit-stat-today');
+    var statAlerts = document.getElementById('pvn-audit-stat-alerts');
+    var statPlugins = document.getElementById('pvn-audit-stat-plugins');
+    var countAllChip = document.getElementById('pvn-plugin-count-all');
+
+    var exportPlugin = document.getElementById('pvn-export-plugin');
+    var exportStatus = document.getElementById('pvn-export-status');
+    var exportRole = document.getElementById('pvn-export-role');
+    var exportQ = document.getElementById('pvn-export-q');
+
+    var ROLE_LABELS = {
+      therapist: 'درمانگر',
+      client: 'مراجع',
+      admin: 'مدیر کلینیک',
+      system: 'سیستم',
+    };
+    var STATUS_LABELS = {
+      ok: 'موفق',
+      denied: 'رد شده',
+      error: 'خطا',
+    };
+
+    var seenIds = new Set();
+    var latestId = Number(rootEl.getAttribute('data-latest-id') || 0);
+    Array.prototype.forEach.call(tbody.querySelectorAll('tr[data-audit-id]'), function (tr) {
+      var idNum = Number(tr.getAttribute('data-audit-id') || 0);
+      if (idNum > 0) {
+        seenIds.add(idNum);
+        if (idNum > latestId) latestId = idNum;
+      }
+    });
+
+    var isPaused = false;
+    var pauseBuffer = [];
+    var ws = null;
+    var reconnectDelay = 1500;
+    var reconnectTimer = null;
+
+    function toFa(val) {
+      var d = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+      return String(val == null ? '' : val).replace(/\d/g, function (x) { return d[Number(x)]; });
+    }
+
+    function formatIsoToJalaliDisplay(isoDateTime) {
+      var raw = String(isoDateTime || '').trim();
+      if (!raw) return '—';
+      var normalized = raw.indexOf('T') === -1 ? raw.replace(' ', 'T') + 'Z' : raw;
+      var dt = new Date(normalized);
+      if (isNaN(dt.getTime())) return toFa(raw);
+      try {
+        var dateFmt = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(dt);
+        var timeMatch = raw.match(/[T\s](\d{2}:\d{2})/);
+        var timePart = timeMatch ? toFa(timeMatch[1]) : toFa(dt.toISOString().slice(11, 16));
+        return dateFmt + ' — ' + timePart;
+      } catch (e) {
+        return toFa(raw);
+      }
+    }
+
+    function entityHrefFor(entry) {
+      if (entry.entity_type === 'case' && Number(entry.entity_id) > 0) {
+        return '/dashboard?module=case_files&case_id=' + encodeURIComponent(String(entry.entity_id));
+      }
+      if (entry.entity_type === 'assessment') return '/dashboard?module=assessments';
+      if (entry.entity_type === 'booking') return '/dashboard?module=appointments';
+      if (entry.entity_type === 'patient') return '/dashboard?module=patients';
+      return '';
+    }
+
+    function updateConnUI(state, label) {
+      if (connBadge) connBadge.setAttribute('data-state', state);
+      if (connText) connText.textContent = label;
+    }
+
+    function updateStatsUI(stats) {
+      if (!stats) return;
+      if (statTotal) statTotal.textContent = toFa(stats.total || 0);
+      if (statToday) statToday.textContent = toFa(stats.todayCount || 0);
+      if (statAlerts) statAlerts.textContent = toFa(stats.deniedOrErrorCount || 0);
+      if (statPlugins) statPlugins.textContent = toFa(stats.activePluginsCount || 0);
+      if (countAllChip) countAllChip.textContent = toFa(stats.total || 0);
+
+      if (stats.byPlugin) {
+        Object.keys(stats.byPlugin).forEach(function (pluginKey) {
+          var badge = document.querySelector('[data-audit-plugin-count="' + pluginKey + '"]');
+          if (badge) badge.textContent = toFa(stats.byPlugin[pluginKey] || 0);
+        });
+      }
+    }
+
+    function buildRow(entry, isLive) {
+      var tr = document.createElement('tr');
+      tr.setAttribute('data-audit-id', String(entry.id));
+      tr.setAttribute('data-plugin', String(entry.plugin || ''));
+      tr.setAttribute('data-status', String(entry.status || 'ok'));
+      tr.setAttribute('data-role', String(entry.actor_role || 'therapist'));
+      tr.setAttribute(
+        'data-filter-text',
+        [entry.action, entry.entity_type, entry.entity_id, entry.actor, entry.plugin_label, entry.detail, entry.correlation_id].join(' ')
+      );
+      if (isLive) tr.className = 'is-live-new';
+
+      var tdTime = document.createElement('td');
+      tdTime.setAttribute('data-label', 'زمان');
+      tdTime.className = 'pui-num';
+      tdTime.textContent = formatIsoToJalaliDisplay(entry.created_at);
+      tr.appendChild(tdTime);
+
+      var tdPlugin = document.createElement('td');
+      tdPlugin.setAttribute('data-label', 'افزونه');
+      var pluginTag = document.createElement('span');
+      pluginTag.className = 'pas-badge pvn-audit-plugin-tag';
+      pluginTag.textContent = entry.plugin_label || entry.plugin || '';
+      tdPlugin.appendChild(pluginTag);
+      tr.appendChild(tdPlugin);
+
+      var tdAction = document.createElement('td');
+      tdAction.setAttribute('data-label', 'رویداد');
+      var codeEl = document.createElement('code');
+      codeEl.textContent = entry.action || '';
+      tdAction.appendChild(codeEl);
+      tr.appendChild(tdAction);
+
+      var tdEntity = document.createElement('td');
+      tdEntity.setAttribute('data-label', 'موجودیت');
+      tdEntity.className = 'pui-num';
+      var href = entityHrefFor(entry);
+      var entityText = String(entry.entity_type || '') + ' #' + toFa(entry.entity_id || 0);
+      if (href) {
+        var link = document.createElement('a');
+        link.href = href;
+        link.textContent = entityText;
+        tdEntity.appendChild(link);
+      } else {
+        var spanEnt = document.createElement('span');
+        spanEnt.textContent = entityText;
+        tdEntity.appendChild(spanEnt);
+      }
+      tr.appendChild(tdEntity);
+
+      var tdActor = document.createElement('td');
+      tdActor.setAttribute('data-label', 'کاربر');
+      var actorWrap = document.createElement('div');
+      actorWrap.className = 'pvn-audit-actor';
+      var actorName = document.createElement('span');
+      actorName.textContent = entry.actor || '';
+      var actorMeta = document.createElement('small');
+      actorMeta.className = 'pas-muted';
+      var roleText = ROLE_LABELS[entry.actor_role] || entry.actor_role || '';
+      actorMeta.textContent = entry.ip && entry.ip !== 'local' ? roleText + ' · ' + entry.ip : roleText;
+      actorWrap.appendChild(actorName);
+      actorWrap.appendChild(actorMeta);
+      tdActor.appendChild(actorWrap);
+      tr.appendChild(tdActor);
+
+      var tdStatus = document.createElement('td');
+      tdStatus.setAttribute('data-label', 'نتیجه');
+      var statusBadge = document.createElement('span');
+      var st = String(entry.status || 'ok');
+      statusBadge.className = 'pas-badge ' + (st === 'ok' ? 'pas-badge-good' : (st === 'denied' ? 'pas-badge-warn' : 'pas-badge-danger'));
+      statusBadge.textContent = STATUS_LABELS[st] || st;
+      tdStatus.appendChild(statusBadge);
+      tr.appendChild(tdStatus);
+
+      var tdDetail = document.createElement('td');
+      tdDetail.setAttribute('data-label', 'توضیح');
+      var detailWrap = document.createElement('div');
+      detailWrap.className = 'pvn-audit-detail';
+      var detailSpan = document.createElement('span');
+      detailSpan.textContent = entry.detail || '';
+      var hashCode = document.createElement('code');
+      hashCode.className = 'pvn-audit-hash';
+      var fullHash = String(entry.integrity_hash || '');
+      hashCode.title = 'هش زنجیرهٔ ممیزی: ' + fullHash;
+      hashCode.textContent = '#' + fullHash.slice(0, 8);
+      detailWrap.appendChild(detailSpan);
+      detailWrap.appendChild(hashCode);
+      tdDetail.appendChild(detailWrap);
+      tr.appendChild(tdDetail);
+
+      return tr;
+    }
+
+    function prependEntry(entry, isLive) {
+      if (!entry || typeof entry.id !== 'number') return false;
+      if (seenIds.has(entry.id)) return false;
+      seenIds.add(entry.id);
+      if (entry.id > latestId) latestId = entry.id;
+
+      var row = buildRow(entry, isLive);
+      tbody.insertBefore(row, tbody.firstChild);
+
+      while (tbody.children.length > 250) {
+        tbody.removeChild(tbody.lastChild);
+      }
+      return true;
+    }
+
+    function applyFilters() {
+      var queryRaw = searchInput ? searchInput.value : '';
+      var normQuery = window.PUI && window.PUI.normalizeSearch
+        ? window.PUI.normalizeSearch(queryRaw)
+        : String(queryRaw || '').trim().toLowerCase();
+      var plugin = pluginSelect ? pluginSelect.value : '';
+      var status = statusSelect ? statusSelect.value : '';
+      var role = roleSelect ? roleSelect.value : '';
+
+      if (exportPlugin) exportPlugin.value = plugin;
+      if (exportStatus) exportStatus.value = status;
+      if (exportRole) exportRole.value = role;
+      if (exportQ) exportQ.value = queryRaw.trim();
+
+      document.querySelectorAll('[data-audit-plugin-chip]').forEach(function (chip) {
+        var active = chip.getAttribute('data-audit-plugin-chip') === plugin;
+        chip.classList.toggle('is-active', active);
+        chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+
+      var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+      var total = rows.length;
+      var visible = 0;
+
+      rows.forEach(function (tr) {
+        var matchPlugin = !plugin || tr.getAttribute('data-plugin') === plugin;
+        var matchStatus = !status || tr.getAttribute('data-status') === status;
+        var matchRole = !role || tr.getAttribute('data-role') === role;
+        var hay = window.PUI && window.PUI.normalizeSearch
+          ? window.PUI.normalizeSearch(tr.getAttribute('data-filter-text') || tr.textContent || '')
+          : String(tr.textContent || '').toLowerCase();
+        var matchText = !normQuery || hay.indexOf(normQuery) !== -1;
+
+        var show = matchPlugin && matchStatus && matchRole && matchText;
+        tr.hidden = !show;
+        if (show) visible += 1;
+      });
+
+      var hasFilters = Boolean(normQuery || plugin || status || role);
+      if (resetBtn) resetBtn.hidden = !hasFilters;
+      if (countEl) {
+        countEl.textContent = hasFilters
+          ? (toFa(visible) + ' از ' + toFa(total) + ' مورد')
+          : (toFa(total) + ' مورد');
+      }
+      if (emptyEl) {
+        emptyEl.hidden = visible > 0;
+      }
+    }
+
+    function updatePauseButton() {
+      if (!pauseBtn) return;
+      pauseBtn.setAttribute('aria-pressed', isPaused ? 'true' : 'false');
+      if (isPaused) {
+        pauseBtn.textContent = pauseBuffer.length
+          ? 'ادامه جریان (' + toFa(pauseBuffer.length) + ' جدید)'
+          : 'ادامه جریان';
+      } else {
+        pauseBtn.textContent = 'توقف موقت جریان';
+      }
+    }
+
+    if (pauseBtn) {
+      pauseBtn.addEventListener('click', function () {
+        isPaused = !isPaused;
+        if (!isPaused && pauseBuffer.length) {
+          for (var i = pauseBuffer.length - 1; i >= 0; i--) {
+            prependEntry(pauseBuffer[i], true);
+          }
+          pauseBuffer = [];
+          applyFilters();
+        }
+        updatePauseButton();
+      });
+    }
+
+    document.addEventListener('click', function (event) {
+      var chip = event.target.closest('[data-audit-plugin-chip]');
+      if (!chip) return;
+      if (pluginSelect) {
+        pluginSelect.value = chip.getAttribute('data-audit-plugin-chip') || '';
+        applyFilters();
+      }
+    });
+
+    if (searchInput) searchInput.addEventListener('input', applyFilters);
+    if (pluginSelect) pluginSelect.addEventListener('change', applyFilters);
+    if (statusSelect) statusSelect.addEventListener('change', applyFilters);
+    if (roleSelect) roleSelect.addEventListener('change', applyFilters);
+
+    if (resetBtn) {
+      resetBtn.addEventListener('click', function () {
+        if (searchInput) searchInput.value = '';
+        if (pluginSelect) pluginSelect.value = '';
+        if (statusSelect) statusSelect.value = '';
+        if (roleSelect) roleSelect.value = '';
+        applyFilters();
+      });
+    }
+
+    function connectWebSocket() {
+      if (reconnectTimer) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      var proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      var wsUrl = proto + '//' + window.location.host + '/ws/audit?since_id=' + encodeURIComponent(String(latestId));
+      updateConnUI('connecting', 'در حال برقراری اتصال زنده...');
+
+      try {
+        ws = new WebSocket(wsUrl);
+      } catch (err) {
+        scheduleReconnect();
+        return;
+      }
+
+      ws.addEventListener('open', function () {
+        reconnectDelay = 1500;
+        updateConnUI('connected', 'جریان زنده متصل');
+      });
+
+      ws.addEventListener('message', function (event) {
+        var data;
+        try {
+          data = JSON.parse(event.data);
+        } catch (e) {
+          return;
+        }
+        if (!data || typeof data.type !== 'string') return;
+
+        if (typeof data.activeObservers === 'number' && observersNum) {
+          observersNum.textContent = toFa(data.activeObservers);
+        }
+
+        if (data.type === 'audit:init' || data.type === 'audit:sync') {
+          if (data.stats) updateStatsUI(data.stats);
+          if (Array.isArray(data.entries) && data.entries.length) {
+            var added = false;
+            for (var i = data.entries.length - 1; i >= 0; i--) {
+              if (prependEntry(data.entries[i], data.type === 'audit:sync')) {
+                added = true;
+              }
+            }
+            if (added) applyFilters();
+          }
+          return;
+        }
+
+        if (data.type === 'audit:entry' && data.entry) {
+          if (data.stats) updateStatsUI(data.stats);
+          if (isPaused) {
+            pauseBuffer.unshift(data.entry);
+            updatePauseButton();
+          } else {
+            if (prependEntry(data.entry, true)) {
+              applyFilters();
+              if (data.entry.status === 'denied' || data.entry.status === 'error') {
+                toast('هشدار ممیزی (' + (data.entry.plugin_label || data.entry.plugin) + '): ' + data.entry.detail, 'error');
+              }
+            }
+          }
+        }
+      });
+
+      ws.addEventListener('close', function () {
+        scheduleReconnect();
+      });
+
+      ws.addEventListener('error', function () {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.close();
+        }
+      });
+    }
+
+    function scheduleReconnect() {
+      updateConnUI('reconnecting', 'در حال اتصال مجدد...');
+      if (reconnectTimer) return;
+      reconnectTimer = window.setTimeout(function () {
+        reconnectTimer = null;
+        connectWebSocket();
+      }, reconnectDelay);
+      reconnectDelay = Math.min(15000, reconnectDelay * 2);
+    }
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          try {
+            ws.send(JSON.stringify({ type: 'sync', sinceId: latestId }));
+          } catch (e) {}
+        } else if (!ws || ws.readyState === WebSocket.CLOSED) {
+          connectWebSocket();
+        }
+      }
+    });
+
+    applyFilters();
+    connectWebSocket();
+  }
+
   initCommandPalette();
+  initRealtimeAudit();
 })();

@@ -1426,3 +1426,208 @@ body.pas-dashboard-page { --pvn-adminbar-h: 32px; }
     flex-wrap: wrap;
     gap: 8px;
 }
+
+/* ── کنسول پایش زندهٔ ممیزی بالینی ───────────────────────── */
+
+.pvn-audit-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--pui-s3);
+    margin-block-end: var(--pui-s4);
+    padding-block-end: var(--pui-s3);
+    border-block-end: 1px solid var(--pui-border-soft);
+}
+
+.pvn-audit-head__title {
+    margin: 0 0 6px;
+    padding: 0;
+    border: 0;
+}
+
+.pvn-audit-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.pvn-audit-conn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 10px;
+    border: 1px solid var(--pui-border-soft);
+    border-radius: var(--pui-r-sm);
+    background: var(--pui-surface-2);
+    color: var(--pui-text-muted);
+    font-size: var(--pui-fs-xs);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.pvn-audit-conn__dot {
+    inline-size: 7px;
+    block-size: 7px;
+    border-radius: 50%;
+    background: var(--pui-warning);
+    flex: 0 0 auto;
+}
+
+.pvn-audit-conn[data-state="connected"] {
+    background: var(--pui-success-bg);
+    color: var(--pui-success);
+    border-color: color-mix(in srgb, var(--pui-success) 24%, transparent);
+}
+
+.pvn-audit-conn[data-state="connected"] .pvn-audit-conn__dot {
+    background: var(--pui-success);
+}
+
+.pvn-audit-conn[data-state="reconnecting"] {
+    background: var(--pui-warning-bg);
+    color: var(--pui-warning);
+    border-color: color-mix(in srgb, var(--pui-warning) 26%, transparent);
+}
+
+.pvn-audit-conn[data-state="reconnecting"] .pvn-audit-conn__dot {
+    background: var(--pui-warning);
+}
+
+.pvn-audit-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.pvn-audit-plugins {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.pvn-audit-plugin-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 36px;
+    padding: 6px 12px;
+    border: 1px solid var(--pui-border-soft);
+    border-radius: 10px 4px 10px 10px;
+    background: var(--pui-surface-2);
+    color: var(--pui-text-soft);
+    font-family: inherit;
+    font-size: var(--pui-fs-xs);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background var(--pui-dur) var(--pui-ease), border-color var(--pui-dur) var(--pui-ease), color var(--pui-dur) var(--pui-ease);
+}
+
+.pvn-audit-plugin-chip:hover {
+    background: var(--pui-surface-3);
+    border-color: var(--pui-border);
+    color: var(--pui-text);
+}
+
+.pvn-audit-plugin-chip.is-active {
+    background: var(--pui-primary);
+    border-color: var(--pui-primary);
+    color: var(--pui-on-primary);
+}
+
+.pvn-audit-plugin-chip__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 22px;
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--pui-surface) 82%, transparent);
+    color: var(--pui-text);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.pvn-audit-plugin-chip.is-active .pvn-audit-plugin-chip__count {
+    background: color-mix(in srgb, var(--pui-on-primary) 18%, transparent);
+    color: var(--pui-on-primary);
+}
+
+.pvn-audit-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-block-end: var(--pui-s4);
+}
+
+.pvn-audit-filters__search {
+    flex: 1 1 240px;
+    min-inline-size: 200px;
+}
+
+.pvn-audit-filters__select {
+    flex: 0 1 180px;
+    min-inline-size: 150px;
+}
+
+.pvn-audit-actor {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    line-height: 1.4;
+}
+
+.pvn-audit-detail {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.pvn-audit-hash {
+    padding: 1px 6px;
+    border: 1px solid var(--pui-border-soft);
+    border-radius: 6px;
+    background: var(--pui-surface-2);
+    color: var(--pui-text-muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.pvn-audit-plugin-tag {
+    background: var(--pui-accent-soft);
+    color: var(--pui-primary);
+    border-color: color-mix(in srgb, var(--pui-accent-line) 36%, transparent);
+}
+
+@keyframes pvn-audit-row-in {
+    0% {
+        background: var(--pui-accent-soft);
+    }
+    100% {
+        background: transparent;
+    }
+}
+
+.pvn-shell .pas-table tbody tr.is-live-new {
+    animation: pvn-audit-row-in 1.4s ease-out 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pvn-shell .pas-table tbody tr.is-live-new {
+        animation: none;
+    }
+}
+
+@media (max-width: 700px) {
+    .pvn-audit-filters__select {
+        flex: 1 1 100%;
+    }
+}
+

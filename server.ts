@@ -1,10 +1,12 @@
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { dashboardRouter } from './src/routes/dashboard.js';
 import { portalRouter } from './src/routes/portal.js';
 import { legacyRouter } from './src/routes/legacy.js';
+import { attachAuditWebSocketServer } from './src/ws/auditStream.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -28,7 +30,7 @@ app.set('view engine', 'ejs');
 app.set('views', path.join(rootDir, 'views'));
 
 app.use(express.urlencoded({ extended: true }));
-app.use(express.json());
+app.use(express.json({ limit: '64kb' }));
 app.use('/assets', express.static(path.join(rootDir, 'public', 'assets')));
 
 app.get('/', (_req, res) => {
@@ -44,6 +46,9 @@ app.use('/', dashboardRouter);
 app.use('/portal', portalRouter);
 app.use('/api/legacy', legacyRouter);
 
-app.listen(PORT, HOST, () => {
+const server = http.createServer(app);
+attachAuditWebSocketServer(server);
+
+server.listen(PORT, HOST, () => {
   console.log(`Peyvand Amn Clinical Suite listening on http://${HOST}:${PORT}`);
 });

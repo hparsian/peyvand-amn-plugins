@@ -1,30 +1,163 @@
-<section class="pas-card">
-  <h2 class="pas-card-title">رویدادهای ممیزی دسترسی</h2>
-  <div class="pui-filter-bar">
-    <div class="pui-filter-bar__search">
-      <span class="pui-filter-bar__icon" aria-hidden="true">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      </span>
-      <input class="pui-input" type="search" id="pvn-audit-filter" data-pui-filter-target="#pvn-audit-tbody" placeholder="فیلتر بر اساس رویداد، کاربر یا موجودیت..." aria-label="فیلتر گزارش ممیزی" />
+<div id="pvn-audit-root" data-audit-today="<%= new Date().toISOString().slice(0, 10) %>" data-latest-id="<%= data.entries.length ? data.entries[0].id : 0 %>">
+  <section class="pas-card">
+    <div class="pvn-audit-head">
+      <div class="pvn-audit-head__info">
+        <h2 class="pas-card-title pvn-audit-head__title">پایش زندهٔ رویدادهای ممیزی بالینی</h2>
+        <div class="pvn-audit-meta">
+          <span class="pvn-audit-conn" id="pvn-audit-conn" data-state="connecting" role="status" aria-live="polite">
+            <span class="pvn-audit-conn__dot" aria-hidden="true"></span>
+            <span id="pvn-audit-conn-text">در حال برقراری اتصال زنده...</span>
+          </span>
+          <span class="pas-badge" id="pvn-audit-observers">
+            <span class="pui-num" id="pvn-audit-observers-num">۱</span> ناظر فعال
+          </span>
+        </div>
+      </div>
+
+      <div class="pvn-audit-actions">
+        <button type="button" class="pas-btn pas-btn-sm" id="pvn-audit-pause" aria-pressed="false">
+          توقف موقت جریان
+        </button>
+        <form method="post" action="/api/audit/export" class="pas-inline-form" id="pvn-audit-export-form">
+          <input type="hidden" name="plugin" id="pvn-export-plugin" value="" />
+          <input type="hidden" name="status" id="pvn-export-status" value="" />
+          <input type="hidden" name="actor_role" id="pvn-export-role" value="" />
+          <input type="hidden" name="q" id="pvn-export-q" value="" />
+          <button type="submit" class="pas-btn pas-btn-sm pas-btn-primary">خروجی CSV</button>
+        </form>
+      </div>
     </div>
-    <span class="pui-live-count" data-pui-filter-count="#pvn-audit-tbody"></span>
-  </div>
-  <div class="pas-table-wrap">
-    <table class="pas-table">
-      <thead><tr><th>زمان</th><th>رویداد</th><th>موجودیت</th><th>کاربر</th><th>نتیجه</th><th>توضیح</th></tr></thead>
-      <tbody id="pvn-audit-tbody">
-        <% data.entries.forEach(function(e) { %>
-          <tr>
-            <td data-label="زمان" class="pui-num"><%= h.jalaliDateTime(e.created_at) %></td>
-            <td data-label="رویداد"><code><%= e.action %></code></td>
-            <td data-label="موجودیت" class="pui-num"><%= e.entity_type %> #<%= h.persianNum(e.entity_id) %></td>
-            <td data-label="کاربر"><%= e.actor %></td>
-            <td data-label="نتیجه"><span class="pas-badge <%= e.status === 'ok' ? 'pas-badge-good' : 'pas-badge-danger' %>"><%= e.status %></span></td>
-            <td data-label="توضیح"><%= e.detail %></td>
-          </tr>
+
+    <div class="pas-grid">
+      <div class="pas-stat">
+        <span class="pas-stat-value pui-num" id="pvn-audit-stat-total"><%= h.persianNum(data.stats.total) %></span>
+        <span class="pas-stat-label">کل رویدادهای ثبت‌شده</span>
+      </div>
+      <div class="pas-stat">
+        <span class="pas-stat-value pui-num" id="pvn-audit-stat-today"><%= h.persianNum(data.stats.todayCount) %></span>
+        <span class="pas-stat-label">رویدادهای امروز</span>
+      </div>
+      <div class="pas-stat">
+        <span class="pas-stat-value pui-num" id="pvn-audit-stat-alerts"><%= h.persianNum(data.stats.deniedOrErrorCount) %></span>
+        <span class="pas-stat-label">دسترسی ردشده یا خطا</span>
+      </div>
+      <div class="pas-stat">
+        <span class="pas-stat-value pui-num" id="pvn-audit-stat-plugins"><%= h.persianNum(data.stats.activePluginsCount) %></span>
+        <span class="pas-stat-label">افزونهٔ فعال در ممیزی</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="pas-card">
+    <h3 class="pas-card-title">تفکیک رویدادها بر اساس افزونهٔ بالینی</h3>
+    <div class="pvn-audit-plugins" role="group" aria-label="فیلتر بر اساس افزونهٔ بالینی">
+      <button type="button" class="pvn-audit-plugin-chip is-active" data-audit-plugin-chip="" aria-pressed="true">
+        <span>همهٔ افزونه‌ها</span>
+        <span class="pvn-audit-plugin-chip__count pui-num" id="pvn-plugin-count-all"><%= h.persianNum(data.stats.total) %></span>
+      </button>
+      <% data.plugins.forEach(function(pl) { %>
+        <button type="button" class="pvn-audit-plugin-chip" data-audit-plugin-chip="<%= pl.id %>" aria-pressed="false">
+          <span><%= pl.shortLabel %></span>
+          <span class="pvn-audit-plugin-chip__count pui-num" data-audit-plugin-count="<%= pl.id %>"><%= h.persianNum(data.stats.byPlugin[pl.id] || 0) %></span>
+        </button>
+      <% }); %>
+    </div>
+  </section>
+
+  <section class="pas-card">
+    <div class="pvn-audit-filters">
+      <div class="pui-filter-bar__search pvn-audit-filters__search">
+        <span class="pui-filter-bar__icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </span>
+        <input class="pui-input" type="search" id="pvn-audit-search" placeholder="جست‌وجوی رویداد، کاربر، شناسه یا شرح..." aria-label="جست‌وجو در گزارش ممیزی" />
+      </div>
+
+      <select class="pas-select pvn-audit-filters__select" id="pvn-audit-plugin-select" aria-label="فیلتر افزونه">
+        <option value="">همهٔ افزونه‌ها</option>
+        <% data.plugins.forEach(function(pl) { %>
+          <option value="<%= pl.id %>"><%= pl.label %></option>
         <% }); %>
-      </tbody>
-    </table>
-  </div>
-  <p class="pas-empty pas-card-gap" data-pui-filter-empty="#pvn-audit-tbody" hidden>رویدادی با این فیلتر یافت نشد.</p>
-</section>
+      </select>
+
+      <select class="pas-select pvn-audit-filters__select" id="pvn-audit-status-select" aria-label="فیلتر وضعیت">
+        <option value="">همهٔ وضعیت‌ها</option>
+        <option value="ok">موفق (ok)</option>
+        <option value="denied">رد شده (denied)</option>
+        <option value="error">خطا (error)</option>
+      </select>
+
+      <select class="pas-select pvn-audit-filters__select" id="pvn-audit-role-select" aria-label="فیلتر نقش">
+        <option value="">همهٔ نقش‌ها</option>
+        <option value="therapist">درمانگر</option>
+        <option value="client">مراجع</option>
+        <option value="admin">مدیر کلینیک</option>
+        <option value="system">سیستم</option>
+      </select>
+
+      <button type="button" class="pas-btn pas-btn-sm" id="pvn-audit-reset" hidden>پاک کردن فیلترها</button>
+      <span class="pui-live-count pui-num" id="pvn-audit-count"><%= h.persianNum(data.entries.length) %> مورد</span>
+    </div>
+
+    <div class="pas-table-wrap">
+      <table class="pas-table pvn-audit-table">
+        <thead>
+          <tr>
+            <th>زمان</th>
+            <th>افزونه</th>
+            <th>رویداد</th>
+            <th>موجودیت</th>
+            <th>کاربر</th>
+            <th>نتیجه</th>
+            <th>توضیح و یکپارچگی</th>
+          </tr>
+        </thead>
+        <tbody id="pvn-audit-tbody">
+          <% data.entries.forEach(function(e) {
+            const statusClass = e.status === 'ok' ? 'pas-badge-good' : (e.status === 'denied' ? 'pas-badge-warn' : 'pas-badge-danger');
+            const statusText = data.statusLabels[e.status] || e.status;
+            const roleText = data.roleLabels[e.actor_role] || e.actor_role;
+            let entityHref = '';
+            if (e.entity_type === 'case' && e.entity_id > 0) entityHref = '/dashboard?module=case_files&case_id=' + e.entity_id;
+            else if (e.entity_type === 'assessment') entityHref = '/dashboard?module=assessments';
+            else if (e.entity_type === 'booking') entityHref = '/dashboard?module=appointments';
+            else if (e.entity_type === 'patient') entityHref = '/dashboard?module=patients';
+          %>
+            <tr
+              data-audit-id="<%= e.id %>"
+              data-plugin="<%= e.plugin %>"
+              data-status="<%= e.status %>"
+              data-role="<%= e.actor_role %>"
+              data-filter-text="<%= [e.action, e.entity_type, e.entity_id, e.actor, e.plugin_label, e.detail, e.correlation_id].join(' ') %>"
+            >
+              <td data-label="زمان" class="pui-num"><%= h.jalaliDateTime(e.created_at) %></td>
+              <td data-label="افزونه"><span class="pas-badge pvn-audit-plugin-tag"><%= e.plugin_label %></span></td>
+              <td data-label="رویداد"><code><%= e.action %></code></td>
+              <td data-label="موجودیت" class="pui-num">
+                <% if (entityHref) { %>
+                  <a href="<%= entityHref %>"><%= e.entity_type %> #<%= h.persianNum(e.entity_id) %></a>
+                <% } else { %>
+                  <span><%= e.entity_type %> #<%= h.persianNum(e.entity_id) %></span>
+                <% } %>
+              </td>
+              <td data-label="کاربر">
+                <div class="pvn-audit-actor">
+                  <span><%= e.actor %></span>
+                  <small class="pas-muted"><%= roleText %><% if (e.ip && e.ip !== 'local') { %> · <span dir="ltr"><%= e.ip %></span><% } %></small>
+                </div>
+              </td>
+              <td data-label="نتیجه"><span class="pas-badge <%= statusClass %>"><%= statusText %></span></td>
+              <td data-label="توضیح">
+                <div class="pvn-audit-detail">
+                  <span><%= e.detail %></span>
+                  <code class="pvn-audit-hash" title="هش زنجیرهٔ ممیزی: <%= e.integrity_hash %>">#<%= e.integrity_hash.slice(0, 8) %></code>
+                </div>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+    <p class="pas-empty pas-card-gap" id="pvn-audit-empty" hidden>رویدادی با فیلترهای انتخاب‌شده یافت نشد.</p>
+  </section>
+</div>

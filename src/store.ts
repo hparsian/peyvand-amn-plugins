@@ -1,5 +1,17 @@
 import crypto from 'node:crypto';
-import { todayIso } from './jalali.js';
+import { maskMobile, todayIso } from './jalali.js';
+import {
+  AUDIT_PLUGINS,
+  AuditEntry,
+  AuditMetadataInput,
+  AuditStatus,
+  auditBus,
+  computeAuditDigest,
+  resolveDefaultSeverity,
+  resolvePluginForAction,
+  sanitizeAuditText,
+} from './audit.js';
+export type { AuditEntry };
 
 export interface CaseFile {
   id: number;
@@ -157,17 +169,6 @@ export interface NotificationItem {
   module_link: string;
 }
 
-export interface AuditEntry {
-  id: number;
-  action: string;
-  entity_type: string;
-  entity_id: number;
-  actor: string;
-  status: 'ok' | 'denied' | 'error';
-  detail: string;
-  created_at: string;
-}
-
 export interface SmsLogEntry {
   id: number;
   mobile: string;
@@ -296,7 +297,8 @@ export class InMemoryStore {
   private nextInviteId = 306;
   private nextBookingId = 706;
   private nextNotifId = 4;
-  private nextAuditId = 6;
+  private nextAuditId = 1;
+  private lastAuditHash = 'GENESIS';
   private nextMsgId = 6;
   private nextSmsId = 4;
   lastCreatedInviteLink: { name: string; link: string } | null = null;
@@ -841,38 +843,124 @@ export class InMemoryStore {
       },
     ];
 
-    this.auditLog = [
+    this.auditLog = [];
+    const seededEvents: Array<{
+      action: string;
+      entityType: string;
+      entityId: number;
+      status: AuditStatus;
+      detail: string;
+      meta: AuditMetadataInput;
+    }> = [
       {
-        id: 1,
-        action: 'case.view',
-        entity_type: 'case',
-        entity_id: 1042,
-        actor: 'دکتر سارا محمدی',
-        status: 'ok',
-        detail: 'مشاهدهٔ پروندهٔ مجاز',
-        created_at: `${baseToday} 08:15:00`,
-      },
-      {
-        id: 2,
-        action: 'note.save',
-        entity_type: 'note',
-        entity_id: 501,
-        actor: 'دکتر سارا محمدی',
-        status: 'ok',
-        detail: 'رمزنگاری AES-256-GCM و ثبت تاریخچه',
-        created_at: `${addDaysIso(baseToday, -6)} 18:10:00`,
-      },
-      {
-        id: 3,
         action: 'assessment.report',
-        entity_type: 'assessment',
-        entity_id: 801,
-        actor: 'دکتر سارا محمدی',
+        entityType: 'assessment',
+        entityId: 801,
         status: 'ok',
-        detail: 'مشاهدهٔ گزارش GAD-7',
-        created_at: `${addDaysIso(baseToday, -13)} 12:15:00`,
+        detail: 'مشاهدهٔ گزارش GAD-7 پروندهٔ مریم رضایی',
+        meta: {
+          plugin: 'pivand-amn-quiz-enterprise',
+          actor: 'دکتر سارا محمدی',
+          actorRole: 'therapist',
+          severity: 'info',
+          ip: '127.0.0.1',
+          createdAt: `${addDaysIso(baseToday, -13)} 12:15:00`,
+        },
+      },
+      {
+        action: 'note.save',
+        entityType: 'note',
+        entityId: 501,
+        status: 'ok',
+        detail: 'رمزنگاری AES-256-GCM و ثبت تاریخچه در پرونده #1042',
+        meta: {
+          plugin: 'pivand-amn-case-file',
+          actor: 'دکتر سارا محمدی',
+          actorRole: 'therapist',
+          severity: 'notice',
+          ip: '127.0.0.1',
+          createdAt: `${addDaysIso(baseToday, -6)} 18:10:00`,
+        },
+      },
+      {
+        action: 'portal.message',
+        entityType: 'portal',
+        entityId: 2,
+        status: 'ok',
+        detail: 'ارسال پیام جدید مراجع در گفت‌وگوی امن پنل',
+        meta: {
+          plugin: 'pivand-amn-client-portal',
+          actor: 'مریم رضایی',
+          actorRole: 'client',
+          severity: 'info',
+          ip: '10.14.2.19',
+          createdAt: `${addDaysIso(baseToday, -1)} 14:22:00`,
+        },
+      },
+      {
+        action: 'patient.review',
+        entityType: 'patient',
+        entityId: 1031,
+        status: 'ok',
+        detail: 'علامت‌گذاری تعارض هویت CL-1031 برای بازبینی درمانگر',
+        meta: {
+          plugin: 'pivand-amn-core',
+          actor: 'هستهٔ هویت پیوند امن',
+          actorRole: 'system',
+          severity: 'warning',
+          ip: '127.0.0.1',
+          createdAt: `${addDaysIso(baseToday, -1)} 17:30:00`,
+        },
+      },
+      {
+        action: 'case.view',
+        entityType: 'case',
+        entityId: 1042,
+        status: 'ok',
+        detail: 'مشاهدهٔ پروندهٔ مجاز #1042',
+        meta: {
+          plugin: 'pivand-amn-case-file',
+          actor: 'دکتر سارا محمدی',
+          actorRole: 'therapist',
+          severity: 'info',
+          ip: '127.0.0.1',
+          createdAt: `${baseToday} 08:15:00`,
+        },
+      },
+      {
+        action: 'sms.dispatch',
+        entityType: 'sms',
+        entityId: 1,
+        status: 'ok',
+        detail: 'ارسال کد ورود OTP-Login به 0912••••567',
+        meta: {
+          plugin: 'pivand-amn-sms-bridge',
+          actor: 'سامانهٔ پیامک',
+          actorRole: 'system',
+          severity: 'info',
+          ip: '127.0.0.1',
+          createdAt: `${baseToday} 09:12:00`,
+        },
+      },
+      {
+        action: '2fa.verify',
+        entityType: 'security',
+        entityId: 1,
+        status: 'ok',
+        detail: 'تأیید ورود دو مرحله‌ای TOTP برای نشست درمانگر',
+        meta: {
+          plugin: 'pivand-amn-2fa',
+          actor: 'دکتر سارا محمدی',
+          actorRole: 'therapist',
+          severity: 'notice',
+          ip: '127.0.0.1',
+          createdAt: `${baseToday} 09:13:00`,
+        },
       },
     ];
+    for (const ev of seededEvents) {
+      this.recordAudit(ev.action, ev.entityType, ev.entityId, ev.status, ev.detail, ev.meta, true);
+    }
 
     this.smsLog = [
       {
@@ -898,20 +986,66 @@ export class InMemoryStore {
     action: string,
     entityType: string,
     entityId: number,
-    status: 'ok' | 'denied' | 'error',
-    detail: string
-  ): void {
-    this.auditLog.unshift({
-      id: this.nextAuditId++,
-      action,
-      entity_type: entityType,
-      entity_id: entityId,
-      actor: 'دکتر سارا محمدی',
+    status: AuditStatus,
+    detail: string,
+    meta: AuditMetadataInput = {},
+    silent = false
+  ): AuditEntry {
+    const id = this.nextAuditId++;
+    const cleanAction = sanitizeAuditText(action, 64) || 'system.event';
+    const cleanEntityType = sanitizeAuditText(entityType, 32) || 'system';
+    const cleanEntityId = Number.isFinite(entityId) ? Math.max(0, Math.trunc(entityId)) : 0;
+    const plugin = meta.plugin ?? resolvePluginForAction(cleanAction, cleanEntityType);
+    const pluginMeta = AUDIT_PLUGINS[plugin];
+    const actor = sanitizeAuditText(meta.actor || 'دکتر سارا محمدی', 80) || 'دکتر سارا محمدی';
+    const actorRole = meta.actorRole ?? (plugin === 'pivand-amn-sms-bridge' ? 'system' : 'therapist');
+    const severity = meta.severity ?? resolveDefaultSeverity(cleanAction, status);
+    const createdAt =
+      meta.createdAt || new Date().toISOString().replace('T', ' ').slice(0, 19);
+    const ip = sanitizeAuditText(meta.ip || 'local', 48) || 'local';
+    const correlationId =
+      sanitizeAuditText(meta.correlationId || '', 24) ||
+      `aud-${crypto.randomBytes(4).toString('hex')}`;
+    const cleanDetail = sanitizeAuditText(detail, 220);
+
+    const integrityHash = computeAuditDigest(this.lastAuditHash, {
+      id,
+      plugin,
+      action: cleanAction,
+      entity_type: cleanEntityType,
+      entity_id: cleanEntityId,
+      actor,
       status,
-      detail,
-      created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      created_at: createdAt,
     });
-    if (this.auditLog.length > 100) this.auditLog.pop();
+    this.lastAuditHash = integrityHash;
+
+    const entry: AuditEntry = {
+      id,
+      action: cleanAction,
+      entity_type: cleanEntityType,
+      entity_id: cleanEntityId,
+      actor,
+      actor_role: actorRole,
+      plugin,
+      plugin_label: pluginMeta.shortLabel,
+      status,
+      severity,
+      detail: cleanDetail,
+      ip,
+      correlation_id: correlationId,
+      integrity_hash: integrityHash,
+      created_at: createdAt,
+    };
+
+    this.auditLog.unshift(entry);
+    if (this.auditLog.length > 500) {
+      this.auditLog.pop();
+    }
+    if (!silent) {
+      auditBus.emit('audit:recorded', entry);
+    }
+    return entry;
   }
 
   createCase(data: Partial<CaseFile>): CaseFile {
@@ -1179,11 +1313,15 @@ export class InMemoryStore {
       therapist_note: payload.therapist_note ?? '',
     };
     this.bookings.unshift(booking);
-    this.recordAudit('booking.create', 'booking', id, 'ok', `ثبت نوبت ${booking.ref_id}`);
+    this.recordAudit('booking.create', 'booking', id, 'ok', `ثبت نوبت ${booking.ref_id}`, {
+      plugin: 'pivand-amn-client-portal',
+      actor: payload.booking_source === 'portal' ? payload.full_name : 'دکتر سارا محمدی',
+      actorRole: payload.booking_source === 'portal' ? 'client' : 'therapist',
+    });
     return booking;
   }
 
-  addPortalMessage(body: string): PortalMessage {
+  addPortalMessage(body: string, ip = 'local'): PortalMessage {
     const msg: PortalMessage = {
       id: this.nextMsgId++,
       sender: 'client',
@@ -1192,6 +1330,20 @@ export class InMemoryStore {
       sent_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
     };
     this.portalMessages.push(msg);
+    this.recordAudit(
+      'portal.message',
+      'portal',
+      msg.id,
+      'ok',
+      'ثبت پیام جدید از سوی مراجع در گفت‌وگوی امن',
+      {
+        plugin: 'pivand-amn-client-portal',
+        actor: 'مریم رضایی',
+        actorRole: 'client',
+        severity: 'info',
+        ip,
+      }
+    );
     return msg;
   }
 
@@ -1207,15 +1359,30 @@ export class InMemoryStore {
     }
   }
 
-  logSms(mobile: string, pattern: string, reason: string): void {
+  logSms(mobile: string, pattern: string, reason: string, ip = 'local'): void {
+    const id = this.nextSmsId++;
     this.smsLog.unshift({
-      id: this.nextSmsId++,
+      id,
       mobile,
       pattern,
       success: true,
       reason,
       created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
     });
+    this.recordAudit(
+      'sms.dispatch',
+      'sms',
+      id,
+      'ok',
+      `ارسال پیامک (${pattern}) به ${maskMobile(mobile)} — ${reason}`,
+      {
+        plugin: 'pivand-amn-sms-bridge',
+        actor: 'سامانهٔ پیامک',
+        actorRole: 'system',
+        severity: 'info',
+        ip,
+      }
+    );
   }
 }
 
