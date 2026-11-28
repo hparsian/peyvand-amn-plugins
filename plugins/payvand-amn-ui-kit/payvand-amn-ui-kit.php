@@ -3,7 +3,7 @@
  * Plugin Name: پیوند امن — کیت رابط کاربری
  * Plugin URI:  https://example.com/payvand-amn
  * Description: سیستم طراحی مشترک اکوسیستم پیوند امن: توکن‌های برند (شنی/کرم/قهوه‌ای/طلایی)، فونت وزیرمتن سلف‌هاست، کامپوننت‌های RTL و حالت تاریک اختیاری. هیچ استایلی به‌صورت سراسری بارگذاری نمی‌شود.
- * Version:     2.0.0
+ * Version:     2.0.1
  * Author: Hadi Parsaeian
  * Author URI: mailto:h.parsian1986@gmail.com
  * Text Domain: payvand-amn-ui-kit
@@ -26,7 +26,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('PUI_VERSION', '2.0.0');
+define('PUI_VERSION', '2.0.1');
 define('PUI_FILE', __FILE__);
 define('PUI_DIR', plugin_dir_path(__FILE__));
 define('PUI_URL', plugin_dir_url(__FILE__));

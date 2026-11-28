@@ -2,7 +2,7 @@
 /**
  * Plugin Name: پیوند امن — فرم ارتباط سریع (Pivand Contact)
  * Description: فرم ارتباط سریع تخصصی زوج‌درمانی با ذخیره در پنل و ارسال ایمیل
- * Version: 1.4.5
+ * Version: 1.4.6
  * Requires at least: 6.6
  * Tested up to: 7.1
  * Requires PHP: 7.4
@@ -16,7 +16,7 @@
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'PAYVAND_VERSION', '1.4.5' );
+define( 'PAYVAND_VERSION', '1.4.6' );
 
 // ── Theme Color Detection ────────────────────────────────────────────────────
 function payvand_get_theme_colors() {

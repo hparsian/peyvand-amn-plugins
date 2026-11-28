@@ -9,5 +9,6 @@ _analysis/
 *.log
 
 # ابزارهای توسعه (نصب با composer، بازتولیدپذیر از composer.lock)
-vendor/
+# فقط vendor ریشه؛ پوشه‌های assets/vendor داخل افزونه‌ها دارایی سلف‌هاست‌اند و باید منتشر شوند.
+/vendor/
 changed-php.txt

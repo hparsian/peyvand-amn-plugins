@@ -2,7 +2,7 @@
 /**
  * Plugin Name: پیوند امن — احراز دومرحله‌ای ادمین
  * Description: احراز هویت دومرحله‌ای (TOTP، سازگار با Google Authenticator/Authy) برای ورود به پیشخوان — مخصوص ادمین‌هایی که به داده‌های حساس (پرونده مراجعین، تنظیمات پرداخت/پیامک) دسترسی دارند.
- * Version: 1.3.5
+ * Version: 1.3.6
  * Requires at least: 6.6
  * Tested up to: 7.1
  * Author: Hadi Parsaeian
