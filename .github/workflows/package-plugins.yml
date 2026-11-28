@@ -82,6 +82,104 @@ jobs:
               print('All plugin versions already packaged in dist/.')
           PY
 
+      - name: Guard dist packages against stale sources
+        # اگر سورس افزونه‌ای عوض شود ولی Version هدرش bump نشود، بستهٔ قبلی در
+        # dist/ دست‌نخورده می‌ماند و سایت‌ها همان کد کهنه را می‌گیرند. این گام
+        # هر بستهٔ نسخهٔ جاری را با سورس مقایسه می‌کند؛ ناهم‌خوانی هم به‌صورت
+        # annotation هشدار نشان داده می‌شود و هم جاب را قرمز می‌کند تا هیچ بستهٔ
+        # کهنه‌ای کامیت نشود (بستهٔ نبوده را گام قبلی ساخته است).
+        run: |
+          python3 - <<'PY'
+          import hashlib, os, re, sys, zipfile
+
+          SKIP_DIRS = {'.git', '__pycache__', 'node_modules'}
+          SKIP_FILES = {'.DS_Store', 'Thumbs.db'}
+
+          def source_hashes(base):
+              out = {}
+              for root, dirs, files in os.walk(base):
+                  dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+                  for fn in files:
+                      if fn in SKIP_FILES or fn.endswith('.log'):
+                          continue
+                      path = os.path.join(root, fn)
+                      rel = os.path.relpath(path, base).replace(os.sep, '/')
+                      with open(path, 'rb') as fh:
+                          out[rel] = hashlib.sha256(fh.read()).hexdigest()
+              return out
+
+          problems = []
+
+          for slug in sorted(os.listdir('plugins')):
+              src_dir = os.path.join('plugins', slug)
+              main_file = os.path.join(src_dir, f'{slug}.php')
+              if not os.path.isdir(src_dir) or not os.path.isfile(main_file):
+                  continue
+
+              with open(main_file, encoding='utf-8', errors='replace') as fh:
+                  header = fh.read(4096)
+
+              m = re.search(r'^\s*\*?\s*Version:\s*([0-9][0-9A-Za-z._-]*)\s*$', header, re.M | re.I)
+              if not m:
+                  problems.append((slug, '-', 'Version header not found; the package cannot be verified.'))
+                  continue
+
+              version = m.group(1).strip()
+              zip_path = os.path.join('dist', f'{slug}-{version}.zip')
+              if not os.path.isfile(zip_path):
+                  problems.append((slug, version, f'{zip_path} is missing. Bump "Version:" or commit the package.'))
+                  continue
+
+              expected = source_hashes(src_dir)
+              with zipfile.ZipFile(zip_path) as zf:
+                  packaged = {
+                      n[len(slug) + 1:]: hashlib.sha256(zf.read(n)).hexdigest()
+                      for n in zf.namelist()
+                      if n.startswith(slug + '/') and not n.endswith('/')
+                  }
+
+              changed = sorted(k for k in set(packaged) & set(expected) if packaged[k] != expected[k])
+              missing = sorted(set(expected) - set(packaged))
+              extra = sorted(set(packaged) - set(expected))
+
+              if not (changed or missing or extra):
+                  continue
+
+              parts = []
+              for label, items in (('changed', changed), ('missing from package', missing), ('stale in package', extra)):
+                  if items:
+                      listed = ', '.join(items[:5]) + (' …' if len(items) > 5 else '')
+                      parts.append(f'{len(items)} {label} ({listed})')
+
+              problems.append((
+                  slug,
+                  version,
+                  f'dist/{slug}-{version}.zip does not match plugins/{slug}: ' + '; '.join(parts)
+                  + f'. Bump "Version:" in {slug}.php, then rebuild the package.',
+              ))
+
+          if not problems:
+              print('dist guard: every plugin package matches its source.')
+              sys.exit(0)
+
+          summary = os.environ.get('GITHUB_STEP_SUMMARY')
+          if summary:
+              with open(summary, 'a', encoding='utf-8') as fh:
+                  fh.write('## Stale dist packages\n\n')
+                  fh.write('| Plugin | Version | Problem |\n| --- | --- | --- |\n')
+                  for slug, version, message in problems:
+                      row = message.replace('|', '\\|')
+                      fh.write(f'| `{slug}` | {version} | {row} |\n')
+                  fh.write('\nBump the plugin `Version:` header and rebuild the package.\n')
+
+          print(f'::warning title=Stale dist packages::{len(problems)} plugin package(s) do not match their sources.')
+          for slug, version, message in problems:
+              print(f'::warning file=plugins/{slug}/{slug}.php,title=Stale dist package::{slug} {version}: {message}')
+
+          print(f'::error title=Stale dist packages::{len(problems)} plugin package(s) are out of sync; bump the version and rebuild before merging.')
+          sys.exit(1)
+          PY
+
       - name: Commit and push dist packages
         run: |
           if [ -n "$(git status --porcelain dist/)" ]; then
