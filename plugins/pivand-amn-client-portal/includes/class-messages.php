@@ -57,6 +57,7 @@ final class Messages
             wp_send_json_error(['message' => 'خطایی در ارسال پیام رخ داد. لطفاً دوباره تلاش کنید.']);
         }
 
+        audit_log('message_sent_by_client', ['user_id' => $user_id, 'msg_id' => (int) $wpdb->insert_id]);
         wp_send_json_success(['message' => 'پیام شما ارسال شد.']);
     }
 

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: پیوند امن — هسته مشترک
  * Description: زیرساخت مشترک اکوسیستم پیوند امن — توابع تکراری (نرمال‌سازی موبایل، تاریخ شمسی، IP)، بررسی وابستگی بین افزونه‌ها با هشدار واضح در پیشخوان، و رجیستری مستندشده‌ی همه‌ی قراردادهای فیلتری بین‌افزونه‌ای. این افزونه باید همیشه فعال باشد و باید قبل از بقیه‌ی افزونه‌های خانواده لود شود.
- * Version: 1.9.2
+ * Version: 1.10.0
  * Requires at least: 6.6
  * Tested up to: 7.1
  * Author: Hadi Parsaeian
@@ -38,11 +38,12 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('PAS_CORE_VERSION', '1.9.2');
+define('PAS_CORE_VERSION', '1.10.0');
 define('PAS_CORE_DIR', plugin_dir_path(__FILE__));
 define('PAS_CORE_URL', plugin_dir_url(__FILE__));
 
 require_once PAS_CORE_DIR . 'includes/class-helpers.php';
+require_once PAS_CORE_DIR . 'includes/class-audit-bridge.php';
 require_once PAS_CORE_DIR . 'includes/class-crypto.php';
 require_once PAS_CORE_DIR . 'includes/class-data-audit.php';
 require_once PAS_CORE_DIR . 'includes/class-client-registry.php';

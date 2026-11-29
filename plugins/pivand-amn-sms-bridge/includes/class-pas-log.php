@@ -63,6 +63,25 @@ final class Pas_Log
         ], ['%s', '%d', '%d', '%s', '%s']);
 
         // پاکسازی سبک: فقط ۲۰۰ رکورد آخر نگه داشته می‌شود.
+        // پل ممیزی اکوسیستم: هر تلاش ارسال (موفق یا ناموفق) به کنسول
+        // ممیزی داشبورد می‌رود. شماره فقط ماسک‌شده فرستاده می‌شود و متن پیام هرگز.
+        if (class_exists('Pas_Core_Audit_Bridge')) {
+            Pas_Core_Audit_Bridge::record(
+                'pivand-amn-sms-bridge',
+                'sms.dispatch',
+                'sms',
+                $body_id,
+                $success ? 'ok' : 'error',
+                ($success ? 'ارسال موفق الگوی پیامک به ' : 'شکست ارسال الگوی پیامک به ')
+                    . Pas_Core_Audit_Bridge::mask_mobile($mobile) . ' — ' . $reason,
+                [
+                    'actor'      => 'سامانهٔ پیامک',
+                    'actor_role' => 'system',
+                    'severity'   => $success ? 'info' : 'warning',
+                ]
+            );
+        }
+
         $count = (int) $wpdb->get_var('SELECT COUNT(*) FROM ' . self::table());
         if ($count > 200) {
             $wpdb->query($wpdb->prepare(

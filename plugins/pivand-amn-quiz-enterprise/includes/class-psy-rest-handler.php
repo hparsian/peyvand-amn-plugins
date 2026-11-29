@@ -243,6 +243,20 @@ class Psy_Quiz_Rest_Handler {
 
         Psy_Quiz_Invitation_Manager::complete( $inv->id, $attempt_id );
 
+        // پل ممیزی اکوسیستم — تکمیل آزمون فقط با شناسه و نوع آزمون گزارش
+        // می‌شود؛ هیچ پاسخ یا نمره‌ای از این مسیر بیرون نمی‌رود.
+        if ( class_exists( 'Pas_Core_Audit_Bridge' ) ) {
+            Pas_Core_Audit_Bridge::record(
+                'pivand-amn-quiz-enterprise',
+                'assessment.complete',
+                'assessment',
+                $attempt_id,
+                'ok',
+                'ثبت پاسخ‌ها و محاسبهٔ نتیجهٔ آزمون ' . sanitize_key( $inv->quiz_id ),
+                [ 'actor' => 'مراجع (پنل آزمون)', 'actor_role' => 'client', 'severity' => 'notice' ]
+            );
+        }
+
         // حذف draft پس از submit موفق — دیگر نیازی به resume نیست
         $wpdb->delete( $wpdb->prefix . 'psy_drafts', [ 'token' => $token ], [ '%s' ] );
 

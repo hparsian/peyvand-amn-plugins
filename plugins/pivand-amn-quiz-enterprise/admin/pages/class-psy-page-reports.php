@@ -41,6 +41,19 @@ class Psy_Page_Reports {
             // پاس دادن null باعث Fatal TypeError و صفحه سفید می‌شد.
             $result_data = pa_decrypt_json( $attempt->result_data );
 
+            // پل ممیزی اکوسیستم — دیدن گزارش بالینی یک رخداد ممیزی است.
+            if ( class_exists( 'Pas_Core_Audit_Bridge' ) ) {
+                Pas_Core_Audit_Bridge::record(
+                    'pivand-amn-quiz-enterprise',
+                    'assessment.report',
+                    'assessment',
+                    $attempt_id,
+                    'ok',
+                    'مشاهدهٔ گزارش آزمون ' . sanitize_key( (string) $attempt->quiz_id ) . ' در پیشخوان درمانگر',
+                    [ 'actor_role' => 'admin', 'severity' => 'info' ]
+                );
+            }
+
             $html = $test ? $test->render_report( $result_data, $attempt ) : '<p>آزمون یافت نشد.</p>';
             $jalali      = pa_to_jalali( $attempt->completed_at, 'Y/m/d ساعت H:i' );
 

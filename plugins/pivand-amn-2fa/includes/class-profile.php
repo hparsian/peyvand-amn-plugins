@@ -210,6 +210,18 @@ final class Pas_2FA_Profile
             $codes = Pas_2FA_Backup_Codes::generate($uid);
             set_transient(self::REVEAL_CODES_TRANSIENT_PREFIX . $uid, $codes, 5 * MINUTE_IN_SECONDS);
 
+            if (class_exists('Pas_Core_Audit_Bridge')) {
+                Pas_Core_Audit_Bridge::record(
+                    'pivand-amn-2fa',
+                    '2fa.enable',
+                    'security',
+                    $uid,
+                    'ok',
+                    'فعال‌سازی احراز هویت دومرحله‌ای و تولید کدهای بازیابی',
+                    ['actor_role' => 'admin', 'severity' => 'warning', 'throttle' => false]
+                );
+            }
+
             wp_safe_redirect(add_query_arg('pas_2fa', 'enabled', get_edit_profile_url($uid)));
         } else {
             wp_safe_redirect(add_query_arg('pas_2fa', 'invalid_code', get_edit_profile_url($uid)));
@@ -227,6 +239,19 @@ final class Pas_2FA_Profile
         delete_user_meta($uid, 'pas_2fa_secret');
         delete_user_meta($uid, 'pas_2fa_last_totp_step');
         Pas_2FA_Backup_Codes::delete_all($uid);
+
+        if (class_exists('Pas_Core_Audit_Bridge')) {
+            Pas_Core_Audit_Bridge::record(
+                'pivand-amn-2fa',
+                '2fa.disable',
+                'security',
+                $uid,
+                'ok',
+                'غیرفعال‌سازی احراز هویت دومرحله‌ای و حذف کدهای بازیابی',
+                ['actor_role' => 'admin', 'severity' => 'critical', 'throttle' => false]
+            );
+        }
+
         wp_safe_redirect(add_query_arg('pas_2fa', 'disabled', get_edit_profile_url($uid)));
         exit;
     }
@@ -251,6 +276,18 @@ final class Pas_2FA_Profile
 
         $codes = Pas_2FA_Backup_Codes::generate($uid);
         set_transient(self::REVEAL_CODES_TRANSIENT_PREFIX . $uid, $codes, 5 * MINUTE_IN_SECONDS);
+
+        if (class_exists('Pas_Core_Audit_Bridge')) {
+            Pas_Core_Audit_Bridge::record(
+                'pivand-amn-2fa',
+                '2fa.backup_codes',
+                'security',
+                $uid,
+                'ok',
+                'بازتولید کدهای بازیابی دومرحله‌ای (کدهای قبلی باطل شد)',
+                ['actor_role' => 'admin', 'severity' => 'warning', 'throttle' => false]
+            );
+        }
 
         wp_safe_redirect(get_edit_profile_url($uid) . '#pas-2fa');
         exit;

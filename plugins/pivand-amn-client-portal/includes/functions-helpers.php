@@ -430,6 +430,85 @@ function audit_log(string $action, array $context = []): void
     }
 
     update_option('zdp_audit_log', $entries, false);
+
+    /**
+     * پل ممیزی اکوسیستم — رخدادهای امنیتی همین لاگ به کنسول ممیزی داشبورد
+     * یکپارچه فرستاده می‌شوند. هیچ فیلد context (شماره، ایمیل، متن پیام)
+     * فرستاده نمی‌شود؛ فقط شناسه و برچسب ثابت.
+     *
+     * خاموش‌کردن: نبود endpoint/secret در هسته، یا فیلتر
+     * `pas_audit_should_send`. افزودن رخداد تازه: فیلتر
+     * `pas_portal_audit_bridge_map`.
+     */
+    if ( class_exists('Pas_Core_Audit_Bridge') ) {
+        static $pas_bridge_map = null;
+        if ( $pas_bridge_map === null ) {
+            // action => [entity, audit action, status, severity, detail, actor_role]
+            $pas_bridge_map = [
+                'otp_sent'                                   => [ 'portal', 'portal.otp', 'ok', 'info', 'ارسال کد یک‌بارمصرف پیامکی', 'client' ],
+                'otp_email_sent'                             => [ 'portal', 'portal.otp', 'ok', 'info', 'ارسال کد یک‌بارمصرف ایمیلی', 'client' ],
+                'otp_email_send_failed'                      => [ 'portal', 'portal.otp', 'error', 'warning', 'شکست ارسال کد یک‌بارمصرف ایمیلی', 'system' ],
+                'sms_handler_missing'                        => [ 'portal', 'portal.otp', 'error', 'critical', 'پل پیامک برای ارسال کد در دسترس نیست', 'system' ],
+                'otp_login_success'                          => [ 'portal', 'portal.login', 'ok', 'notice', 'ورود موفق مراجع با کد یک‌بارمصرف', 'client' ],
+                'otp_login_failed'                           => [ 'portal', 'portal.login', 'error', 'critical', 'شکست ورود مراجع با کد یک‌بارمصرف', 'client' ],
+                'otp_verify_expired'                         => [ 'portal', 'portal.login', 'denied', 'warning', 'کد یک‌بارمصرف منقضی یا قبلاً مصرف شده بود', 'client' ],
+                'client_account_created'                     => [ 'portal', 'portal.account', 'ok', 'notice', 'ساخت حساب مراجع با شمارهٔ موبایل', 'client' ],
+                'client_account_created_email'               => [ 'portal', 'portal.account', 'ok', 'notice', 'ساخت حساب مراجع با ایمیل', 'client' ],
+                'client_account_relinked'                    => [ 'portal', 'portal.account', 'ok', 'notice', 'اتصال مجدد حساب مراجع به شمارهٔ موجود', 'client' ],
+                'client_account_relinked_email'              => [ 'portal', 'portal.account', 'ok', 'notice', 'اتصال مجدد حساب مراجع به ایمیل موجود', 'client' ],
+                'client_account_create_failed'               => [ 'portal', 'portal.account', 'error', 'warning', 'شکست ساخت حساب مراجع', 'system' ],
+                'client_account_create_failed_email'         => [ 'portal', 'portal.account', 'error', 'warning', 'شکست ساخت حساب مراجع با ایمیل', 'system' ],
+                'wp_mail_failed'                             => [ 'portal', 'portal.mail', 'error', 'warning', 'شکست ارسال ایمیل پنل مراجعان', 'system' ],
+                'intake_submitted'                           => [ 'portal', 'portal.intake', 'ok', 'notice', 'ثبت فرم ارزیابی مراجع', 'client' ],
+                'intake_updated'                             => [ 'portal', 'portal.intake', 'ok', 'notice', 'ویرایش فرم ارزیابی مراجع', 'client' ],
+                'message_sent_by_client'                     => [ 'portal', 'portal.message', 'ok', 'info', 'ارسال پیام جدید توسط مراجع', 'client' ],
+                'message_replied'                            => [ 'portal', 'portal.message', 'ok', 'info', 'پاسخ درمانگر به پیام مراجع', 'therapist' ],
+                'booking_created_manual_payment'             => [ 'booking', 'booking.create', 'ok', 'notice', 'ثبت نوبت با پرداخت کارت‌به‌کارت', 'client' ],
+                'booking_payment_started'                    => [ 'booking', 'booking.payment', 'ok', 'info', 'آغاز پرداخت آنلاین نوبت', 'client' ],
+                'booking_payment_verified'                   => [ 'booking', 'booking.payment', 'ok', 'notice', 'تأیید پرداخت نوبت', 'system' ],
+                'booking_payment_verification_failed'        => [ 'booking', 'booking.payment', 'error', 'critical', 'شکست تأیید پرداخت نوبت', 'system' ],
+                'booking_payment_cancelled'                  => [ 'booking', 'booking.payment', 'denied', 'warning', 'لغو پرداخت نوبت توسط مراجع', 'client' ],
+                'booking_pending_payment_expired'            => [ 'booking', 'booking.payment', 'denied', 'warning', 'انقضای مهلت پرداخت نوبت', 'system' ],
+                'booking_status_changed_by_admin'            => [ 'booking', 'booking.update', 'ok', 'warning', 'تغییر وضعیت نوبت توسط مدیر', 'admin' ],
+                'manual_booking_created'                     => [ 'booking', 'booking.create', 'ok', 'notice', 'ثبت نوبت دستی توسط درمانگر', 'therapist' ],
+                'booking_edited_by_therapist'                => [ 'booking', 'booking.update', 'ok', 'notice', 'ویرایش نوبت توسط درمانگر', 'therapist' ],
+                'booking_deleted_by_therapist'               => [ 'booking', 'booking.delete', 'ok', 'warning', 'حذف نوبت توسط درمانگر', 'therapist' ],
+                'booking_receipt_uploaded'                   => [ 'booking', 'booking.receipt', 'ok', 'info', 'بارگذاری رسید پرداخت نوبت', 'client' ],
+                'booking_confirmation_sms_failed'            => [ 'booking', 'booking.notify', 'error', 'warning', 'شکست پیامک تأیید نوبت', 'system' ],
+                'booking_manual_ref_id_generated'            => [ 'booking', 'booking.update', 'ok', 'info', 'تولید کد پیگیری نوبت دستی', 'admin' ],
+                'appointment_reminder_sent'                   => [ 'booking', 'booking.reminder', 'ok', 'info', 'ارسال یادآور نوبت', 'system' ],
+                'appointment_reminder_sms_failed'             => [ 'booking', 'booking.reminder', 'error', 'warning', 'شکست پیامک یادآور نوبت', 'system' ],
+                'appointment_reminder_email_failed'           => [ 'booking', 'booking.reminder', 'error', 'warning', 'شکست ایمیل یادآور نوبت', 'system' ],
+                'appointment_reminder_skipped_no_channel'     => [ 'booking', 'booking.reminder', 'denied', 'warning', 'یادآور نوبت بدون کانال ارسال رها شد', 'system' ],
+                'appointment_reminder_sms_failed_email_sent'  => [ 'booking', 'booking.reminder', 'error', 'notice', 'پیامک یادآور شکست خورد و ایمیل ارسال شد', 'system' ],
+                'lead_followup_24h_sent'                     => [ 'portal', 'portal.lead', 'ok', 'info', 'ارسال پیامک پیگیری لید (۲۴ ساعت)', 'system' ],
+                'lead_followup_72h_sent'                     => [ 'portal', 'portal.lead', 'ok', 'info', 'ارسال پیامک پیگیری لید (۷۲ ساعت)', 'system' ],
+                'lead_followup_sms_failed_email_sent'        => [ 'portal', 'portal.lead', 'error', 'warning', 'پیامک پیگیری لید شکست خورد و ایمیل ارسال شد', 'system' ],
+                'otp_pending_booking_incomplete'             => [ 'booking', 'booking.create', 'denied', 'warning', 'اطلاعات نوبت در جریان ورود ناقص بود', 'client' ],
+                'quiz_autolinked_into_article'               => [ 'portal', 'portal.content', 'ok', 'info', 'اتصال خودکار آزمون به مقاله', 'system' ],
+            ];
+            /** @var array<string,array<int,string>> $pas_bridge_map */
+            $pas_bridge_map = (array) apply_filters('pas_portal_audit_bridge_map', $pas_bridge_map);
+        }
+
+        if (isset($pas_bridge_map[$action])) {
+            $pas_route = $pas_bridge_map[$action];
+            $entity_id = (int) ($context['user_id'] ?? $context['booking_id'] ?? $context['msg_id'] ?? $context['lead_id'] ?? 0);
+
+            Pas_Core_Audit_Bridge::record(
+                'pivand-amn-client-portal',
+                (string) $pas_route[1],
+                (string) $pas_route[0],
+                $entity_id,
+                (string) $pas_route[2],
+                (string) $pas_route[4],
+                [
+                    'actor_role' => (string) $pas_route[5],
+                    'severity'   => (string) $pas_route[3],
+                ]
+            );
+        }
+    }
 }
 
 /**

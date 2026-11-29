@@ -973,8 +973,12 @@ dashboardRouter.post('/api/export/cases', (req: Request, res: Response) => {
 // Real-time Audit Log Query API
 dashboardRouter.get('/api/audit', (req: Request, res: Response) => {
   // خواندن گزارش ممیزی خودش یک رخداد ممیزی است؛ پیش از شمارش ثبت می‌شود تا
-  // آمار تحویلی با فهرست برگشتی هم‌خوان بماند.
-  store.recordAudit(
+  // آمار تحویلی با فهرست برگشتی هم‌خوان بماند. اما هر بازخوانی/صفحه‌بندی یک
+  // ردیف نمی‌سازد: حداکثر یک ردیف در هر ۲ دقیقه، و تعداد تکرارهای مهارشده
+  // در ردیف بعدی گزارش می‌شود تا پنجرهٔ ۵۰۰تایی برای رخدادهای واقعی بماند.
+  store.recordThrottledAudit(
+    'audit.read',
+    120_000,
     'audit.read',
     'audit',
     0,
@@ -1011,7 +1015,11 @@ dashboardRouter.get('/api/audit/verify', (_req: Request, res: Response) => {
 // Secured Cross-Plugin Audit Event Ingestion Endpoint
 dashboardRouter.post('/api/audit/events', (req: Request, res: Response) => {
   if (!verifyAuditIngestAuth(req)) {
-    store.recordAudit(
+    // درخواست‌های ناشناس می‌توانند بی‌نهایت باشند؛ فقط یک ردیف در دقیقه
+    // ثبت می‌شود تا پنجرهٔ ۵۰۰تایی با اسپم پر نشود.
+    store.recordThrottledAudit(
+      'audit.ingest.denied',
+      60_000,
       'audit.ingest',
       'audit',
       0,
@@ -1032,7 +1040,7 @@ dashboardRouter.post('/api/audit/events', (req: Request, res: Response) => {
   }
 
   const rejectIngest = (message: string, reason: string) => {
-    store.recordAudit('audit.ingest', 'audit', 0, 'denied', reason, {
+    store.recordThrottledAudit('audit.ingest.invalid', 60_000, 'audit.ingest', 'audit', 0, 'denied', reason, {
       plugin: 'peyvand-amn-unified-dashboard',
       actor: 'واسط افزونه',
       actorRole: 'system',
@@ -1092,6 +1100,7 @@ dashboardRouter.post('/api/audit/events', (req: Request, res: Response) => {
     actor: rawActor || 'درمانگر سامانه',
     actorRole: rawActorRole,
     severity,
+    correlationId: sanitizeAuditText(req.body.correlation_id, 24),
     ip: getClientIp(req),
   });
 

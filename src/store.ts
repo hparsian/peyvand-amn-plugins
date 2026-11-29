@@ -299,6 +299,7 @@ export class InMemoryStore {
   private nextNotifId = 4;
   private nextAuditId = 1;
   private lastAuditHash = 'GENESIS';
+  private auditNoiseWindows = new Map<string, { windowStart: number; suppressed: number }>();
   private nextMsgId = 6;
   private nextSmsId = 4;
   lastCreatedInviteLink: { name: string; link: string } | null = null;
@@ -1106,6 +1107,43 @@ export class InMemoryStore {
       auditBus.emit('audit:recorded', entry);
     }
     return entry;
+  }
+
+  /**
+   * رخدادهای پرتکرار و کم‌ارزش (مشاهدهٔ گزارش ممیزی، تلاش‌های ردشدهٔ ورود
+   * رویداد) را در یک پنجرهٔ زمانی جمع می‌کند.
+   *
+   * بدون این مهار، هر بار خواندن `/api/audit` و هر درخواست ناشناس به endpoint
+   * ورود رویداد یک ردیف در همان پنجرهٔ ۵۰۰تایی می‌ساخت و رخدادهای واقعی را
+   * بیرون می‌انداخت. اکنون در هر پنجره حداکثر یک ردیف ثبت می‌شود و تعداد
+   * رخدادهای مهارشده در شرح ردیف بعدی می‌آید؛ زنجیرهٔ هش هم دست‌نخورده می‌ماند
+   * چون هیچ ردیف قبلی‌ای ویرایش یا حذف نمی‌شود.
+   */
+  recordThrottledAudit(
+    noiseKey: string,
+    windowMs: number,
+    action: string,
+    entityType: string,
+    entityId: number,
+    status: AuditStatus,
+    detail: string,
+    meta: AuditMetadataInput = {},
+    silent = false
+  ): AuditEntry | null {
+    const now = Date.now();
+    const open = this.auditNoiseWindows.get(noiseKey);
+
+    if (open && now - open.windowStart < windowMs) {
+      open.suppressed += 1;
+      return null;
+    }
+
+    const carried = open ? open.suppressed : 0;
+    this.auditNoiseWindows.set(noiseKey, { windowStart: now, suppressed: 0 });
+    const suffix =
+      carried > 0 ? ` — ${carried} رخداد تکراری در بازهٔ پیش مهار شد` : '';
+
+    return this.recordAudit(action, entityType, entityId, status, `${detail}${suffix}`, meta, silent);
   }
 
   createCase(data: Partial<CaseFile>): CaseFile {

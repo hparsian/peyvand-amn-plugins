@@ -148,6 +148,25 @@ final class Pas_2FA_Login_Gate
             $user_obj = get_userdata($user_id);
             do_action('wp_login', $user_obj ? $user_obj->user_login : '', $user_obj);
 
+            if (class_exists('Pas_Core_Audit_Bridge')) {
+                Pas_Core_Audit_Bridge::record(
+                    'pivand-amn-2fa',
+                    '2fa.verify',
+                    'security',
+                    $user_id,
+                    'ok',
+                    $verified_via === 'backup_code'
+                        ? 'ورود دومرحله‌ای با کد بازیابی یک‌بارمصرف'
+                        : 'ورود دومرحله‌ای با کد TOTP',
+                    [
+                        'actor'      => $user_obj ? (string) $user_obj->display_name : '',
+                        'actor_role' => 'admin',
+                        'severity'   => $verified_via === 'backup_code' ? 'warning' : 'notice',
+                        'throttle'   => false,
+                    ]
+                );
+            }
+
             if ($verified_via === 'backup_code') {
                 // یادآوری برای دفعه‌ی بعد: اگر کد بازیابی مصرف شد و کم مانده،
                 // بعد از ورود به داشبورد یک نوتیس نشان بده تا کدهای جدید بسازد.
@@ -162,6 +181,24 @@ final class Pas_2FA_Login_Gate
                 : admin_url();
             wp_safe_redirect($redirect_to);
             exit;
+        }
+
+        if (class_exists('Pas_Core_Audit_Bridge')) {
+            $failed_user = get_userdata($user_id);
+            Pas_Core_Audit_Bridge::record(
+                'pivand-amn-2fa',
+                '2fa.verify',
+                'security',
+                $user_id,
+                'denied',
+                'کد دومرحله‌ای نامعتبر، تکراری یا منقضی بود',
+                [
+                    'actor'      => $failed_user ? (string) $failed_user->display_name : 'کاربر ناشناس',
+                    'actor_role' => 'admin',
+                    'severity'   => 'critical',
+                    'throttle'   => false,
+                ]
+            );
         }
 
         set_transient($key, $data, self::CHALLENGE_TTL);

@@ -539,7 +539,20 @@ final class Pas_Core_Admin
                 <?php endif; ?>
                 <p><a class="button button-secondary" href="<?php echo esc_url(wp_nonce_url(admin_url('admin.php?page=pas-core-overview&pas_scan=1'), Pas_Core_Data_Audit::SCAN_NONCE)); ?>">اجرای سنجش</a></p>
             <?php else : ?>
-                <?php $pas_report = Pas_Core_Data_Audit::scan(); ?>
+                <?php
+                $pas_report = Pas_Core_Data_Audit::scan();
+                // سنجش، خواندنِ سراسریِ داده‌های رمزنگاری‌شده است؛ در ممیزی
+                // اکوسیستم ثبت می‌شود تا معلوم باشد چه کسی و کِی آن را اجرا کرده.
+                Pas_Core_Audit_Bridge::record(
+                    'pivand-amn-core',
+                    'core.data_audit',
+                    'identity',
+                    0,
+                    'ok',
+                    'اجرای سنجش فقط‌خواندنی وضعیت رمزنگاری داده‌ها',
+                    ['severity' => 'warning', 'actor_role' => 'admin']
+                );
+                ?>
                 <table class="widefat striped">
                     <thead>
                         <tr>

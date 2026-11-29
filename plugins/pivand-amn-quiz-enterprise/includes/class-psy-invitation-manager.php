@@ -55,6 +55,20 @@ class Psy_Quiz_Invitation_Manager {
 
         $link = home_url( '/?psy_exam=1&token=' . $token );
 
+        // پل ممیزی اکوسیستم — نام و شماره‌ی مراجع هرگز فرستاده نمی‌شود؛ فقط
+        // این‌که برای کدام آزمون و توسط چه نقشی دعوت‌نامه ساخته شد.
+        if ( class_exists( 'Pas_Core_Audit_Bridge' ) ) {
+            Pas_Core_Audit_Bridge::record(
+                'pivand-amn-quiz-enterprise',
+                'assessment.invite',
+                'assessment',
+                (int) $wpdb->insert_id,
+                'ok',
+                'ساخت دعوت‌نامهٔ آزمون ' . sanitize_key( $quiz_id ),
+                [ 'severity' => 'notice' ]
+            );
+        }
+
         return [
             'id'         => $wpdb->insert_id,
             'token'      => $token,
