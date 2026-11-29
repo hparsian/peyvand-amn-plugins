@@ -222,6 +222,189 @@ class Psy_Quiz_Invitation_Manager {
     }
 
     /**
+     * قرارداد «پیشخوان یکپارچه» — فهرست دعوت‌نامه‌ها برای درمانگر.
+     *
+     * مصرف‌کننده: PAS_Dashboard_Adapter_Quiz::invitations() در افزونهٔ
+     * peyvand-amn-unified-dashboard. تا این نسخه، آداپتر داشبورد این متدها را
+     * لازم داشت ولی افزونهٔ مالک آن‌ها را نداشت؛ نتیجه این بود که صفحهٔ
+     * «آزمون‌ها» همیشه با پیام «قرارداد دعوت/گزارش آزمون در افزونهٔ مالک در
+     * دسترس نیست» بسته می‌شد، با این‌که آزمون‌ها/دعوت‌نامه‌ها سالم بودند.
+     *
+     * توکن دعوت‌نامه عمداً در خروجی نیست — همان قاعدهٔ آداپتر: لینک اختصاصی
+     * فقط یک‌بار و در مسیر ساخت دعوت‌نامه نمایش داده می‌شود.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function dashboard_list( int $limit = 200, string $status = '' ): array {
+        global $wpdb;
+
+        $limit  = max( 1, min( 500, $limit ) );
+        $status = sanitize_key( $status );
+
+        $where  = '';
+        $params = array();
+
+        if ( in_array( $status, array( 'unused', 'processing', 'completed', 'revoked' ), true ) ) {
+            $where    = 'WHERE i.status = %s';
+            $params[] = $status;
+        }
+
+        $params[] = $limit;
+
+        $rows = $wpdb->get_results( $wpdb->prepare(
+            "SELECT i.id, i.quiz_id, i.client_name, i.client_phone, i.client_email,
+                    i.status, i.attempt_id, i.expires_at, i.created_at
+             FROM {$wpdb->prefix}psy_invitations i
+             {$where}
+             ORDER BY i.id DESC
+             LIMIT %d",
+            $params
+        ) );
+
+        $now  = gmdate( 'Y-m-d H:i:s' );
+        $out  = array();
+        $rows = is_array( $rows ) ? $rows : array();
+
+        foreach ( $rows as $row ) {
+            $test = \PsychAssessments\Core\Registry::get( (string) $row->quiz_id );
+
+            $out[] = array(
+                'id'           => (int) $row->id,
+                'client_name'  => (string) $row->client_name,
+                'client_phone' => (string) $row->client_phone,
+                'client_email' => (string) $row->client_email,
+                'quiz_id'      => (string) $row->quiz_id,
+                'quiz_name'    => $test ? $test->get_name() : (string) $row->quiz_id,
+                'status'       => (string) $row->status,
+                'attempt_id'   => (int) $row->attempt_id,
+                'expires_at'   => $row->expires_at,
+                'created_at'   => (string) $row->created_at,
+                'is_expired'   => 'unused' === (string) $row->status
+                    && ! empty( $row->expires_at )
+                    && (string) $row->expires_at <= $now,
+            );
+        }
+
+        return $out;
+    }
+
+    /**
+     * یک دعوت‌نامه برای قرارداد پیشخوان یکپارچه.
+     *
+     * @return object|null شیء ردیف psy_invitations یا null اگر نباشد.
+     */
+    public static function dashboard_get( int $id ): ?object {
+        global $wpdb;
+
+        if ( $id <= 0 ) {
+            return null;
+        }
+
+        $row = $wpdb->get_row( $wpdb->prepare(
+            "SELECT id, quiz_id, client_name, client_phone, client_email,
+                    status, attempt_id, expires_at, created_at
+             FROM {$wpdb->prefix}psy_invitations
+             WHERE id = %d LIMIT 1",
+            $id
+        ) );
+
+        return $row ? $row : null;
+    }
+
+    /**
+     * ابطال دعوت‌نامه از پیشخوان یکپارچه — فقط «استفاده‌نشده»ها.
+     *
+     * همان شرط در UPDATE تکرار می‌شود تا درخواست هم‌زمانِ مراجع (claim) با
+     * ابطال، وضعیت را خراب نکند.
+     */
+    public static function dashboard_revoke( int $id ): bool {
+        global $wpdb;
+
+        if ( $id <= 0 ) {
+            return false;
+        }
+
+        $rows = $wpdb->query( $wpdb->prepare(
+            "UPDATE {$wpdb->prefix}psy_invitations
+             SET status = 'revoked'
+             WHERE id = %d AND status = 'unused'",
+            $id
+        ) );
+
+        return 1 === (int) $rows;
+    }
+
+    /**
+     * گزارش یک آزمون برای نمایش در پیشخوان یکپارچه.
+     *
+     * همان مسیری که صفحهٔ گزارش خود افزونه می‌رود: رمزگشایی استاندارد
+     * result_data و سپس render_report مالک آزمون. HTML خروجی trusted است و
+     * مصرف‌کننده نباید فیلترش کند (canvas/script نمودار).
+     *
+     * بررسی تعلق گزارش به شمارهٔ مراجع این‌جا انجام می‌شود تا حتی درخواست
+     * دستکاری‌شده با شناسهٔ attempt دیگری هم گزارش مراجع دیگر را نبیند.
+     *
+     * @return array{ok:bool,html:string,error:string,quiz_name:string,client_name:string}
+     */
+    public static function dashboard_report( int $attempt_id, string $phone ): array {
+        global $wpdb;
+
+        $fail = static function ( string $message ): array {
+            return array(
+                'ok'          => false,
+                'html'        => '',
+                'error'       => $message,
+                'quiz_name'   => '',
+                'client_name' => '',
+            );
+        };
+
+        if ( $attempt_id <= 0 ) {
+            return $fail( 'گزارش یافت نشد.' );
+        }
+
+        $attempt = $wpdb->get_row( $wpdb->prepare(
+            "SELECT a.*, i.client_name, i.client_phone AS patient_phone
+             FROM {$wpdb->prefix}psy_attempts a
+             INNER JOIN {$wpdb->prefix}psy_invitations i ON a.invitation_id = i.id
+             WHERE a.id = %d LIMIT 1",
+            $attempt_id
+        ) );
+
+        if ( ! $attempt ) {
+            return $fail( 'گزارش یافت نشد.' );
+        }
+
+        $local = self::to_local_format( (string) $phone );
+
+        if ( $local === '' || self::to_local_format( (string) $attempt->patient_phone ) !== $local ) {
+            return $fail( 'این گزارش به این مراجع تعلق ندارد.' );
+        }
+
+        $test = \PsychAssessments\Core\Registry::get( (string) $attempt->quiz_id );
+
+        if ( ! $test ) {
+            return $fail( 'آزمون این گزارش در دسترس نیست.' );
+        }
+
+        $result_data = function_exists( 'pa_decrypt_json' )
+            ? pa_decrypt_json( (string) $attempt->result_data )
+            : json_decode( (string) $attempt->result_data, true );
+
+        if ( ! is_array( $result_data ) ) {
+            return $fail( 'خواندن دادهٔ گزارش ناموفق بود.' );
+        }
+
+        return array(
+            'ok'          => true,
+            'html'        => (string) $test->render_report( $result_data, $attempt ),
+            'error'       => '',
+            'quiz_name'   => (string) $test->get_name(),
+            'client_name' => (string) $attempt->client_name,
+        );
+    }
+
+    /**
      * شماره موبایلِ متصل به یک ایمیل — آخرین دعوت‌نامه‌ای که برای این ایمیل
      * ثبت شده (صرف‌نظر از وضعیت). مصرف‌کننده: فیلتر psy_get_mobile_for_email
      * (نگاه کنید به pivand-amn-quiz-enterprise.php) — پنل مراجع OTP وقتی
