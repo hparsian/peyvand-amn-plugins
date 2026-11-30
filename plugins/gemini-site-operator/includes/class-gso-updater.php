@@ -8,7 +8,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * نسخهٔ تازه از هدر فایل اصلی روی شاخهٔ main خوانده می‌شود و بستهٔ نصبی
  * از dist/gemini-site-operator-<version>.zip همان شاخه پیشنهاد می‌شود.
- * نتیجه شش ساعت کش می‌شود تا هر بار بارگذاری پیشخوان به GitHub درخواست نزند.
+ * نتیجه یک ساعت کش می‌شود تا هر بار بارگذاری پیشخوان به GitHub درخواست نزند
+ * و نسخهٔ تازهٔ مخزن حداکثر یک ساعت بعد از پوش دیده شود.
  *
  * برای فورک: ثابت‌های GSO_GITHUB_REPO و GSO_GITHUB_BRANCH را در wp-config.php تعریف کنید.
  */
@@ -16,7 +17,7 @@ class GSO_Updater {
 
 	const SLUG  = 'gemini-site-operator';
 	const CACHE = 'gso_github_release';
-	const TTL   = 6 * HOUR_IN_SECONDS;
+	const TTL   = HOUR_IN_SECONDS;
 
 	/**
 	 * ثبت فیلترها.
