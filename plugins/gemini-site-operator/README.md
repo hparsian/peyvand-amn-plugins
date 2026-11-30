@@ -26,6 +26,8 @@ gemini-site-operator/
 │   ├── class-gso-fixer.php           هندلرهای اصلاح + پیش‌نمایش/Diff
 │   ├── class-gso-queue.php           صف پس‌زمینه: بچ، بودجه زمانی، Pause/Resume/Cancel/Retry
 │   ├── class-gso-watcher.php         هوک‌های رویدادمحور + صف کوتاه + اسکن دوره‌ای
+│   ├── class-gso-campaign.php        کمپین ۳۰ روزهٔ خودکار + راستی‌آزمایی چندمرحله‌ای
+│   ├── class-gso-indexer.php         معرفی دوباره به گوگل (Indexing API + صف + سهمیه)
 │   ├── class-gso-updater.php         به‌روزرسانی خودکار از مخزن GitHub (نسخه + بستهٔ dist)
 │   ├── class-gso-admin.php           منو، assets، register_setting، admin-post
 │   ├── trait-gso-admin-pages.php     داشبورد، صف، ابزارها، تنظیمات، گزارش‌ها
@@ -71,20 +73,61 @@ gemini-site-operator/
 - قفل هم‌زمانی: ترنزینت `gso_queue_lock` با TTL ۱۲۰ ثانیه و توکن مالکیت؛ قفل فقط توسط همان اجرا آزاد می‌شود.
 - وضعیت‌های قلم: `pending` → `running` → `done` / `failed` / `skipped` و شمارنده `attempts`.
 - **Pause / Resume / Cancel / Retry** در داشبورد و صفحه صف؛ Resume اقلام کنارگذاشته‌شده با Cancel را دوباره به صف برمی‌گرداند.
-- **سطوح خودکارسازی:** `report_only` فقط گزارش، `safe_auto` فقط موارد `low` و `safe` را خودکار اعمال می‌کند و `review_required` هیچ اصلاحی را خودکار نمی‌نویسد (پیشنهاد آماده و منتظر تایید می‌ماند).
+- **سطوح خودکارسازی:** `report_only` فقط گزارش، `safe_auto` فقط موارد `low` و `safe` را خودکار اعمال می‌کند، `review_required` هیچ اصلاحی را خودکار نمی‌نویسد و `full_auto` (مورد استفادهٔ کمپین) همه را با Snapshot اعمال می‌کند.
 - **Action Scheduler:** اگر نصب باشد رویدادهای تک‌بارهٔ صف/اسکن/پایش با `as_schedule_single_action` در گروه `gemini-site-operator` زمان‌بندی می‌شوند؛ در غیر این صورت WP-Cron.
 - **کنترل پیش از نوشتن:** `GSO_Fixer::validate_target()` وجود شیء، تطبیق نوع، خارج نبودن از سطل زباله و دسترسی فعلی کاربر را قبل از Snapshot بررسی می‌کند.
 - با اتمام سهمیه روزانه، صف به `paused_quota` می‌رود و زمان از سرگیری (نیمه‌شب سایت) نمایش داده می‌شود.
 - پیشرفت واقعی (`processed / total`)، سرعت آیتم در دقیقه، تعداد خطا، ETA و آخرین لاگ در داشبورد به‌صورت زنده به‌روزرسانی می‌شوند.
 
+## کمپین خودکار ۳۰ روزه
+
+> «یک بار شروع کن، یک ماه بدون اپراتور.»
+
+صفحهٔ **Gemini Operator ← کمپین ۳۰ روزه** یک ماشین حالت کامل است: هر تیک فقط یک قدم کوچک برمی‌دارد و خودش تیک بعدی را زمان‌بندی می‌کند.
+
+### چرخهٔ روزانه
+
+1. **اسکن کامل روزانه** — تا وقتی اسکن تمام نشود هیچ اصلاحی شروع نمی‌شود (نتایج باید تازه باشند).
+2. **اولویت‌بندی** — ایرادهای باز خودکار به ترتیب `critical → high → medium → low`، سپس `proposed` پیش از `open`، سپس قدیمی‌ترها انتخاب می‌شوند.
+3. **اصلاح آرام** — در هر تیک حداکثر یک دستهٔ کوچک (`queue_batch_size`) اصلاح می‌شود و سقف روزانه (`campaign_daily_fix_limit`، پیش‌فرض ۲۵) رعایت می‌گردد.
+4. **راستی‌آزمایی چندمرحله‌ای** — بعد از هر اصلاح، همان شیء دوباره ممیزی می‌شود:
+   * پیش‌فرض `campaign_verify_passes = 2` (موارد محتوایی/اسکیما/Alt محصول حداقل ۳).
+   * فاصلهٔ مرحلهٔ اول `campaign_verify_delay` (پیش‌فرض ۱۵ دقیقه) و مراحل بعد به‌صورت فزاینده دیرتر.
+   * اگر ایراد دوباره پیدا شود، پیشنهاد قبلی دور ریخته می‌شود، مورد باز می‌شود و با پرامپت تازه اصلاح می‌گردد (`campaign_max_fix_attempts`، پیش‌فرض ۳).
+   * پس از سقف تلاش، وضعیت `needs_review` می‌گیرد تا حلقهٔ بی‌پایان ساخته نشود و در گزارش نهایی دیده شود.
+5. **معرفی به گوگل** — فقط پس از تأیید نهایی، آدرس همان صفحه (`URL_UPDATED`) در صف Indexing API قرار می‌گیرد و با سهمیهٔ روزانه ارسال می‌شود.
+6. **پایان** — وقتی هیچ ایراد خودکار، راستی‌آزمایی باز، قلم صف یا ارسال معلقی نمانده باشد و اسکن روز انجام شده باشد، کمپین `completed` می‌شود. موارد نیازمند داده/تصمیم انسانی (قیمت، موجودی و مانند آن) هرگز حدس زده نمی‌شوند و فقط گزارش می‌شوند.
+
+### حالت‌ها و کنترل
+
+| وضعیت | معنا |
+|---|---|
+| `idle/stopped` | خاموش؛ با «شروع کمپین» فعال می‌شود |
+| `running` | در حال اجرا؛ تیک بعدی خودکار زمان‌بندی می‌شود |
+| `paused` | توقف موقت؛ با «ادامه» از همان روز ادامه می‌یابد |
+| `completed` | هیچ ایراد خودکارِ باقی‌مانده‌ای نیست |
+
+شروع کمپین سطح خودکارسازی را روی `full_auto` می‌گذارد و `campaign_enabled` را روشن می‌کند. تیک هر ۵ دقیقه به‌عنوان تور نجات از کران اجرا می‌شود و زنجیرهٔ اصلی با رویدادهای تک‌باره جلو می‌رود.
+
+## معرفی دوباره به گوگل (Indexing API)
+
+* ارسال از سمت سرور با Service Account و JWT (`RS256`) انجام می‌شود؛ هیچ وابستگی Composer لازم نیست.
+* کلید JSON رمزنگاری‌شده ذخیره می‌شود (`google_service_json`) و هرگز در فرم یا لاگ نمایش داده نمی‌شود.
+* هر آدرس یک ردیف در `wp_gso_index` دارد: `pending → running → sent/failed`، با حداکثر ۵ تلاش و ثبت پیام خطای گوگل.
+* سهمیهٔ روزانه (`google_daily_index_limit`، پیش‌فرض ۱۵۰) از سهمیهٔ واقعی گوگل کمتر است تا خطای ۴۲۹ رخ ندهد. آدرس تکراری در بازهٔ یک‌ساعته دوباره صف نمی‌شود.
+* راه‌اندازی: در Google Cloud پروژه بسازید، **Indexing API** را فعال کنید، Service Account بسازید و کلید JSON بگیرید؛ سپس ایمیل سرویس‌اکانت را در **Search Console** به‌عنوان Owner اضافه کنید و JSON را در تنظیمات ذخیره کنید.
+
 ## جدول‌های دیتابیس
 
 | جدول | نقش | کلیدها |
 |---|---|---|
-| `wp_gso_issues` | ایرادها و payload اصلاح | `UNIQUE(fingerprint)`، `(object_type,object_id)`، `(status,severity)` |
+| `wp_gso_issues` | ایرادها، payload اصلاح و وضعیت راستی‌آزمایی | `UNIQUE(fingerprint)`، `(object_type,object_id)`، `(status,severity)`، `(verify_state,verify_due_at)` |
 | `wp_gso_queue` | اقلام اصلاح | `(status,priority)`، `issue_id` |
 | `wp_gso_snapshots` | نسخه قبل از تغییر | `(object_type,object_id)`، `issue_id` |
 | `wp_gso_logs` | گزارش عملیات | `level`، `created_at` |
+| `wp_gso_index` | صف معرفی به گوگل | `url(191)`، `(status,created_at)` |
+
+ستون‌های تازهٔ جدول ایرادها: `verify_state`، `verify_attempts`، `verify_required`، `verify_due_at`، `fix_attempts` و `submitted_at`.
 
 `fingerprint = md5(object_type|object_id|issue_type)`؛ اسکن مجدد ردیف را به‌روزرسانی می‌کند و اگر موردی قبلاً «اصلاح‌شده» بوده و دوباره پیدا شود، به «باز» برمی‌گردد (تشخیص بازگشت مشکل).
 
@@ -95,6 +138,7 @@ gemini-site-operator/
 | `report_only` | فقط کشف و گزارش؛ هیچ اصلاحی اجرا نمی‌شود |
 | `safe_auto` | موارد `safe` (Alt، متا، خلاصه، توضیح دسته، اسکیما، شناسه تکراری) اعمال می‌شوند |
 | `review_required` | پیشنهاد آماده می‌شود و تا تأیید اپراتور اعمال نمی‌شود |
+| `full_auto` | همهٔ اصلاح‌های خودکار بدون تأیید اعمال می‌شوند (با Snapshot و راستی‌آزمایی کمپین)؛ هنگام شروع کمپین خودکار فعال می‌شود |
 
 اقلامی که اپراتور دستی به صف می‌فرستد (`action=fix`) همیشه با Snapshot اعمال می‌شوند.
 
@@ -158,13 +202,13 @@ gemini-site-operator/
 
 ## AJAX tasks
 
-`scan_start`, `scan_stop`, `scan_status`, `queue_run`, `queue_status`, `queue_pause`, `queue_resume`, `queue_cancel`, `queue_retry`, `queue_retry_item`, `test_api`, `fix_preview`, `fix_prepare`, `fix_apply`, `issue_ignore`, `issue_reopen`, `bulk_fix`, `bulk_enqueue`, `bulk_filter`, `rollback`, `ai_review` — همه از `admin-ajax.php?action=gso_ajax` با nonce `gso_ajax`.
+`scan_start`, `scan_stop`, `scan_status`, `queue_run`, `queue_status`, `queue_pause`, `queue_resume`, `queue_cancel`, `queue_retry`, `queue_retry_item`, `test_api`, `fix_preview`, `fix_prepare`, `fix_apply`, `issue_ignore`, `issue_reopen`, `bulk_fix`, `bulk_enqueue`, `bulk_filter`, `rollback`, `ai_review`, `campaign_start`, `campaign_pause`, `campaign_resume`, `campaign_stop`, `campaign_run`, `campaign_status`, `index_test`, `index_run`, `index_retry` — همه از `admin-ajax.php?action=gso_ajax` با nonce `gso_ajax`.
 
 ## هوک‌های وردپرس
 
-- Actionهای افزونه: `gso_queue_tick`، `gso_queue_followup`، `gso_scan_tick`، `gso_scan_followup`، `gso_watch_tick`، `gso_schedule_scan`
+- Actionهای افزونه: `gso_queue_tick`، `gso_queue_followup`، `gso_scan_tick`، `gso_scan_followup`، `gso_watch_tick`، `gso_schedule_scan`، `gso_campaign_tick`، `gso_index_tick`، `gso_issue_fixed`
 - فیلتر: `gso_cta_keywords` برای سنجش CTA
-- Menu slugها: `gso-dashboard`، `gso-queue`، `gso-tools`، `gso-settings`، `gso-logs`
+- Menu slugها: `gso-dashboard`، `gso-campaign`، `gso-queue`، `gso-tools`، `gso-settings`، `gso-logs`
 
 ## امنیت
 

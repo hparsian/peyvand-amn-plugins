@@ -297,7 +297,7 @@ class GSO_Queue {
 			$table,
 			array(
 				'issue_id'   => $issue_id,
-				'action'     => in_array( $action, array( 'fix', 'auto' ), true ) ? $action : 'fix',
+				'action'     => in_array( $action, array( 'fix', 'auto', 'campaign' ), true ) ? $action : 'fix',
 				'status'     => 'pending',
 				'priority'   => $issue->severity,
 				'message'    => '',
@@ -498,7 +498,8 @@ class GSO_Queue {
 					continue;
 				}
 
-				$auto = 'auto' === $item->action;
+				$auto     = in_array( $item->action, array( 'auto', 'campaign' ), true );
+				$campaign = 'campaign' === $item->action;
 				if ( $auto && 'report_only' === $level ) {
 					self::finish( (int) $item->id, 'skipped', 'حالت فقط گزارش‌دهی: اصلاحی اعمال نشد.' );
 					++$report['skipped'];
@@ -522,8 +523,13 @@ class GSO_Queue {
 				}
 
 				if ( $auto ) {
-					// safe_auto فقط موارد کم‌ریسک را می‌نویسد؛ review_required هرگز خودکار اعمال نمی‌کند.
-					$needs_approval = 'review_required' === $level || ! GSO_Fixer::is_safe( (int) $issue->id );
+					// safe_auto فقط موارد کم‌ریسک را می‌نویسد؛ review_required هرگز خودکار اعمال نمی‌کند؛
+					// full_auto و اقلام کمپین همه را با Snapshot اعمال می‌کنند و کیفیت با
+					// راستی‌آزمایی چندمرحله‌ای کمپین تضمین می‌شود.
+					$needs_approval = ! $campaign && (
+						'review_required' === $level
+						|| ( 'safe_auto' === $level && ! GSO_Fixer::is_safe( (int) $issue->id ) )
+					);
 					if ( $needs_approval ) {
 						self::finish( (int) $item->id, 'done', 'پیشنهاد آماده شد و در انتظار تایید اپراتور ماند.' );
 						++$report['proposed'];

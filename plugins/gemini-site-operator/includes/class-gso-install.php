@@ -36,10 +36,12 @@ class GSO_Install {
 	}
 
 	public static function deactivate(): void {
-		foreach ( array( 'gso_queue_tick', 'gso_queue_followup', 'gso_scan_tick', 'gso_scan_followup', 'gso_watch_tick', 'gso_schedule_scan' ) as $hook ) {
+		foreach ( array( 'gso_queue_tick', 'gso_queue_followup', 'gso_scan_tick', 'gso_scan_followup', 'gso_watch_tick', 'gso_schedule_scan', GSO_Campaign::HOOK, GSO_Indexer::HOOK ) as $hook ) {
 			wp_clear_scheduled_hook( $hook );
 		}
 		delete_transient( 'gso_api_test' );
+		delete_transient( 'gso_google_token' );
+		delete_transient( GSO_Indexer::LOCK );
 		delete_transient( GSO_Queue::LOCK );
 		delete_option( GSO_Limiter::BACKOFF_OPTION );
 		delete_option( GSO_Limiter::QUOTA_OPTION );
@@ -118,6 +120,7 @@ class GSO_Install {
 		$queue   = self::table( 'queue' );
 		$snaps   = self::table( 'snapshots' );
 		$logs    = self::table( 'logs' );
+		$index   = self::table( 'index' );
 
 		$sql = array();
 
@@ -134,12 +137,19 @@ class GSO_Install {
 			fix_type varchar(60) NOT NULL DEFAULT '',
 			fix_payload longtext NOT NULL,
 			status varchar(20) NOT NULL DEFAULT 'open',
+			verify_state varchar(20) NOT NULL DEFAULT '',
+			verify_attempts smallint(5) unsigned NOT NULL DEFAULT 0,
+			verify_required smallint(5) unsigned NOT NULL DEFAULT 2,
+			verify_due_at datetime DEFAULT NULL,
+			fix_attempts smallint(5) unsigned NOT NULL DEFAULT 0,
+			submitted_at datetime DEFAULT NULL,
 			detected_at datetime DEFAULT NULL,
 			updated_at datetime DEFAULT NULL,
 			PRIMARY KEY  (id),
 			UNIQUE KEY fingerprint (fingerprint),
 			KEY object_lookup (object_type,object_id),
-			KEY status_severity (status,severity)
+			KEY status_severity (status,severity),
+			KEY verify_lookup (verify_state,verify_due_at)
 		) {$charset};";
 
 		$sql[] = "CREATE TABLE {$queue} (
@@ -173,6 +183,24 @@ class GSO_Install {
 			KEY issue_id (issue_id)
 		) {$charset};";
 
+		$sql[] = "CREATE TABLE {$index} (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			url varchar(500) NOT NULL DEFAULT '',
+			object_type varchar(30) NOT NULL DEFAULT '',
+			object_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			issue_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			reason varchar(60) NOT NULL DEFAULT '',
+			status varchar(20) NOT NULL DEFAULT 'pending',
+			attempts smallint(5) unsigned NOT NULL DEFAULT 0,
+			message text NOT NULL,
+			created_at datetime DEFAULT NULL,
+			started_at datetime DEFAULT NULL,
+			sent_at datetime DEFAULT NULL,
+			PRIMARY KEY  (id),
+			KEY url_lookup (url(191)),
+			KEY status_created (status,created_at)
+		) {$charset};";
+
 		$sql[] = "CREATE TABLE {$logs} (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			level varchar(10) NOT NULL DEFAULT 'info',
@@ -196,7 +224,7 @@ class GSO_Install {
 	 */
 	public static function drop_tables(): void {
 		global $wpdb;
-		foreach ( array( 'issues', 'queue', 'snapshots', 'logs' ) as $name ) {
+		foreach ( array( 'issues', 'queue', 'snapshots', 'logs', 'index' ) as $name ) {
 			$table = self::table( $name );
 			$wpdb->query( "DROP TABLE IF EXISTS {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 		}
@@ -216,6 +244,12 @@ class GSO_Install {
 		}
 		if ( ! wp_next_scheduled( 'gso_watch_tick' ) ) {
 			wp_schedule_event( time() + 180, 'gso_five_minutes', 'gso_watch_tick' );
+		}
+		if ( ! wp_next_scheduled( GSO_Campaign::HOOK ) ) {
+			wp_schedule_event( time() + 300, 'gso_five_minutes', GSO_Campaign::HOOK );
+		}
+		if ( ! wp_next_scheduled( GSO_Indexer::HOOK ) ) {
+			wp_schedule_event( time() + 360, 'gso_five_minutes', GSO_Indexer::HOOK );
 		}
 		self::schedule_periodic_scan();
 	}

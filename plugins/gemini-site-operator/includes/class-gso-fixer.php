@@ -319,6 +319,13 @@ class GSO_Fixer {
 			array( 'issue_id' => $issue_id, 'snapshot_id' => $snapshot_id )
 		);
 
+		/**
+		 * پس از هر اصلاح موفق — برای راستی‌آزمایی هدفمند و معرفی دوباره به گوگل.
+		 *
+		 * @param int $issue_id شناسه ایراد اصلاح‌شده.
+		 */
+		do_action( 'gso_issue_fixed', $issue_id );
+
 		return array( 'issue_id' => $issue_id, 'snapshot_id' => $snapshot_id, 'handler' => $handler );
 	}
 

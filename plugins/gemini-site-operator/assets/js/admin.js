@@ -322,7 +322,7 @@
 					}
 					return;
 				}
-				if ( [ 'fix_apply', 'issue_ignore', 'issue_reopen', 'rollback', 'bulk_fix', 'bulk_filter', 'queue_pause', 'queue_resume', 'queue_cancel', 'queue_retry', 'queue_retry_item' ].indexOf( task ) !== -1 ) {
+				if ( [ 'fix_apply', 'issue_ignore', 'issue_reopen', 'rollback', 'bulk_fix', 'bulk_filter', 'queue_pause', 'queue_resume', 'queue_cancel', 'queue_retry', 'queue_retry_item', 'campaign_start', 'campaign_pause', 'campaign_resume', 'campaign_stop', 'campaign_run', 'index_run', 'index_retry' ].indexOf( task ) !== -1 ) {
 					setTimeout( function () {
 						window.location.reload();
 					}, 900 );

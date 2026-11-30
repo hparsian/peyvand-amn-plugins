@@ -35,6 +35,7 @@ class GSO_Admin {
 			58
 		);
 		add_submenu_page( 'gso-dashboard', 'داشبورد اپراتور', 'داشبورد', self::CAP, 'gso-dashboard', array( __CLASS__, 'render_dashboard' ) );
+		add_submenu_page( 'gso-dashboard', 'کمپین خودکار ۳۰ روزه', 'کمپین ۳۰ روزه', self::CAP, 'gso-campaign', array( __CLASS__, 'render_campaign' ) );
 		add_submenu_page( 'gso-dashboard', 'صف اصلاح', 'صف اصلاح', self::CAP, 'gso-queue', array( __CLASS__, 'render_queue' ) );
 		add_submenu_page( 'gso-dashboard', 'ابزارهای اپراتور', 'ابزارهای اپراتور', self::CAP, 'gso-tools', array( __CLASS__, 'render_tools' ) );
 		add_submenu_page( 'gso-dashboard', 'تنظیمات', 'تنظیمات', self::CAP, 'gso-settings', array( __CLASS__, 'render_settings' ) );
@@ -197,6 +198,7 @@ class GSO_Admin {
 			case 'prune':
 				GSO_Queue::prune();
 				GSO_Snapshot::prune();
+				GSO_Indexer::prune();
 				self::redirect_notice( 'gso-logs', 'اقلام قدیمی صف و نسخه‌های پشتیبان پاک شدند.' );
 				break;
 		}

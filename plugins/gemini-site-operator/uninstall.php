@@ -9,7 +9,7 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	exit;
 }
 
-foreach ( array( 'gso_queue_tick', 'gso_queue_followup', 'gso_scan_tick', 'gso_scan_followup', 'gso_watch_tick', 'gso_schedule_scan' ) as $hook ) {
+foreach ( array( 'gso_queue_tick', 'gso_queue_followup', 'gso_scan_tick', 'gso_scan_followup', 'gso_watch_tick', 'gso_schedule_scan', 'gso_campaign_tick', 'gso_index_tick' ) as $hook ) {
 	wp_clear_scheduled_hook( $hook );
 	if ( function_exists( 'as_unschedule_all_actions' ) ) {
 		as_unschedule_all_actions( $hook, array(), 'gemini-site-operator' );
@@ -24,7 +24,7 @@ $purge    = is_array( $settings ) && ! empty( $settings['delete_data_on_uninstal
 
 if ( $purge ) {
 	global $wpdb;
-	foreach ( array( 'issues', 'queue', 'snapshots', 'logs' ) as $table ) {
+	foreach ( array( 'issues', 'queue', 'snapshots', 'logs', 'index' ) as $table ) {
 		$name = $wpdb->prefix . 'gso_' . $table;
 		$wpdb->query( "DROP TABLE IF EXISTS {$name}" ); // phpcs:ignore WordPress.DB
 	}
@@ -44,6 +44,8 @@ if ( $purge ) {
 		'gso_dirty_objects',
 		'gso_custom_css',
 		'gso_usage_' . gmdate( 'Ym' ),
+		'gso_campaign',
+		'gso_google_token',
 	);
 	foreach ( $options as $option ) {
 		delete_option( $option );

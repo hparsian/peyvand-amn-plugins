@@ -256,6 +256,71 @@ trait GSO_Admin_Ajax {
 				);
 				break;
 
+			case 'campaign_start':
+				$state = GSO_Campaign::start();
+				wp_send_json_success(
+					array(
+						'message' => 'کمپین خودکار آغاز شد؛ اسکن، اصلاح، بازبینی و معرفی به گوگل بدون اپراتور ادامه می‌یابد.',
+						'state'   => $state,
+						'summary' => GSO_Campaign::summary(),
+					)
+				);
+				break;
+
+			case 'campaign_pause':
+				$state = GSO_Campaign::pause();
+				wp_send_json_success( array( 'message' => 'کمپین موقتاً متوقف شد؛ با «ادامه» از همان روز ادامه می‌یابد.', 'state' => $state ) );
+				break;
+
+			case 'campaign_resume':
+				$state = GSO_Campaign::resume();
+				wp_send_json_success( array( 'message' => 'کمپین از سر گرفته شد.', 'state' => $state, 'summary' => GSO_Campaign::summary() ) );
+				break;
+
+			case 'campaign_stop':
+				$state = GSO_Campaign::stop();
+				wp_send_json_success( array( 'message' => 'کمپین خاموش شد.', 'state' => $state ) );
+				break;
+
+			case 'campaign_run':
+				$report = GSO_Campaign::tick( true );
+				wp_send_json_success(
+					array(
+						'message' => 'یک چرخهٔ کمپین اجرا شد.',
+						'report'  => $report,
+						'summary' => GSO_Campaign::summary(),
+						'stats'   => GSO_Issues::stats(),
+					)
+				);
+				break;
+
+			case 'campaign_status':
+				wp_send_json_success( array( 'summary' => GSO_Campaign::summary() ) );
+				break;
+
+			case 'index_test':
+				$result = GSO_Indexer::verify();
+				if ( is_wp_error( $result ) ) {
+					wp_send_json_error( array( 'message' => $result->get_error_message() ) );
+				}
+				wp_send_json_success( array( 'message' => 'اتصال به Google Indexing API برقرار است (' . $result['email'] . ').' ) );
+				break;
+
+			case 'index_run':
+				$index = GSO_Indexer::submit_due( 25 );
+				wp_send_json_success(
+					array(
+						'message' => sprintf( '%d آدرس به گوگل ارسال شد؛ %d خطا، %d در انتظار.', $index['sent'], $index['failed'], $index['pending'] ),
+						'index'   => $index,
+					)
+				);
+				break;
+
+			case 'index_retry':
+				$count = GSO_Indexer::retry_failed();
+				wp_send_json_success( array( 'message' => sprintf( '%d آدرس ناموفق به صف بازگشت.', $count ) ) );
+				break;
+
 			default:
 				wp_send_json_error( array( 'message' => 'درخواست ناشناخته است.' ), 400 );
 		}

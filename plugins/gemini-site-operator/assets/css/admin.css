@@ -446,3 +446,46 @@
 	}
 	.gso-wrap { padding-left: 10px; }
 }
+
+/* کمپین خودکار ۳۰ روزه */
+.gso-campaign-hero {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 18px;
+	align-items: center;
+	justify-content: space-between;
+	background: linear-gradient(135deg, #F3F7F2 0%, #FCFBF8 55%, #F6F1E7 100%);
+	border: 1px solid var(--pivand-border, #DCD5C9);
+	border-radius: 14px;
+	padding: 18px 22px;
+	margin-bottom: 16px;
+	box-shadow: 0 2px 10px rgba(41, 45, 42, .05);
+}
+
+.gso-campaign-main { flex: 1 1 420px; }
+.gso-campaign-main h2 { margin: 2px 0 6px; font-size: 20px; }
+.gso-campaign-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--pivand-success, #366346); }
+.gso-campaign-side { display: flex; align-items: center; gap: 16px; }
+.gso-campaign-score { text-align: center; }
+.gso-campaign-score strong { display: block; font-size: 26px; color: var(--pivand-success, #366346); }
+.gso-campaign-score span { font-size: 11px; color: var(--pivand-ink-soft, #7D837D); }
+
+.gso-timeline { list-style: none; margin: 0; padding: 0; }
+.gso-timeline li {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	align-items: center;
+	padding: 9px 0;
+	border-bottom: 1px dashed var(--pivand-border-soft, #E8E2D8);
+}
+.gso-timeline li:last-child { border-bottom: 0; }
+.gso-timeline-day {
+	font-size: 11px;
+	font-weight: 700;
+	background: var(--pivand-border-soft, #E8E2D8);
+	border-radius: 999px;
+	padding: 2px 9px;
+}
+.gso-timeline-text { flex: 1 1 320px; font-size: 13px; }
+.gso-url-cell { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -89,6 +89,7 @@ trait GSO_Admin_Pages {
 			<h1 class="gso-title"><span class="dashicons dashicons-superhero-alt"></span> اپراتور هوشمند سایت</h1>
 			<?php self::print_notice(); ?>
 			<?php self::render_update_card(); ?>
+			<?php self::render_campaign_banner(); ?>
 
 			<?php if ( ! $has_key ) : ?>
 				<div class="notice notice-warning">
@@ -687,7 +688,9 @@ trait GSO_Admin_Pages {
 								<td>
 									<label><input type="radio" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[automation_level]" value="report_only" <?php checked( $settings['automation_level'], 'report_only' ); ?>> فقط گزارش‌دهی</label><br>
 									<label><input type="radio" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[automation_level]" value="safe_auto" <?php checked( $settings['automation_level'], 'safe_auto' ); ?>> اصلاح خودکار موارد کم‌ریسک (Alt، متا)</label><br>
-									<label><input type="radio" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[automation_level]" value="review_required" <?php checked( $settings['automation_level'], 'review_required' ); ?>> پیشنهاد خودکار + تأیید دستی تغییرات محتوایی/کدی</label>
+									<label><input type="radio" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[automation_level]" value="review_required" <?php checked( $settings['automation_level'], 'review_required' ); ?>> پیشنهاد خودکار + تأیید دستی تغییرات محتوایی/کدی</label><br>
+									<label><input type="radio" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[automation_level]" value="full_auto" <?php checked( $settings['automation_level'], 'full_auto' ); ?>> <strong>کامل خودکار</strong> — همهٔ اصلاح‌ها بدون تأیید، با Snapshot و راستی‌آزمایی چندمرحله‌ای کمپین</label>
+									<p class="description">با شروع «کمپین ۳۰ روزه» این سطح به‌طور خودکار فعال می‌شود.</p>
 								</td>
 							</tr>
 							<tr>
@@ -806,6 +809,71 @@ trait GSO_Admin_Pages {
 					</div>
 
 					<div class="gso-card">
+						<h2>کمپین خودکار ۳۰ روزه</h2>
+						<table class="form-table">
+							<tr>
+								<th>وضعیت</th>
+								<td><label><input type="checkbox" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[campaign_enabled]" value="1" <?php checked( ! empty( $settings['campaign_enabled'] ) ); ?>> کمپین فعال باشد</label>
+									<p class="description">شروع/توقف واقعی از <a href="<?php echo esc_url( self::page_url( 'gso-campaign' ) ); ?>">صفحهٔ کمپین</a> انجام می‌شود؛ پس از شروع، هیچ اپراتوری لازم نیست.</p></td>
+							</tr>
+							<tr>
+								<th>طول کمپین (روز)</th>
+								<td><input type="number" min="7" max="60" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[campaign_days]" value="<?php echo esc_attr( (string) $settings['campaign_days'] ); ?>">
+									<p class="description">پس از پایان این بازه، اگر ایراد خودکاری مانده باشد کمپین بدون عجله ادامه می‌دهد تا تمام شود.</p></td>
+							</tr>
+							<tr>
+								<th>سقف اصلاح روزانه</th>
+								<td><input type="number" min="1" max="200" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[campaign_daily_fix_limit]" value="<?php echo esc_attr( (string) $settings['campaign_daily_fix_limit'] ); ?>">
+									<p class="description">تعداد اصلاحی که در یک روز اعمال می‌شود؛ عدد کوچک‌تر یعنی دقت بیشتر و بار کمتر روی هاست.</p></td>
+							</tr>
+							<tr>
+								<th>مراحل راستی‌آزمایی</th>
+								<td><input type="number" min="2" max="5" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[campaign_verify_passes]" value="<?php echo esc_attr( (string) $settings['campaign_verify_passes'] ); ?>">
+									<p class="description">هر اصلاح این تعداد بار با ممیزی مجدد بررسی می‌شود؛ موارد حساس (محتوا/اسکیما/Alt محصول) حداقل ۳ بار.</p></td>
+							</tr>
+							<tr>
+								<th>فاصلهٔ اولین بازبینی (دقیقه)</th>
+								<td><input type="number" min="1" max="1440" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[campaign_verify_delay]" value="<?php echo esc_attr( (string) $settings['campaign_verify_delay'] ); ?>">
+									<p class="description">مراحل بعدی به‌صورت فزاینده دیرتر اجرا می‌شوند تا تغییرات فرصت واقعی‌شدن داشته باشند.</p></td>
+							</tr>
+							<tr>
+								<th>سقف تلاش برای یک ایراد</th>
+								<td><input type="number" min="1" max="5" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[campaign_max_fix_attempts]" value="<?php echo esc_attr( (string) $settings['campaign_max_fix_attempts'] ); ?>">
+									<p class="description">اگر ایرادی بعد از اصلاح دوباره پیدا شد، با پیشنهاد تازه چند بار دیگر اصلاح می‌شود؛ سپس برای بازبینی کنار گذاشته می‌شود تا حلقهٔ بی‌پایان نسازد.</p></td>
+							</tr>
+						</table>
+					</div>
+
+					<div class="gso-card">
+						<h2>معرفی دوباره به گوگل</h2>
+						<table class="form-table">
+							<tr>
+								<th>ارسال به Google Indexing API</th>
+								<td><label><input type="checkbox" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[google_index_enabled]" value="1" <?php checked( ! empty( $settings['google_index_enabled'] ) ); ?>> پس از تأیید هر اصلاح، آدرس همان بخش به گوگل معرفی شود</label>
+									<p class="description">آدرس‌ها در صف محلی می‌مانند؛ اگر اعتبارنامه نباشد چیزی از بین نمی‌رود و پس از تنظیم، ارسال می‌شوند.</p></td>
+							</tr>
+							<tr>
+								<th>فایل JSON سرویس‌اکانت</th>
+								<td>
+									<textarea class="large-text code" rows="5" dir="ltr" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[google_service_json]" placeholder='{"type":"service_account",...}'>
+										<?php echo esc_textarea( GSO_Indexer::has_credentials() ? '•••••••• (اعتبارنامه ذخیره شده — برای تغییر، محتوای تازه را جایگزین کنید)' : '' ); ?>
+									</textarea>
+									<p class="description">در Google Cloud یک Service Account بسازید، Indexing API را فعال و کلید JSON را دانلود کنید؛ سپس ایمیل سرویس‌اکانت را در Search Console به‌عنوان Owner اضافه کنید. فایل رمزنگاری‌شده ذخیره می‌شود و هرگز نمایش داده نمی‌شود.</p>
+									<label><input type="checkbox" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[clear_google_service_json]" value="1"> حذف اعتبارنامهٔ ذخیره‌شده</label>
+									<?php if ( GSO_Indexer::has_credentials() ) : ?>
+										<p class="gso-muted">حساب سرویس: <code dir="ltr"><?php echo esc_html( GSO_Indexer::client_email() ); ?></code></p>
+									<?php endif; ?>
+								</td>
+							</tr>
+							<tr>
+								<th>سقف ارسال روزانه</th>
+								<td><input type="number" min="1" max="2000" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[google_daily_index_limit]" value="<?php echo esc_attr( (string) $settings['google_daily_index_limit'] ); ?>">
+									<p class="description">سهمیهٔ پیش‌فرض Google معمولاً ۲۰۰ آدرس در روز است؛ برای احتیاط کمتر بگذارید.</p></td>
+							</tr>
+						</table>
+					</div>
+
+					<div class="gso-card">
 						<h2>امنیت و داده‌ها</h2>
 						<table class="form-table">
 							<tr>
@@ -903,6 +971,211 @@ trait GSO_Admin_Pages {
 					<?php endif; ?>
 					</tbody>
 				</table>
+			</div>
+		</div>
+		<?php
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* کمپین ۳۰ روزه و معرفی به گوگل                                      */
+	/* ------------------------------------------------------------------ */
+
+	/**
+	 * نوار خلاصهٔ کمپین در داشبورد.
+	 */
+	private static function render_campaign_banner(): void {
+		$s    = GSO_Campaign::summary();
+		$st   = $s['state'];
+		$open = (int) $s['counts']['open_auto'];
+		?>
+		<div class="gso-campaign-hero">
+			<div class="gso-campaign-main">
+				<span class="gso-campaign-eyebrow">کمپین خودکار ۳۰ روزه</span>
+				<h2><?php echo $s['started'] ? 'روز ' . esc_html( (string) $s['day'] ) . ' از ' . esc_html( (string) $s['days'] ) : 'آمادهٔ شروع'; ?></h2>
+				<p class="gso-muted">
+					<?php if ( 'running' === $st['status'] ) : ?>
+						در حال کار — هر روز یک اسکن کامل، اصلاح اولویت‌محور و راستی‌آزمایی چندمرحله‌ای.
+					<?php elseif ( 'completed' === $st['status'] ) : ?>
+						تمام شد — هیچ ایراد خودکارِ باقی‌مانده‌ای نیست.
+					<?php elseif ( 'paused' === $st['status'] ) : ?>
+						موقتاً متوقف شده است.
+					<?php else : ?>
+						هنوز شروع نشده است؛ با یک کلیک تمام مراحل خودکار می‌شود.
+					<?php endif; ?>
+				</p>
+				<div class="gso-progress"><span style="width:<?php echo esc_attr( (string) ( $s['started'] ? $s['percent'] : 0 ) ); ?>%"></span></div>
+				<p class="gso-muted">ایراد خودکار باقی‌مانده: <strong><?php echo esc_html( (string) $open ); ?></strong> — در انتظار تأیید: <strong><?php echo esc_html( (string) $s['counts']['verifying'] ); ?></strong> — ارسال به گوگل: <strong><?php echo esc_html( (string) $s['index']['sent'] ); ?></strong></p>
+			</div>
+			<div class="gso-campaign-side">
+				<div class="gso-campaign-score"><strong><?php echo esc_html( (string) $s['health'] ); ?></strong><span>امتیاز سلامت</span></div>
+				<a class="button button-primary" href="<?php echo esc_url( self::page_url( 'gso-campaign' ) ); ?>">صفحهٔ کمپین</a>
+			</div>
+		</div>
+		<?php
+	}
+
+	/**
+	 * برچسب وضعیت راستی‌آزمایی.
+	 *
+	 * @param string $state وضعیت.
+	 * @return string
+	 */
+	private static function verify_badge( string $state ): string {
+		$map = array(
+			'pending'      => array( 'در انتظار بازبینی', 'gso-status-proposed' ),
+			'retrying'     => array( 'اصلاح مجدد', 'gso-status-open' ),
+			'confirmed'    => array( 'تأییدشده', 'gso-status-fixed' ),
+			'needs_review' => array( 'نیازمند بازبینی', 'gso-status-failed' ),
+		);
+		$item = $map[ $state ] ?? array( '—', '' );
+		return '<span class="gso-status ' . esc_attr( $item[1] ) . '">' . esc_html( $item[0] ) . '</span>';
+	}
+
+	/**
+	 * صفحهٔ کمپین خودکار و وضعیت Google Indexing.
+	 */
+	public static function render_campaign(): void {
+		self::guard();
+
+		$s         = GSO_Campaign::summary();
+		$st        = $s['state'];
+		$pending   = GSO_Campaign::pending_verifications( 30 );
+		$indexed   = GSO_Indexer::recent( 30 );
+		$timeline  = array_reverse( (array) $st['day_log'] );
+		$status    = (string) $st['status'];
+		?>
+		<div class="wrap gso-wrap">
+			<h1 class="gso-title"><span class="dashicons dashicons-update-alt"></span> کمپین خودکار ۳۰ روزه</h1>
+			<?php self::print_notice(); ?>
+
+			<div class="gso-grid gso-grid-4">
+				<div class="gso-card gso-campaign-status">
+					<h2>وضعیت کمپین</h2>
+					<p><strong><?php echo esc_html( (string) ( $st['enabled'] ? ( 'completed' === $status ? 'کامل‌شده' : ( 'paused' === $status ? 'متوقف موقت' : ( 'running' === $status ? 'در حال اجرا' : $status ) ) ) : 'خاموش' ) ); ?></strong></p>
+					<p class="gso-muted"><?php echo $s['started'] ? 'روز ' . esc_html( (string) $s['day'] ) . ' از ' . esc_html( (string) $s['days'] ) : 'هنوز شروع نشده'; ?></p>
+					<div class="gso-progress"><span style="width:<?php echo esc_attr( (string) ( $s['started'] ? $s['percent'] : 0 ) ); ?>%"></span></div>
+					<div class="gso-actions">
+						<?php if ( 'running' !== $status ) : ?>
+							<button type="button" class="button button-primary" data-gso-task="campaign_start"><?php echo 'paused' === $status ? 'ادامهٔ کمپین' : 'شروع کمپین'; ?></button>
+						<?php endif; ?>
+						<?php if ( 'running' === $status ) : ?>
+							<button type="button" class="button" data-gso-task="campaign_run">اجرای یک چرخهٔ الان</button>
+							<button type="button" class="button" data-gso-task="campaign_pause">توقف موقت</button>
+						<?php endif; ?>
+						<?php if ( ! empty( $st['enabled'] ) ) : ?>
+							<button type="button" class="button gso-danger" data-gso-task="campaign_stop" data-gso-confirm="کمپین کاملاً خاموش شود؟ موارد تأییدشده از دست نمی‌روند.">خاموش کردن</button>
+						<?php endif; ?>
+					</div>
+					<p class="gso-muted">پس از شروع، هیچ اپراتوری لازم نیست: اسکن، اصلاح، بازبینی و معرفی به گوگل خودکار انجام می‌شود.</p>
+				</div>
+
+				<div class="gso-card">
+					<h2>امروز</h2>
+					<ul class="gso-stat-list">
+						<li>اصلاح امروز <strong><?php echo esc_html( (string) $s['fix_today'] ); ?>/<?php echo esc_html( (string) $s['fix_limit'] ); ?></strong></li>
+						<li>تأیید امروز <strong><?php echo esc_html( (string) $s['verify_today'] ); ?></strong></li>
+						<li>ارسال به گوگل امروز <strong><?php echo esc_html( (string) $s['index_today'] ); ?>/<?php echo esc_html( (string) $s['index_limit'] ); ?></strong></li>
+						<li>اسکن امروز <strong><?php echo $s['scanned_today'] ? 'انجام شد' : 'در انتظار'; ?></strong></li>
+					</ul>
+					<p class="gso-muted">امتیاز سلامت: <strong><?php echo esc_html( (string) $s['health'] ); ?></strong> — ایراد خودکار باز: <strong><?php echo esc_html( (string) $s['counts']['open_auto'] ); ?></strong></p>
+				</div>
+
+				<div class="gso-card">
+					<h2>راستی‌آزمایی</h2>
+					<ul class="gso-stat-list">
+						<li>در انتظار تأیید <strong><?php echo esc_html( (string) $s['counts']['verifying'] ); ?></strong></li>
+						<li>تأییدشده <strong><?php echo esc_html( (string) $s['counts']['confirmed'] ); ?></strong></li>
+						<li>نیازمند بازبینی <strong><?php echo esc_html( (string) $s['counts']['needs_review'] ); ?></strong></li>
+						<li>اصلاح‌های قدیمی در نوبت بازبینی <strong><?php echo esc_html( (string) $s['counts']['legacy_fixed'] ); ?></strong></li>
+						<li>موارد دستی/داده‌ای <strong><?php echo esc_html( (string) $s['counts']['open_manual'] ); ?></strong></li>
+					</ul>
+					<p class="gso-muted">هر اصلاح <?php echo esc_html( (string) $s['verify_passes'] ); ?> بار (موارد حساس ۳ بار) با فاصلهٔ زمانی بازبینی می‌شود.</p>
+				</div>
+
+				<div class="gso-card">
+					<h2>معرفی به گوگل</h2>
+					<?php if ( ! $s['index_enabled'] ) : ?>
+						<p class="gso-warning">ارسال به گوگل خاموش است؛ در <a href="<?php echo esc_url( self::page_url( 'gso-settings' ) ); ?>">تنظیمات</a> روشن کنید. آدرس‌ها در صف می‌مانند و گم نمی‌شوند.</p>
+					<?php elseif ( ! $s['index_ready'] ) : ?>
+						<p class="gso-warning">اعتبارنامهٔ Service Account تنظیم نشده است؛ در تنظیمات فایل JSON را وارد کنید.</p>
+					<?php else : ?>
+						<p class="gso-muted">حساب سرویس: <code dir="ltr"><?php echo esc_html( $s['index_email'] ); ?></code></p>
+					<?php endif; ?>
+					<ul class="gso-stat-list">
+						<li>در انتظار ارسال <strong><?php echo esc_html( (string) $s['index']['pending'] ); ?></strong></li>
+						<li>ارسال موفق <strong><?php echo esc_html( (string) $s['index']['sent'] ); ?></strong></li>
+						<li>ناموفق <strong><?php echo esc_html( (string) $s['index']['failed'] ); ?></strong></li>
+					</ul>
+					<div class="gso-actions">
+						<button type="button" class="button" data-gso-task="index_test">تست اتصال گوگل</button>
+						<button type="button" class="button" data-gso-task="index_run">ارسال موارد در انتظار</button>
+						<button type="button" class="button" data-gso-task="index_retry">تلاش مجدد ناموفق‌ها</button>
+					</div>
+				</div>
+			</div>
+
+			<div class="gso-grid gso-grid-2">
+				<div class="gso-card">
+					<h2>موارد در انتظار راستی‌آزمایی</h2>
+					<table class="widefat striped gso-table">
+						<thead><tr><th>مورد</th><th>ایراد</th><th>سطح</th><th>تلاش</th><th>سررسید</th><th>وضعیت</th></tr></thead>
+						<tbody>
+						<?php if ( empty( $pending ) ) : ?>
+							<tr><td colspan="6" class="gso-muted">موردی در صف راستی‌آزمایی نیست.</td></tr>
+						<?php else : ?>
+							<?php foreach ( $pending as $row ) : ?>
+								<tr>
+									<td><?php echo esc_html( GSO_Issues::object_label( (string) $row->object_type, (int) $row->object_id ) ); ?></td>
+									<td><?php echo esc_html( GSO_Issues::issue_label( (string) $row->issue_type ) ); ?></td>
+									<td><?php echo self::severity_badge( (string) $row->severity ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- badge escaped internally. ?></td>
+									<td><?php echo esc_html( (int) $row->verify_attempts . '/' . max( 2, (int) $row->verify_required ) ); ?></td>
+									<td class="gso-nowrap"><?php echo esc_html( (string) ( $row->verify_due_at ?: '—' ) ); ?></td>
+									<td><?php echo self::verify_badge( (string) $row->verify_state ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- badge escaped internally. ?></td>
+								</tr>
+							<?php endforeach; ?>
+						<?php endif; ?>
+						</tbody>
+					</table>
+				</div>
+
+				<div class="gso-card">
+					<h2>آخرین ارسال‌ها به گوگل</h2>
+					<table class="widefat striped gso-table">
+						<thead><tr><th>آدرس</th><th>وضعیت</th><th>تلاش</th><th>پیام</th></tr></thead>
+						<tbody>
+						<?php if ( empty( $indexed ) ) : ?>
+							<tr><td colspan="4" class="gso-muted">هنوز آدرسی برای معرفی ثبت نشده است.</td></tr>
+						<?php else : ?>
+							<?php foreach ( $indexed as $row ) : ?>
+								<tr>
+									<td class="gso-url-cell" dir="ltr"><code><?php echo esc_html( (string) $row->url ); ?></code></td>
+									<td><?php echo esc_html( (string) $row->status ); ?></td>
+									<td><?php echo esc_html( (string) $row->attempts ); ?></td>
+									<td class="gso-muted"><?php echo esc_html( (string) $row->message ); ?></td>
+								</tr>
+							<?php endforeach; ?>
+						<?php endif; ?>
+						</tbody>
+					</table>
+				</div>
+			</div>
+
+			<div class="gso-card">
+				<h2>دفتر کمپین</h2>
+				<?php if ( empty( $timeline ) ) : ?>
+					<p class="gso-muted">هنوز رویدادی ثبت نشده است.</p>
+				<?php else : ?>
+					<ul class="gso-timeline">
+						<?php foreach ( array_slice( $timeline, 0, 40 ) as $entry ) : ?>
+							<li>
+								<span class="gso-timeline-day">روز <?php echo esc_html( (string) ( $entry['day'] ?? '' ) ); ?></span>
+								<span class="gso-timeline-text"><?php echo esc_html( (string) ( $entry['text'] ?? '' ) ); ?></span>
+								<span class="gso-muted gso-nowrap"><?php echo esc_html( (string) ( $entry['date'] ?? '' ) ); ?></span>
+							</li>
+						<?php endforeach; ?>
+					</ul>
+				<?php endif; ?>
+				<p class="gso-muted">موارد نیازمند داده یا تصمیم انسانی (مثل قیمت و موجودی محصول) هرگز حدس زده نمی‌شوند؛ فقط گزارش می‌شوند.</p>
 			</div>
 		</div>
 		<?php

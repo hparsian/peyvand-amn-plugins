@@ -224,11 +224,13 @@ class GSO_Watcher {
 			// safe_auto: همه موارد کم‌ریسک (safe) به‌صورت خودکار اصلاح و بقیه برای تایید آماده می‌شوند؛
 			// review_required: موارد مهم/غیرکم‌ریسک فقط برای تایید آماده می‌شوند.
 			$is_safe = GSO_Fixer::is_safe( (int) $issue_id );
-			if ( 'safe_auto' === $level && ! $is_safe ) {
-				continue;
-			}
-			if ( 'review_required' === $level && 'low' === $issue->severity && $is_safe ) {
-				continue;
+			if ( 'full_auto' !== $level ) {
+				if ( 'safe_auto' === $level && ! $is_safe ) {
+					continue;
+				}
+				if ( 'review_required' === $level && 'low' === $issue->severity && $is_safe ) {
+					continue;
+				}
 			}
 
 			if ( GSO_Queue::enqueue( (int) $issue_id, 'auto' ) ) {

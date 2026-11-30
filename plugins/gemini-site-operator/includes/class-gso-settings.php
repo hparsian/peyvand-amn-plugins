@@ -56,6 +56,17 @@ class GSO_Settings {
 			'ai_review_enabled'   => false,
 			'css_snippets'        => false,
 			'delete_data_on_uninstall' => false,
+			// کمپین خودکار ۳۰ روزه.
+			'campaign_enabled'      => false,
+			'campaign_days'         => 30,
+			'campaign_daily_fix_limit' => 25,
+			'campaign_verify_passes'   => 2,
+			'campaign_verify_delay'    => 15,
+			'campaign_max_fix_attempts' => 3,
+			// معرفی دوباره به گوگل با Indexing API.
+			'google_index_enabled'   => false,
+			'google_service_json'    => '',
+			'google_daily_index_limit' => 150,
 		);
 	}
 
@@ -152,7 +163,7 @@ class GSO_Settings {
 		$out['auto_model_switch'] = ! empty( $input['auto_model_switch'] );
 		$out['request_delay_ms']  = min( 10000, max( 0, absint( $input['request_delay_ms'] ?? $existing['request_delay_ms'] ) ) );
 
-		$out['automation_level'] = in_array( $input['automation_level'] ?? '', array( 'report_only', 'safe_auto', 'review_required' ), true )
+		$out['automation_level'] = in_array( $input['automation_level'] ?? '', array( 'report_only', 'safe_auto', 'review_required', 'full_auto' ), true )
 			? $input['automation_level']
 			: $existing['automation_level'];
 
@@ -186,6 +197,36 @@ class GSO_Settings {
 		$out['max_meta_title']    = min( 120, max( 20, absint( $input['max_meta_title'] ?? $existing['max_meta_title'] ) ) );
 		$out['min_meta_desc']     = min( 200, max( 30, absint( $input['min_meta_desc'] ?? $existing['min_meta_desc'] ) ) );
 		$out['max_meta_desc']     = min( 320, max( 60, absint( $input['max_meta_desc'] ?? $existing['max_meta_desc'] ) ) );
+
+		// کمپین خودکار.
+		$out['campaign_enabled']           = ! empty( $input['campaign_enabled'] );
+		$out['campaign_days']              = min( 60, max( 7, absint( $input['campaign_days'] ?? $existing['campaign_days'] ) ) );
+		$out['campaign_daily_fix_limit']   = min( 200, max( 1, absint( $input['campaign_daily_fix_limit'] ?? $existing['campaign_daily_fix_limit'] ) ) );
+		$out['campaign_verify_passes']     = min( 5, max( 2, absint( $input['campaign_verify_passes'] ?? $existing['campaign_verify_passes'] ) ) );
+		$out['campaign_verify_delay']      = min( 1440, max( 1, absint( $input['campaign_verify_delay'] ?? $existing['campaign_verify_delay'] ) ) );
+		$out['campaign_max_fix_attempts']  = min( 5, max( 1, absint( $input['campaign_max_fix_attempts'] ?? $existing['campaign_max_fix_attempts'] ) ) );
+
+		// معرفی دوباره به گوگل: اعتبارنامه حساس است و رمزنگاری ذخیره می‌شود.
+		$out['google_index_enabled'] = ! empty( $input['google_index_enabled'] );
+		$out['google_daily_index_limit'] = min( 2000, max( 1, absint( $input['google_daily_index_limit'] ?? $existing['google_daily_index_limit'] ) ) );
+
+		if ( ! empty( $input['clear_google_service_json'] ) ) {
+			$out['google_service_json'] = '';
+		} elseif ( isset( $input['google_service_json'] ) ) {
+			$raw = trim( (string) wp_unslash( $input['google_service_json'] ) );
+			if ( '' !== $raw && false === strpos( $raw, '•' ) ) {
+				$decoded = json_decode( $raw, true );
+				if ( is_array( $decoded ) && ! empty( $decoded['client_email'] ) && ! empty( $decoded['private_key'] ) ) {
+					$out['google_service_json'] = self::encrypt( (string) wp_json_encode( $decoded ) );
+				} elseif ( function_exists( 'add_settings_error' ) ) {
+					add_settings_error(
+						self::OPTION,
+						'gso_google_service_json',
+						'فایل JSON سرویس‌اکانت خوانده نشد؛ باید شامل client_email و private_key باشد. مقدار قبلی حفظ شد.'
+					);
+				}
+			}
+		}
 
 		return $out;
 	}
