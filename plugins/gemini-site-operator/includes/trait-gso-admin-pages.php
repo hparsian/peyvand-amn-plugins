@@ -621,6 +621,7 @@ trait GSO_Admin_Pages {
 		$settings = GSO_Settings::all();
 		$masked   = GSO_Settings::masked_key();
 		$public   = get_post_types( array( 'public' => true ), 'objects' );
+		$gsc_sum  = GSO_Gsc::summary();
 		?>
 		<div class="wrap gso-wrap">
 			<h1 class="gso-title">تنظیمات Gemini Site Operator</h1>
@@ -880,6 +881,49 @@ trait GSO_Admin_Pages {
 									<p class="description">سهمیهٔ پیش‌فرض Google معمولاً ۲۰۰ آدرس در روز است؛ برای احتیاط کمتر بگذارید.</p></td>
 							</tr>
 						</table>
+					</div>
+
+					<div class="gso-card">
+						<h2>Google Search Console</h2>
+						<table class="form-table">
+							<tr>
+								<th>اتصال خواندنی</th>
+								<td>
+									<label><input type="checkbox" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[gsc_enabled]" value="1" <?php checked( ! empty( $settings['gsc_enabled'] ) ); ?>> عملکرد واقعی صفحات و وضعیت ایندکس آن‌ها خوانده شود</label>
+									<p class="description">همان فایل JSON سرویس‌اکانت بخش Indexing استفاده می‌شود و فقط دسترسی خواندنی دارد: clicks، impressions، CTR، position و نتیجهٔ URL Inspection. ایمیل سرویس‌اکانت باید در Search Console → Settings → Users and permissions به‌عنوان Full یا Restricted اضافه شده باشد.</p>
+								</td>
+							</tr>
+							<tr>
+								<th>ملک (Property)</th>
+								<td>
+									<input type="text" class="regular-text" dir="ltr" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[gsc_property]" value="<?php echo esc_attr( (string) ( $settings['gsc_property'] ?? '' ) ); ?>" placeholder="https://example.com/">
+									<p class="description">همان آدرسی که در Search Console ثبت شده است؛ برای ملک دامنه‌ای از <code dir="ltr">sc-domain:example.com</code> استفاده کنید. خالی یعنی آدرس خود سایت.</p>
+									<?php if ( '' !== $gsc_sum['email'] ) : ?>
+										<p class="gso-muted">حساب سرویس: <code dir="ltr"><?php echo esc_html( $gsc_sum['email'] ); ?></code></p>
+									<?php endif; ?>
+									<p><button type="button" class="button" data-gso-task="gsc_test">تست اتصال و دریافت ملک‌ها</button></p>
+								</td>
+							</tr>
+							<tr>
+								<th>بازهٔ گزارش</th>
+								<td><input type="number" min="7" max="90" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[gsc_days]" value="<?php echo esc_attr( (string) $settings['gsc_days'] ); ?>"> روز
+									<p class="description">دادهٔ نهایی Search Console با چند روز تأخیر می‌رسد؛ بازهٔ پیشنهادی ۲۸ روز است.</p></td>
+							</tr>
+							<tr>
+								<th>اولویت بر پایهٔ ترافیک</th>
+								<td><label><input type="checkbox" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[gsc_priority]" value="1" <?php checked( ! empty( $settings['gsc_priority'] ) ); ?>> در هر سطح شدت، صفحه‌ای که کلیک/نمایش بیشتری دارد زودتر اصلاح شود</label>
+									<p class="description">شدت ایراد همیشه اولویت اول است؛ ترافیک واقعی فقط بین ایرادهای هم‌سطح ترتیب می‌دهد.</p></td>
+							</tr>
+							<tr>
+								<th>بازرسی ایندکس روزانه</th>
+								<td><input type="number" min="0" max="200" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[gsc_inspect_limit]" value="<?php echo esc_attr( (string) $settings['gsc_inspect_limit'] ); ?>"> صفحه
+									<p class="description">هر روز این تعداد صفحه (صفحات دارای ایراد + پرترافیک‌ترین‌ها) با URL Inspection API بررسی می‌شود. ۰ = خاموش. سهمیهٔ گوگل معمولاً ۲۰۰۰ بازرسی در روز است.</p>
+									<p><button type="button" class="button" data-gso-task="gsc_refresh">به‌روزرسانی همین حالا</button></p></td>
+							</tr>
+						</table>
+						<?php if ( ! empty( $gsc_sum['fetched'] ) ) : ?>
+							<p class="gso-muted">آخرین داده: <?php echo esc_html( human_time_diff( (int) $gsc_sum['fetched'], time() ) . ' پیش' ); ?> — <?php echo esc_html( (string) $gsc_sum['pages'] ); ?> صفحه، <?php echo esc_html( number_format_i18n( (int) $gsc_sum['totals']['clicks'] ) ); ?> کلیک. نتیجه در <a href="<?php echo esc_url( self::page_url( 'gso-campaign' ) ); ?>">صفحهٔ کمپین</a> و <a href="<?php echo esc_url( self::page_url( 'gso-doctor' ) ); ?>">سلامت سیستم</a> نمایش داده می‌شود.</p>
+						<?php endif; ?>
 					</div>
 
 					<div class="gso-card">
@@ -1168,6 +1212,24 @@ trait GSO_Admin_Pages {
 	}
 
 	/**
+	 * برچسب وضعیت واقعی ایندکس از Search Console.
+	 *
+	 * @param string $verdict وضعیت گوگل.
+	 * @return string
+	 */
+	private static function verdict_badge( string $verdict ): string {
+		$map = array(
+			'PASS'                => array( 'ایندکس‌شده', 'gso-check-ok' ),
+			'PARTIAL'             => array( 'جزئی', 'gso-check-warn' ),
+			'FAIL'                => array( 'ایندکس‌نشده', 'gso-check-fail' ),
+			'NEUTRAL'             => array( 'خنثی', 'gso-check-info' ),
+			'VERDICT_UNSPECIFIED' => array( 'نامشخص', 'gso-check-info' ),
+		);
+		$item = $map[ $verdict ] ?? array( '' !== $verdict ? $verdict : '—', 'gso-check-info' );
+		return '<span class="gso-check ' . esc_attr( $item[1] ) . '">' . esc_html( $item[0] ) . '</span>';
+	}
+
+	/**
 	 * برچسب وضعیت راستی‌آزمایی.
 	 *
 	 * @param string $state وضعیت.
@@ -1194,6 +1256,7 @@ trait GSO_Admin_Pages {
 		$st        = $s['state'];
 		$pending   = GSO_Campaign::pending_verifications( 30 );
 		$indexed   = GSO_Indexer::recent( 30 );
+		$gsc       = GSO_Gsc::summary();
 		$timeline  = array_reverse( (array) $st['day_log'] );
 		$status    = (string) $st['status'];
 		?>
@@ -1270,6 +1333,80 @@ trait GSO_Admin_Pages {
 						<button type="button" class="button" data-gso-task="index_run">ارسال موارد در انتظار</button>
 						<button type="button" class="button" data-gso-task="index_retry">تلاش مجدد ناموفق‌ها</button>
 					</div>
+				</div>
+			</div>
+
+			<div class="gso-card gso-gsc-card">
+				<h2>Google Search Console — ترافیک واقعی و وضعیت ایندکس</h2>
+				<?php if ( ! $gsc['enabled'] ) : ?>
+					<p class="gso-warning">اتصال Search Console خاموش است. با روشن‌کردن آن در <a href="<?php echo esc_url( self::page_url( 'gso-settings' ) ); ?>">تنظیمات</a>، عملکرد واقعی هر صفحه (کلیک، نمایش، رتبه) و وضعیت ایندکس خوانده می‌شود و در هر سطح شدت، صفحات پرترافیک زودتر اصلاح می‌شوند.</p>
+				<?php elseif ( ! $gsc['ready'] ) : ?>
+					<p class="gso-warning">برای استفاده، همان فایل JSON سرویس‌اکانت را در تنظیمات وارد کنید و ایمیل آن را در Search Console به‌عنوان کاربر Full یا Restricted اضافه کنید.</p>
+				<?php else : ?>
+					<p class="gso-muted">ملک: <code dir="ltr"><?php echo esc_html( $gsc['property'] ); ?></code>
+						<?php if ( '' !== $gsc['start'] ) : ?>— بازهٔ <?php echo esc_html( $gsc['start'] ); ?> تا <?php echo esc_html( $gsc['end'] ); ?><?php endif; ?>
+						— آخرین به‌روزرسانی: <?php echo esc_html( $gsc['fetched'] > 0 ? human_time_diff( $gsc['fetched'], time() ) . ' پیش' : 'هنوز انجام نشده' ); ?>
+					</p>
+					<?php if ( '' !== $gsc['error'] ) : ?>
+						<p class="gso-warning">خطای دریافت: <?php echo esc_html( $gsc['error'] ); ?></p>
+					<?php endif; ?>
+
+					<div class="gso-grid gso-grid-2">
+						<div>
+							<ul class="gso-stat-list">
+								<li>کلیک <strong><?php echo esc_html( number_format_i18n( (int) $gsc['totals']['clicks'] ) ); ?></strong></li>
+								<li>نمایش <strong><?php echo esc_html( number_format_i18n( (int) $gsc['totals']['impressions'] ) ); ?></strong></li>
+								<li>CTR میانگین <strong><?php echo esc_html( (string) $gsc['totals']['ctr'] ); ?>%</strong></li>
+								<li>صفحات با داده <strong><?php echo esc_html( (string) $gsc['pages'] ); ?></strong></li>
+								<li>اولویت بر پایهٔ ترافیک <strong><?php echo $gsc['priority'] ? 'فعال' : 'غیرفعال'; ?></strong></li>
+							</ul>
+							<?php if ( ! empty( $gsc['top'] ) ) : ?>
+								<table class="widefat striped gso-table">
+									<thead><tr><th>پرترافیک‌ترین صفحه</th><th>کلیک</th><th>نمایش</th><th>رتبه</th></tr></thead>
+									<tbody>
+									<?php foreach ( $gsc['top'] as $page ) : ?>
+										<tr>
+											<td class="gso-url-cell" dir="ltr"><code><?php echo esc_html( (string) $page['url'] ); ?></code></td>
+											<td><?php echo esc_html( number_format_i18n( (int) $page['clicks'] ) ); ?></td>
+											<td><?php echo esc_html( number_format_i18n( (int) $page['impressions'] ) ); ?></td>
+											<td><?php echo esc_html( (string) $page['position'] ); ?></td>
+										</tr>
+									<?php endforeach; ?>
+									</tbody>
+								</table>
+							<?php endif; ?>
+						</div>
+						<div>
+							<p><strong>وضعیت واقعی ایندکس (URL Inspection)</strong></p>
+							<ul class="gso-stat-list">
+								<li>ایندکس‌شده (PASS) <strong><?php echo esc_html( (string) $gsc['index']['counts']['PASS'] ); ?></strong></li>
+								<li>جزئی (PARTIAL) <strong><?php echo esc_html( (string) $gsc['index']['counts']['PARTIAL'] ); ?></strong></li>
+								<li>ایندکس‌نشده (FAIL) <strong><?php echo esc_html( (string) $gsc['index']['counts']['FAIL'] ); ?></strong></li>
+								<li>نامشخص <strong><?php echo esc_html( (string) ( (int) $gsc['index']['counts']['NEUTRAL'] + (int) $gsc['index']['counts']['VERDICT_UNSPECIFIED'] ) ); ?></strong></li>
+							</ul>
+							<?php if ( ! empty( $gsc['index']['rows'] ) ) : ?>
+								<table class="widefat striped gso-table">
+									<thead><tr><th>آدرس</th><th>وضعیت</th><th>پوشش</th><th>آخرین خزش</th></tr></thead>
+									<tbody>
+									<?php foreach ( array_slice( $gsc['index']['rows'], 0, 10, true ) as $row ) : ?>
+										<tr>
+											<td class="gso-url-cell" dir="ltr"><code><?php echo esc_html( (string) $row['url'] ); ?></code></td>
+											<td><?php echo self::verdict_badge( (string) $row['verdict'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- badge escaped internally. ?></td>
+											<td class="gso-muted"><?php echo esc_html( '' !== (string) $row['coverage'] ? (string) $row['coverage'] : '—' ); ?></td>
+											<td class="gso-nowrap"><?php echo esc_html( '' !== (string) $row['last_crawl'] ? (string) $row['last_crawl'] : '—' ); ?></td>
+										</tr>
+									<?php endforeach; ?>
+									</tbody>
+								</table>
+							<?php else : ?>
+								<p class="gso-muted">هنوز بازرسی ایندکسی انجام نشده؛ با «به‌روزرسانی داده» صفحات دارای ایراد و پرترافیک بازرسی می‌شوند.</p>
+							<?php endif; ?>
+						</div>
+					</div>
+				<?php endif; ?>
+				<div class="gso-actions">
+					<button type="button" class="button" data-gso-task="gsc_test">تست اتصال Search Console</button>
+					<button type="button" class="button" data-gso-task="gsc_refresh">به‌روزرسانی داده</button>
 				</div>
 			</div>
 

@@ -68,6 +68,12 @@ class GSO_Settings {
 			'google_index_enabled'   => false,
 			'google_service_json'    => '',
 			'google_daily_index_limit' => 150,
+			// Google Search Console (خواندنی: عملکرد و وضعیت ایندکس).
+			'gsc_enabled'            => false,
+			'gsc_property'           => '',
+			'gsc_days'               => 28,
+			'gsc_priority'           => true,
+			'gsc_inspect_limit'      => 25,
 		);
 	}
 
@@ -211,6 +217,28 @@ class GSO_Settings {
 		// معرفی دوباره به گوگل: اعتبارنامه حساس است و رمزنگاری ذخیره می‌شود.
 		$out['google_index_enabled'] = ! empty( $input['google_index_enabled'] );
 		$out['google_daily_index_limit'] = min( 2000, max( 1, absint( $input['google_daily_index_limit'] ?? $existing['google_daily_index_limit'] ) ) );
+
+		// Search Console.
+		$out['gsc_enabled']  = ! empty( $input['gsc_enabled'] );
+		$out['gsc_priority'] = ! empty( $input['gsc_priority'] );
+		$out['gsc_days']     = min( 90, max( 7, absint( $input['gsc_days'] ?? $existing['gsc_days'] ?? 28 ) ) );
+		$out['gsc_inspect_limit'] = min( 200, max( 0, absint( $input['gsc_inspect_limit'] ?? $existing['gsc_inspect_limit'] ?? 25 ) ) );
+
+		if ( isset( $input['gsc_property'] ) ) {
+			$property = trim( sanitize_text_field( wp_unslash( (string) $input['gsc_property'] ) ) );
+			if ( '' === $property ) {
+				$out['gsc_property'] = '';
+			} elseif ( 0 === strpos( $property, 'sc-domain:' ) ) {
+				$domain = sanitize_text_field( substr( $property, 10 ) );
+				$out['gsc_property'] = '' !== $domain ? 'sc-domain:' . $domain : '';
+			} else {
+				$property = esc_url_raw( $property, array( 'https', 'http' ) );
+				if ( '' !== $property ) {
+					$property = rtrim( $property, '/' ) . '/';
+				}
+				$out['gsc_property'] = $property;
+			}
+		}
 
 		if ( ! empty( $input['clear_google_service_json'] ) ) {
 			$out['google_service_json'] = '';

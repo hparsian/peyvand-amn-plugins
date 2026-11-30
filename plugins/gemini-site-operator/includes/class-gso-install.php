@@ -36,7 +36,7 @@ class GSO_Install {
 	}
 
 	public static function deactivate(): void {
-		foreach ( array( 'gso_queue_tick', 'gso_queue_followup', 'gso_scan_tick', 'gso_scan_followup', 'gso_watch_tick', 'gso_schedule_scan', GSO_Campaign::HOOK, GSO_Indexer::HOOK, GSO_Health::CHECK ) as $hook ) {
+		foreach ( array( 'gso_queue_tick', 'gso_queue_followup', 'gso_scan_tick', 'gso_scan_followup', 'gso_watch_tick', 'gso_schedule_scan', GSO_Campaign::HOOK, GSO_Indexer::HOOK, GSO_Gsc::HOOK, GSO_Health::CHECK ) as $hook ) {
 			wp_clear_scheduled_hook( $hook );
 		}
 		GSO_Doctor::forget();
@@ -44,6 +44,7 @@ class GSO_Install {
 		delete_transient( 'gso_api_test' );
 		delete_transient( 'gso_google_token' );
 		delete_transient( GSO_Indexer::LOCK );
+		delete_transient( GSO_Gsc::TOKEN );
 		delete_transient( GSO_Queue::LOCK );
 		delete_option( GSO_Limiter::BACKOFF_OPTION );
 		delete_option( GSO_Limiter::QUOTA_OPTION );
@@ -260,6 +261,9 @@ class GSO_Install {
 		}
 		if ( ! wp_next_scheduled( GSO_Health::CHECK ) ) {
 			wp_schedule_event( time() + 420, 'gso_five_minutes', GSO_Health::CHECK );
+		}
+		if ( ! wp_next_scheduled( GSO_Gsc::HOOK ) ) {
+			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', GSO_Gsc::HOOK );
 		}
 		self::schedule_periodic_scan();
 	}

@@ -56,6 +56,11 @@ class GSO_Health {
 				'interval' => DAY_IN_SECONDS,
 				'grace'    => DAY_IN_SECONDS,
 			),
+			'gso_gsc_tick'      => array(
+				'label'    => 'تازه‌سازی Search Console',
+				'interval' => DAY_IN_SECONDS,
+				'grace'    => DAY_IN_SECONDS,
+			),
 			self::CHECK         => array(
 				'label'    => 'پایش سلامت زمان‌بندی',
 				'interval' => 5 * MINUTE_IN_SECONDS,
@@ -166,6 +171,9 @@ class GSO_Health {
 		}
 		if ( class_exists( 'GSO_Indexer' ) && GSO_Indexer::enabled() ) {
 			$hooks[] = 'gso_index_tick';
+		}
+		if ( class_exists( 'GSO_Gsc' ) && GSO_Gsc::enabled() ) {
+			$hooks[] = 'gso_gsc_tick';
 		}
 		if ( 'off' !== (string) GSO_Settings::get( 'scan_interval', 'daily' ) ) {
 			$hooks[] = 'gso_schedule_scan';

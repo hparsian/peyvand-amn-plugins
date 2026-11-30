@@ -282,7 +282,74 @@ class GSO_Doctor {
 			$low_memory ? 'برای اسکن و بازنویسی محتوای بزرگ، حداقل ۱۲۸ مگابایت توصیه می‌شود.' : ''
 		);
 
-		// ۱۵) امتیاز سلامت محتوا.
+		// ۱۴) اتصال Search Console.
+		$gsc_sum   = GSO_Gsc::summary();
+		$gsc_state = 'info';
+		$gsc_value = 'خاموش';
+		$gsc_hint  = 'برای اولویت‌بندی اصلاح‌ها بر پایهٔ ترافیک واقعی و خواندن وضعیت ایندکس، اتصال را در تنظیمات روشن کنید.';
+		if ( $gsc_sum['enabled'] ) {
+			if ( ! GSO_Gsc::has_credentials() ) {
+				$gsc_state = 'fail';
+				$gsc_value = 'روشن اما اعتبارنامه ندارد';
+				$gsc_hint  = 'همان فایل JSON سرویس‌اکانت بخش Indexing استفاده می‌شود؛ آن را در تنظیمات وارد کنید.';
+			} elseif ( '' === (string) GSO_Settings::get( 'gsc_property', '' ) ) {
+				$gsc_state = 'warn';
+				$gsc_value = 'ملک ثبت نشده؛ از آدرس سایت استفاده می‌شود';
+				$gsc_hint  = 'اگر ملک Search Console با دامنه یا sc-domain ثبت شده است، آن را دقیق در تنظیمات وارد کنید.';
+			} else {
+				$gsc_state = 'ok';
+				$gsc_value = 'روشن — ' . $gsc_sum['property'];
+				$gsc_hint  = '';
+			}
+		}
+		$checks[] = self::item( 'gsc_connection', 'اتصال Google Search Console', $gsc_state, $gsc_value, $gsc_hint, GSO_Admin::page_url( 'gso-settings' ) );
+
+		// ۱۵) دادهٔ عملکرد واقعی.
+		$gsc_data_state = 'info';
+		$gsc_data_value = 'هنوز داده‌ای دریافت نشده';
+		$gsc_data_hint  = 'دادهٔ نهایی گوگل با چند روز تأخیر می‌رسد؛ پس از تنظیم اتصال، «به‌وزرسانی داده» را بزنید.';
+		if ( '' !== (string) $gsc_sum['error'] ) {
+			$gsc_data_state = 'warn';
+			$gsc_data_value = 'خطا: ' . (string) $gsc_sum['error'];
+			$gsc_data_hint  = 'دسترسی سرویس‌اکانت به ملک و روشن‌بودن Search Console API در Google Cloud را بررسی کنید.';
+		} elseif ( (int) $gsc_sum['fetched'] > 0 ) {
+			$gsc_data_state = 'ok';
+			$gsc_data_value = sprintf(
+				'%d صفحه — %s کلیک، %s نمایش (بازهٔ %s تا %s)',
+				(int) $gsc_sum['pages'],
+				number_format_i18n( (int) $gsc_sum['totals']['clicks'] ),
+				number_format_i18n( (int) $gsc_sum['totals']['impressions'] ),
+				$gsc_sum['start'],
+				$gsc_sum['end']
+			);
+			$gsc_data_hint = 'آخرین دریافت: ' . human_time_diff( (int) $gsc_sum['fetched'], time() ) . ' پیش. بازرسی ایندکس: ' . (int) $gsc_sum['index']['total'] . ' صفحه.';
+		}
+		$checks[] = self::item( 'gsc_data', 'دادهٔ عملکرد Search Console', $gsc_data_state, $gsc_data_value, $gsc_data_hint );
+
+		// ۱۶) وضعیت واقعی ایندکس.
+		$gsc_index  = $gsc_sum['index'];
+		$gsc_counts = (array) $gsc_index['counts'];
+		$index_item = self::item(
+			'gsc_index',
+			'وضعیت ایندکس صفحات (URL Inspection)',
+			(int) $gsc_counts['FAIL'] > 0 ? 'warn' : ( (int) $gsc_index['total'] > 0 ? 'ok' : 'info' ),
+			(int) $gsc_index['total'] > 0
+				? sprintf(
+					'بازرسی‌شده %d — ایندکس‌شده %d، جزئی %d، ناموفق %d، نامشخص %d',
+					(int) $gsc_index['total'],
+					(int) $gsc_counts['PASS'],
+					(int) $gsc_counts['PARTIAL'],
+					(int) $gsc_counts['FAIL'],
+					(int) $gsc_counts['NEUTRAL'] + (int) $gsc_counts['VERDICT_UNSPECIFIED']
+				)
+				: 'هنوز بازرسی ایندکسی انجام نشده',
+			(int) $gsc_counts['FAIL'] > 0
+				? 'صفحات FAIL توسط گوگل ایندکس نشده‌اند؛ نقشهٔ سایت، لینک داخلی و رفع خطای خزش را بررسی کنید.'
+				: ( (int) $gsc_index['total'] > 0 ? 'وضعیت واقعی ایندکس از Search Console خوانده شده است.' : 'با روشن‌کردن بازرسی روزانه، وضعیت واقعی هر صفحه خوانده می‌شود.' )
+		);
+		$checks[] = $index_item;
+
+		// ۱۷) امتیاز سلامت محتوا.
 		$stats    = GSO_Issues::stats();
 		$checks[] = self::item(
 			'health_score',

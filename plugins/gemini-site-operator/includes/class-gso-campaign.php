@@ -722,7 +722,8 @@ class GSO_Campaign {
 		$issues = GSO_Install::table( 'issues' );
 		$queue  = GSO_Install::table( 'queue' );
 
-		return (array) $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$limit = max( 1, min( 50, $limit ) );
+		$rows  = (array) $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			$wpdb->prepare(
 				"SELECT i.* FROM %i i
 				 WHERE i.status IN ('open','proposed')
@@ -735,9 +736,44 @@ class GSO_Campaign {
 				 LIMIT %d",
 				$issues,
 				$queue,
-				max( 1, min( 50, $limit ) )
+				min( 150, max( $limit * 5, 20 ) )
 			)
 		);
+
+		// اولویت واقعی: در هر سطح شدت، صفحه‌ای که ترافیک بیشتری دارد جلوتر می‌رود.
+		if ( GSO_Gsc::priority_enabled() && count( $rows ) > 1 ) {
+			$rank = array(
+				'critical' => 0,
+				'high'     => 1,
+				'medium'   => 2,
+				'low'      => 3,
+			);
+			$scores = array();
+			foreach ( $rows as $row ) {
+				$scores[ (int) $row->id ] = GSO_Gsc::score_object( (string) $row->object_type, (int) $row->object_id );
+			}
+
+			usort(
+				$rows,
+				static function ( $a, $b ) use ( $rank, $scores ) {
+					$ra = $rank[ (string) $a->severity ] ?? 3;
+					$rb = $rank[ (string) $b->severity ] ?? 3;
+					if ( $ra !== $rb ) {
+						return $ra <=> $rb;
+					}
+
+					$sa = (float) ( $scores[ (int) $a->id ] ?? 0 );
+					$sb = (float) ( $scores[ (int) $b->id ] ?? 0 );
+					if ( $sa !== $sb ) {
+						return $sb <=> $sa;
+					}
+
+					return (int) $a->id <=> (int) $b->id;
+				}
+			);
+		}
+
+		return array_slice( $rows, 0, $limit );
 	}
 
 	/**

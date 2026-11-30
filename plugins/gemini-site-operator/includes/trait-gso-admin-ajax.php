@@ -333,6 +333,51 @@ trait GSO_Admin_Ajax {
 				wp_send_json_success( array( 'message' => sprintf( '%d آدرس ناموفق به صف بازگشت.', $count ) ) );
 				break;
 
+			case 'gsc_test':
+				$result = GSO_Gsc::test();
+				if ( is_wp_error( $result ) ) {
+					wp_send_json_error( array( 'message' => $result->get_error_message() ) );
+				}
+
+				$sites    = (array) $result['sites'];
+				$adopted  = '';
+				$property = (string) GSO_Settings::get( 'gsc_property', '' );
+				if ( '' === $property && ! empty( $sites ) ) {
+					$adopted = GSO_Gsc::detect_property( $sites );
+					if ( '' !== $adopted ) {
+						GSO_Settings::update( array( 'gsc_property' => $adopted ) );
+					}
+				}
+
+				$message = sprintf( 'اتصال برقرار است (%s)؛ %d ملک در دسترس است.', (string) $result['email'], count( $sites ) );
+				if ( '' !== $adopted ) {
+					$message .= ' ملک «' . $adopted . '» به‌صورت خودکار انتخاب شد.';
+				} elseif ( empty( $sites ) ) {
+					$message .= ' هیچ ملکی دیده نشد؛ ایمیل سرویس‌اکانت را در Search Console به‌عنوان کاربر اضافه کنید.';
+				}
+
+				wp_send_json_success(
+					array(
+						'message' => $message,
+						'sites'   => $sites,
+						'email'   => (string) $result['email'],
+					)
+				);
+				break;
+
+			case 'gsc_refresh':
+				if ( ! GSO_Gsc::enabled() ) {
+					wp_send_json_error( array( 'message' => 'اتصال Search Console روشن نیست یا اعتبارنامه/ملک تنظیم نشده است.' ) );
+				}
+				$result = GSO_Gsc::refresh( true );
+				GSO_Doctor::forget();
+				$message = sprintf( '%d صفحه با عملکرد واقعی به‌روز شد؛ %d صفحه بازرسی ایندکس شد.', (int) $result['metrics']['pages'], (int) $result['index']['checked'] );
+				if ( '' !== (string) $result['metrics']['error'] ) {
+					wp_send_json_error( array( 'message' => 'دریافت عملکرد ناموفق بود: ' . $result['metrics']['error'] ) );
+				}
+				wp_send_json_success( array( 'message' => $message, 'result' => $result, 'summary' => GSO_Gsc::summary() ) );
+				break;
+
 			case 'doctor_run':
 				$summary = GSO_Doctor::summary( true );
 				wp_send_json_success(

@@ -92,14 +92,26 @@ class GSO_Indexer {
 	}
 
 	/**
-	 * توکن دسترسی گوگل با کش ۵۰ دقیقه‌ای.
+	 * توکن دسترسی گوگل برای Indexing API (کش ۵۰ دقیقه‌ای).
 	 *
 	 * @param bool $force دریافت تازه.
 	 * @return string|WP_Error
 	 */
 	public static function access_token( bool $force = false ) {
+		return self::service_token( self::SCOPE, self::TOKEN_TRANSIENT, $force );
+	}
+
+	/**
+	 * توکن دسترسی گوگل برای هر دامنه‌ای (Indexing یا Search Console).
+	 *
+	 * @param string $scope     دامنهٔ دسترسی.
+	 * @param string $cache_key کلید ترنزینت کش.
+	 * @param bool   $force     دریافت تازه.
+	 * @return string|WP_Error
+	 */
+	public static function service_token( string $scope, string $cache_key, bool $force = false ) {
 		if ( ! $force ) {
-			$cached = get_transient( self::TOKEN_TRANSIENT );
+			$cached = get_transient( $cache_key );
 			if ( is_string( $cached ) && '' !== $cached ) {
 				return $cached;
 			}
@@ -118,7 +130,7 @@ class GSO_Indexer {
 		$claims = wp_json_encode(
 			array(
 				'iss'   => (string) $sa['client_email'],
-				'scope' => self::SCOPE,
+				'scope' => $scope,
 				'aud'   => (string) $sa['token_uri'],
 				'iat'   => $now,
 				'exp'   => $now + 3600,
@@ -168,7 +180,7 @@ class GSO_Indexer {
 			);
 		}
 
-		set_transient( self::TOKEN_TRANSIENT, $token, 50 * MINUTE_IN_SECONDS );
+		set_transient( $cache_key, $token, 50 * MINUTE_IN_SECONDS );
 		return $token;
 	}
 
