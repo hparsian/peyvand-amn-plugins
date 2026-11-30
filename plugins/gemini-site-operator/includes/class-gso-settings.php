@@ -135,6 +135,13 @@ class GSO_Settings {
 			$raw = trim( (string) $input['api_key'], " \t\n\r\0\x0B\"'" );
 			if ( '' !== $raw && false === strpos( $raw, '•' ) ) {
 				$out['api_key'] = self::encrypt( sanitize_text_field( $raw ) );
+				// کلید تازه یعنی احتمالاً مشکل حل شده؛ صفِ متوقف‌شده به‌خاطر کلید را آزاد کن.
+				if ( '' !== $out['api_key'] && class_exists( 'GSO_Queue' ) ) {
+					$queue = GSO_Queue::state();
+					if ( 'key' === ( $queue['reason'] ?? '' ) ) {
+						GSO_Queue::resume();
+					}
+				}
 			}
 		}
 
@@ -360,6 +367,31 @@ class GSO_Settings {
 	}
 
 	/**
+	 * آیا کلید ذخیره‌شده واقعاً قابل استفاده است؟
+	 *
+	 * «ذخیره شدن» با «قابل استفاده بودن» یکی نیست: اگر رمزگشایی ناموفق باشد
+	 * یا مقدار بسته‌بندی‌شده (enc1:/gso1:/...) خام برگردد، گوگل آن را با 400
+	 * رد می‌کند. این تابع قبل از هر تماس شبکه‌ای همین را تشخیص می‌دهد.
+	 *
+	 * @return string رشتهٔ خالی یعنی سالم؛ در غیر این صورت کد مشکل.
+	 */
+	public static function api_key_problem(): string {
+		$stored = (string) self::get( 'api_key', '' );
+		if ( '' === $stored ) {
+			return 'empty';
+		}
+		$key = self::decrypt( $stored );
+		if ( '' === $key ) {
+			return 'undecryptable';
+		}
+		// پیشوند بسته‌بندی، ماسک فرم، یا کاراکتر کنترلی/فاصله یعنی مقدار خراب است.
+		if ( preg_match( '/^(?:enc1|gso1|gso2|plain):/', $key ) || false !== strpos( $key, '•' ) || preg_match( '/[\x00-\x20\x7F]/', $key ) ) {
+			return 'corrupted';
+		}
+		return '';
+	}
+
+	/**
 	 * پیشوند رمزنگاری‌شده‌ی هسته‌ی مشترک (Pas_Core_Crypto::is_wrapped()).
 	 *
 	 * عمداً به‌صورت ثابت محلی نوشته شده و به `Pas_Core_Crypto::PREFIX`
@@ -429,8 +461,10 @@ class GSO_Settings {
 		if ( '' === $stored ) {
 			return '';
 		}
-		if ( class_exists( 'Pas_Core_Crypto' ) && 0 === strpos( $stored, self::CORE_CRYPTO_PREFIX ) ) {
-			if ( ! method_exists( 'Pas_Core_Crypto', 'unwrap_decrypt' ) ) {
+		if ( 0 === strpos( $stored, self::CORE_CRYPTO_PREFIX ) ) {
+			// بدون کلاس هسته، مقدار بسته‌بندی‌شده قابل رمزگشایی نیست. قبلاً در این
+			// حالت رشتهٔ «enc1:...» خام به‌جای کلید به گوگل می‌رفت و 400 می‌گرفت.
+			if ( ! class_exists( 'Pas_Core_Crypto' ) || ! method_exists( 'Pas_Core_Crypto', 'unwrap_decrypt' ) ) {
 				return '';
 			}
 			try {
@@ -469,6 +503,10 @@ class GSO_Settings {
 			return false === $out ? '' : $out;
 		}
 		if ( 0 !== strpos( $stored, 'gso1:' ) ) {
+			// فقط مقدارهای ساده (بدون پیشوند بسته‌بندی) به‌عنوان کلید خام برمی‌گردند.
+			if ( preg_match( '/^(?:enc1|gso1|gso2|plain):/', $stored ) ) {
+				return '';
+			}
 			return $stored;
 		}
 		if ( ! function_exists( 'openssl_decrypt' ) ) {

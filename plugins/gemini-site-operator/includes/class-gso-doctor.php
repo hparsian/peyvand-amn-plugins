@@ -179,12 +179,16 @@ class GSO_Doctor {
 
 		// ۸) کلید Gemini.
 		$has_key  = '' !== GSO_Settings::api_key();
+		$problem  = GSO_Settings::api_key_problem();
+		$broken   = '' !== $problem && 'empty' !== $problem;
 		$checks[] = self::item(
 			'api_key',
 			'کلید Gemini API',
-			$has_key ? 'ok' : 'warn',
-			$has_key ? 'ذخیره شده (' . GSO_Settings::masked_key() . ')' : 'تنظیم نشده',
-			$has_key ? '' : 'بدون کلید، بررسی‌های ساختاری کار می‌کنند اما تولید متا/محتوا/Alt انجام نمی‌شود.',
+			$broken ? 'fail' : ( $has_key ? 'ok' : 'warn' ),
+			$broken ? 'ذخیره شده اما قابل استفاده نیست' : ( $has_key ? 'ذخیره شده (' . GSO_Settings::masked_key() . ')' : 'تنظیم نشده' ),
+			$broken
+				? 'کلید ذخیره‌شده رمزگشایی نمی‌شود یا شکل معتبری ندارد؛ در تنظیمات پاک و دوباره وارد کنید. تا آن زمان اقلام هوش مصنوعی در صف نگه داشته می‌شوند.'
+				: ( $has_key ? '' : 'بدون کلید، بررسی‌های ساختاری کار می‌کنند اما تولید متا/محتوا/Alt انجام نمی‌شود.' ),
 			GSO_Admin::page_url( 'gso-settings' )
 		);
 

@@ -115,6 +115,25 @@ class GSO_Gemini {
 			return new WP_Error( 'gso_no_key', 'کلید Gemini API تنظیم نشده است.' );
 		}
 
+		$key_problem = GSO_Settings::api_key_problem();
+		if ( '' !== $key_problem && 'empty' !== $key_problem ) {
+			// کلید خراب را هرگز به گوگل نمی‌فرستیم؛ فقط یک‌بار در ساعت لاگ می‌شود.
+			if ( false === get_transient( 'gso_bad_key_logged' ) ) {
+				set_transient( 'gso_bad_key_logged', 1, HOUR_IN_SECONDS );
+				GSO_Logger::log(
+					'error',
+					'gemini.key',
+					'کلید ذخیره‌شدهٔ Gemini قابل استفاده نیست؛ درخواست به گوگل ارسال نشد. کلید را در تنظیمات دوباره وارد کنید.',
+					array( 'problem' => $key_problem )
+				);
+			}
+			return new WP_Error(
+				'gso_bad_key',
+				'کلید Gemini API ذخیره‌شده قابل خواندن یا معتبر نیست. کلید را در تنظیمات پاک و دوباره وارد کنید.',
+				array( 'retryable' => false, 'problem' => $key_problem )
+			);
+		}
+
 		$deadline = isset( $args['deadline'] ) ? (int) $args['deadline'] : 0;
 		if ( $deadline > 0 && time() >= $deadline ) {
 			return new WP_Error(

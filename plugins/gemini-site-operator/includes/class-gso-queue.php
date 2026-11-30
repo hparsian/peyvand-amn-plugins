@@ -514,6 +514,9 @@ class GSO_Queue {
 						if ( ! self::maybe_retry( $item, $prepared ) ) {
 							++$report['failed'];
 						}
+						if ( self::is_key_error( $prepared ) ) {
+							break;
+						}
 						if ( GSO_Limiter::quota_until() > 0 ) {
 							$report['quota_paused'] = true;
 							break;
@@ -551,6 +554,9 @@ class GSO_Queue {
 				if ( is_wp_error( $result ) ) {
 					if ( ! self::maybe_retry( $item, $result ) ) {
 						++$report['failed'];
+					}
+					if ( self::is_key_error( $result ) ) {
+						break;
 					}
 					if ( GSO_Limiter::quota_until() > 0 ) {
 						$report['quota_paused'] = true;
@@ -621,6 +627,16 @@ class GSO_Queue {
 	}
 
 	/**
+	 * آیا خطا مربوط به کلید API است (و نه خود قلم صف)؟
+	 *
+	 * @param WP_Error $error خطا.
+	 * @return bool
+	 */
+	private static function is_key_error( WP_Error $error ): bool {
+		return in_array( (string) $error->get_error_code(), array( 'gso_no_key', 'gso_bad_key' ), true );
+	}
+
+	/**
 	 * تلاش مجدد برای خطاهای موقت و مکث روی سهمیه.
 	 *
 	 * @param object   $item  قلم صف.
@@ -634,6 +650,21 @@ class GSO_Queue {
 		$retryable = ! empty( $data['retryable'] );
 		$quota     = ! empty( $data['quota'] ) || 'gso_quota' === $error->get_error_code();
 		$attempts  = (int) $item->attempts;
+
+		if ( self::is_key_error( $error ) ) {
+			// کلید خراب/تنظیم‌نشده خطای قلم نیست؛ قلم در صف می‌ماند تا کلید اصلاح شود
+			// و صف موقتاً مکث می‌کند تا بقیهٔ اقلام یکی‌یکی نسوزند.
+			$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				GSO_Install::table( 'queue' ),
+				array(
+					'status'  => 'pending',
+					'message' => sanitize_text_field( 'کلید Gemini معتبر نیست؛ قلم برای بعد از اصلاح کلید نگه داشته شد.' ),
+				),
+				array( 'id' => (int) $item->id )
+			);
+			self::pause( 'key', time() + 10 * MINUTE_IN_SECONDS );
+			return true;
+		}
 
 		if ( $quota ) {
 			$until = (int) ( $data['retry_after'] ?? 0 );
