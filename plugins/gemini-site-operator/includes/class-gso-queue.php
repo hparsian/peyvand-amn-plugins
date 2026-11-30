@@ -224,11 +224,19 @@ class GSO_Queue {
 		if ( '' === $hook ) {
 			return;
 		}
-		$when = time() + max( 5, $delay );
+		$when  = time() + max( 5, $delay );
+		$group = 'gemini-site-operator';
 
 		if ( function_exists( 'as_schedule_single_action' ) && function_exists( 'as_next_scheduled_action' ) ) {
-			if ( false === as_next_scheduled_action( $hook, array(), 'gemini-site-operator' ) ) {
-				as_schedule_single_action( $when, $hook, array(), 'gemini-site-operator' );
+			$pending = false !== as_next_scheduled_action( $hook, array(), $group );
+
+			// as_next_scheduled_action فقط اکشن‌های «در انتظار» را می‌بیند؛ اگر اجرایی از همین
+			// هوک در جریان باشد، ثبت دوباره به دو اجرای هم‌زمان (و مصرف دوبارهٔ سهمیهٔ Gemini)
+			// می‌رسد. استثنا: خودِ همان اجرا — زنجیرهٔ پیوسته باید بتواند اجرای بعدی را ثبت کند.
+			$busy = ! $pending && ! did_action( $hook ) && self::action_in_progress( $hook, $group );
+
+			if ( ! $pending && ! $busy ) {
+				as_schedule_single_action( $when, $hook, array(), $group );
 			}
 			return;
 		}
@@ -236,6 +244,30 @@ class GSO_Queue {
 		if ( ! wp_next_scheduled( $hook ) ) {
 			wp_schedule_single_event( $when, $hook );
 		}
+	}
+
+	/**
+	 * آیا اجرایی از این هوک همین حالا در حال اجراست؟
+	 *
+	 * @param string $hook  نام هوک.
+	 * @param string $group گروه Action Scheduler.
+	 * @return bool
+	 */
+	private static function action_in_progress( string $hook, string $group ): bool {
+		if ( ! function_exists( 'as_get_scheduled_actions' ) ) {
+			return false;
+		}
+		$ids = as_get_scheduled_actions(
+			array(
+				'hook'     => $hook,
+				'group'    => $group,
+				'status'   => 'in-progress',
+				'per_page' => 1,
+			),
+			'ids'
+		);
+
+		return ! empty( $ids );
 	}
 
 	/**

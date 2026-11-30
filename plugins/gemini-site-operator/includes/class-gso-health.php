@@ -21,6 +21,18 @@ class GSO_Health {
 	const REPAIR_LOCK  = 'gso_health_repair';
 
 	/**
+	 * کران‌هایی که همین حالا (در همین درخواست) در حال اجرا هستند.
+	 *
+	 * @var array<string,int>
+	 */
+	private static $running = array();
+
+	/**
+	 * @var bool
+	 */
+	private static $shutdown_ready = false;
+
+	/**
 	 * کران‌های تحت پایش.
 	 *
 	 * @return array
@@ -78,9 +90,18 @@ class GSO_Health {
 			add_action(
 				$hook,
 				static function () use ( $hook ) {
-					GSO_Health::beat( $hook );
+					GSO_Health::start_tick( $hook );
 				},
 				1
+			);
+			// اولویت ۹۹۹۹ به‌عنوان «پایان» ثبت می‌شود تا اگر اجرا وسط کار بمیرد،
+			// «شروع بدون پایان» در وضعیت سلامت دیده شود.
+			add_action(
+				$hook,
+				static function () use ( $hook ) {
+					GSO_Health::end_tick( $hook );
+				},
+				9999
 			);
 		}
 		add_action( self::CHECK, array( __CLASS__, 'check' ) );
@@ -120,8 +141,9 @@ class GSO_Health {
 	 *
 	 * @param string $hook    نام هوک.
 	 * @param array  $context داده تکمیلی.
+	 * @param bool   $running آیا این یک اجرای واقعی است که پایانش هم ثبت می‌شود؟
 	 */
-	public static function beat( string $hook, array $context = array() ): void {
+	public static function beat( string $hook, array $context = array(), bool $running = false ): void {
 		$hook = sanitize_key( $hook );
 		if ( '' === $hook ) {
 			return;
@@ -135,11 +157,17 @@ class GSO_Health {
 		);
 		$prev = (int) ( $data['beats'][ $hook ]['last'] ?? 0 );
 		$gap  = $prev > 0 ? $now - $prev : 0;
+		$old  = (array) ( $data['beats'][ $hook ] ?? array() );
 
 		$data['beats'][ $hook ] = array(
-			'last' => $now,
-			'runs' => (int) ( $data['beats'][ $hook ]['runs'] ?? 0 ) + 1,
+			'last'          => $now,
+			'runs'          => (int) ( $old['runs'] ?? 0 ) + 1,
+			'running_since' => $running ? $now : (int) ( $old['running_since'] ?? 0 ),
+			'done'          => (int) ( $old['done'] ?? 0 ),
 		);
+		if ( ! empty( $old['crashed'] ) ) {
+			$data['beats'][ $hook ]['crashed'] = (array) $old['crashed'];
+		}
 
 		// فاصلهٔ بیش از ۴ بازه یعنی حداقل یک چرخهٔ کامل از دست رفته است.
 		if ( $gap > max( 30 * MINUTE_IN_SECONDS, (int) $meta['interval'] * 4 ) ) {
@@ -158,6 +186,118 @@ class GSO_Health {
 		}
 
 		self::save( $data );
+	}
+
+	/**
+	 * آغاز اجرای یک کران: ضربان + علامت «در حال اجرا» در همین درخواست.
+	 *
+	 * @param string $hook نام هوک.
+	 */
+	public static function start_tick( string $hook ): void {
+		self::register_shutdown();
+		self::$running[ sanitize_key( $hook ) ] = time();
+		self::beat( $hook, array(), true );
+	}
+
+	/**
+	 * پایان موفق اجرای یک کران.
+	 *
+	 * @param string $hook نام هوک.
+	 */
+	public static function end_tick( string $hook ): void {
+		$hook = sanitize_key( $hook );
+		unset( self::$running[ $hook ] );
+
+		$data = self::data();
+		if ( empty( $data['beats'][ $hook ]['running_since'] ) ) {
+			return;
+		}
+
+		$started                                   = (int) $data['beats'][ $hook ]['running_since'];
+		$data['beats'][ $hook ]['running_since']   = 0;
+		$data['beats'][ $hook ]['done']            = time();
+		$data['beats'][ $hook ]['duration']        = max( 0, time() - $started );
+		unset( $data['beats'][ $hook ]['crashed'] );
+		self::save( $data );
+	}
+
+	/**
+	 * آیا همین درخواست در حال اجرای این کران است؟
+	 *
+	 * @param string $hook نام هوک.
+	 * @return bool
+	 */
+	public static function is_running( string $hook ): bool {
+		return ! empty( self::$running[ sanitize_key( $hook ) ] );
+	}
+
+	/**
+	 * ثبت هندلر پایان برای گرفتن Fatal/تایم‌اوت.
+	 */
+	private static function register_shutdown(): void {
+		if ( self::$shutdown_ready ) {
+			return;
+		}
+		self::$shutdown_ready = true;
+		register_shutdown_function( array( __CLASS__, 'on_shutdown' ) );
+	}
+
+	/**
+	 * اگر درخواست با خطای مرگبار یا تایم‌اوت تمام شد، «شروع بدون پایان» را ثبت کن.
+	 *
+	 * در حالت عادی اجرا، end_tick علامت را پاک می‌کند و این متد کاری نمی‌کند.
+	 */
+	public static function on_shutdown(): void {
+		if ( empty( self::$running ) ) {
+			return;
+		}
+
+		$error = error_get_last();
+		$fatal = $error && in_array(
+			(int) $error['type'],
+			array( E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR, E_RECOVERABLE_ERROR ),
+			true
+		);
+		$message = '';
+		if ( $fatal ) {
+			// پیام خطا در PHP 8 معمولاً Stack trace هم دارد؛ فقط خط اول و کوتاه لازم است.
+			$raw = (string) preg_replace( '/\s+/', ' ', (string) $error['message'] );
+			$cut = strpos( $raw, 'Stack trace:' );
+			$raw = false !== $cut ? substr( $raw, 0, $cut ) : $raw;
+			$raw = (string) preg_replace( '/ in \S+(?::\d+| on line \d+)\s*$/', '', $raw );
+			$message = trim( mb_substr( $raw, 0, 200 ) );
+			$message = sprintf( '%s (%s:%d)', $message, basename( (string) $error['file'] ), (int) $error['line'] );
+		}
+
+		$data = self::data();
+		foreach ( self::$running as $hook => $started ) {
+			$data['beats'][ $hook ]['crashed'] = array(
+				'at'      => time(),
+				'since'   => (int) $started,
+				'fatal'   => (bool) $fatal,
+				'message' => $message,
+			);
+			$data['beats'][ $hook ]['running_since'] = 0;
+		}
+		self::save( $data );
+
+		if ( ! class_exists( 'GSO_Logger' ) ) {
+			return;
+		}
+		foreach ( self::$running as $hook => $started ) {
+			$meta  = self::watches()[ $hook ] ?? array( 'label' => $hook );
+			$label = $meta['label'];
+			GSO_Logger::log(
+				'error',
+				'health.cron_crashed',
+				sprintf(
+					'اجرای «%s» نیمه‌کاره متوقف شد%s؛ خودکارسازی ممکن است تا اجرای بعدی متوقف بماند.',
+					$label,
+					$fatal ? ' با خطای مرگبار: ' . $message : ' (بدون خطای ثبت‌شده؛ احتمال تایم‌اوت یا قطع درخواست)'
+				),
+				array( 'hook' => $hook, 'started' => (int) $started, 'fatal' => (bool) $fatal )
+			);
+		}
 	}
 
 	/**
@@ -278,17 +418,34 @@ class GSO_Health {
 		$has_fail = false;
 
 		foreach ( self::watches() as $hook => $meta ) {
-			$last      = (int) ( $data['beats'][ $hook ]['last'] ?? 0 );
-			$runs      = (int) ( $data['beats'][ $hook ]['runs'] ?? 0 );
-			$next      = self::next_run( $hook );
-			$needed    = in_array( $hook, $expected, true );
-			$age       = $last > 0 ? $now - $last : 0;
-			$max_age   = (int) $meta['interval'] + (int) $meta['grace'];
-			$state     = 'idle';
-			$message   = 'در وضعیت فعلی لازم نیست.';
+			$beat          = (array) ( $data['beats'][ $hook ] ?? array() );
+			$last          = (int) ( $beat['last'] ?? 0 );
+			$runs          = (int) ( $beat['runs'] ?? 0 );
+			$running_since = (int) ( $beat['running_since'] ?? 0 );
+			$crashed       = (array) ( $beat['crashed'] ?? array() );
+			$crashed_at    = (int) ( $crashed['at'] ?? 0 );
+			$next          = self::next_run( $hook );
+			$needed        = in_array( $hook, $expected, true );
+			$age           = $last > 0 ? $now - $last : 0;
+			$max_age       = (int) $meta['interval'] + (int) $meta['grace'];
+			$stuck_after   = max( 10 * MINUTE_IN_SECONDS, (int) $meta['interval'] * 2 );
+			$state         = 'idle';
+			$message       = 'در وضعیت فعلی لازم نیست.';
 
 			if ( $needed ) {
-				if ( ! $next ) {
+				if ( $crashed_at > 0 ) {
+					$state   = 'fail';
+					$message = sprintf(
+						'اجرای قبلی شروع شد ولی تمام نشد (%s). خودکارسازی تا اجرای بعدی نیمه‌کاره می‌ماند.',
+						! empty( $crashed['message'] ) ? (string) $crashed['message'] : 'خطای مرگبار یا تایم‌اوت بدون پیام'
+					);
+				} elseif ( $running_since > 0 && ( $now - $running_since ) > $stuck_after ) {
+					$state   = 'fail';
+					$message = sprintf(
+						'اجرایی که %s پیش آغاز شد هنوز پایان ثبت نکرده است (قفل‌شدن یا تایم‌اوت).',
+						human_time_diff( $running_since, $now )
+					);
+				} elseif ( ! $next ) {
 					$state   = 'fail';
 					$message = 'زمان‌بندی خودکار برای این کران ثبت نشده است.';
 				} elseif ( $age > $max_age * 3 ) {
@@ -312,16 +469,19 @@ class GSO_Health {
 			}
 
 			$rows[] = array(
-				'hook'       => $hook,
-				'label'      => $meta['label'],
-				'expected'   => $needed,
-				'state'      => $state,
-				'message'    => $message,
-				'last'       => $last,
-				'last_human' => $last > 0 ? human_time_diff( $last, $now ) . ' پیش' : 'هرگز',
-				'next'       => (int) $next,
-				'next_human' => $next ? human_time_diff( $now, (int) $next ) . ' دیگر' : '—',
-				'runs'       => $runs,
+				'hook'            => $hook,
+				'label'           => $meta['label'],
+				'expected'        => $needed,
+				'state'           => $state,
+				'message'         => $message,
+				'last'            => $last,
+				'last_human'      => $last > 0 ? human_time_diff( $last, $now ) . ' پیش' : 'هرگز',
+				'next'            => (int) $next,
+				'next_human'      => $next ? human_time_diff( $now, (int) $next ) . ' دیگر' : '—',
+				'runs'            => $runs,
+				'crashed_at'      => $crashed_at,
+				'crashed_message' => (string) ( $crashed['message'] ?? '' ),
+				'running_since'   => $running_since > 0 && ( $now - $running_since ) > $stuck_after ? $running_since : 0,
 			);
 		}
 

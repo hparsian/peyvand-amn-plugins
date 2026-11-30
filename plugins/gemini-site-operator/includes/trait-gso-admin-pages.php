@@ -1054,7 +1054,14 @@ trait GSO_Admin_Pages {
 							<tr>
 								<td><?php echo self::check_badge( (string) $row['state'] ); ?></td>
 								<td><strong><?php echo esc_html( (string) $row['label'] ); ?></strong><br><code dir="ltr"><?php echo esc_html( (string) $row['hook'] ); ?></code></td>
-								<td><?php echo esc_html( (string) $row['last_human'] ); ?></td>
+								<td>
+									<?php echo esc_html( (string) $row['last_human'] ); ?>
+									<?php if ( ! empty( $row['crashed_at'] ) ) : ?>
+										<br><span class="gso-muted">نیمه‌کاره متوقف شد (<?php echo esc_html( human_time_diff( (int) $row['crashed_at'] ) . ' پیش' ); ?>)</span>
+									<?php elseif ( ! empty( $row['running_since'] ) ) : ?>
+										<br><span class="gso-muted">از <?php echo esc_html( human_time_diff( (int) $row['running_since'] ) . ' پیش' ); ?> در حال اجراست و پایان ثبت نشده</span>
+									<?php endif; ?>
+								</td>
 								<td><?php echo esc_html( (string) $row['next_human'] ); ?></td>
 								<td><?php echo esc_html( (string) $row['runs'] ); ?></td>
 							</tr>
