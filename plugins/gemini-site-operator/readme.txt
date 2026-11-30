@@ -4,7 +4,7 @@ Tags: seo, gemini, ai, audit, content
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 2.2.0
+Stable tag: 2.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -80,6 +80,10 @@ License URI: https://www.gnu.org/licenses/gpl-2.0.html
 قیمت هرگز حدس زده نمی‌شود و فقط به‌صورت «نیازمند اقدام دستی» گزارش می‌شود. تغییرات محتوایی در حالت «پیشنهاد + تأیید» فقط پس از تأیید اپراتور اعمال می‌شوند.
 
 == Changelog ==
+
+= 2.2.1 =
+* رفع خطای مرگبار «Undefined constant Pas_Core_Crypto::PREFIX» در صفحهٔ داشبورد: تشخیص کدگذاری‌شده‌های هستهٔ مشترک حالا با پیشوند پایدار «enc1:» و بررسی وجود متد انجام می‌شود و هیچ ثابت ناموجودی خوانده نمی‌شود.
+* رمزنگاری/رمزگشایی کلید API و اعتبارنامهٔ گوگل کاملاً محافظت‌شده است؛ اگر هستهٔ مشترک خطا بدهد، افزونه به رمزنگاری درونی خودش برمی‌گردد و ذخیره‌سازی یا بارگذاری صفحه نمی‌شکند.
 
 = 2.2.0 =
 * اتصال خواندنی Google Search Console: عملکرد واقعی هر صفحه (کلیک، نمایش، CTR، رتبه) و وضعیت واقعی ایندکس (PASS/PARTIAL/FAIL) با همان Service Account و کش کنترل‌شده.

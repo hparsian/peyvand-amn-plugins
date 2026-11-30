@@ -360,6 +360,32 @@ class GSO_Settings {
 	}
 
 	/**
+	 * پیشوند رمزنگاری‌شده‌ی هسته‌ی مشترک (Pas_Core_Crypto::is_wrapped()).
+	 *
+	 * عمداً به‌صورت ثابت محلی نوشته شده و به `Pas_Core_Crypto::PREFIX`
+	 * وابسته نیست: آن ثابت هیچ‌وقت در کلاس هسته تعریف نشده بود و خواندنش
+	 * در PHP 8 باعث خطای مرگبار «Undefined constant» و سفیدشدن پیشخوان
+	 * می‌شد.
+	 */
+	const CORE_CRYPTO_PREFIX = 'enc1:';
+
+	/**
+	 * آیا رمزنگاری مشترک هسته برای نوشتن در دسترس است؟
+	 *
+	 * @return bool
+	 */
+	private static function core_crypto_can_encrypt(): bool {
+		if ( ! class_exists( 'Pas_Core_Crypto' ) || ! method_exists( 'Pas_Core_Crypto', 'is_configured' ) || ! method_exists( 'Pas_Core_Crypto', 'wrap_encrypted' ) ) {
+			return false;
+		}
+		try {
+			return (bool) Pas_Core_Crypto::is_configured();
+		} catch ( \Throwable $e ) {
+			return false;
+		}
+	}
+
+	/**
 	 * رمزنگاری متقارن با کلید مشتق‌شده از salt وردپرس.
 	 *
 	 * @param string $plain متن خام.
@@ -369,8 +395,15 @@ class GSO_Settings {
 		if ( '' === $plain ) {
 			return '';
 		}
-		if ( class_exists( 'Pas_Core_Crypto' ) && Pas_Core_Crypto::is_configured() ) {
-			return Pas_Core_Crypto::wrap_encrypted( $plain );
+		if ( self::core_crypto_can_encrypt() ) {
+			try {
+				$wrapped = Pas_Core_Crypto::wrap_encrypted( $plain );
+				if ( is_string( $wrapped ) && '' !== $wrapped ) {
+					return $wrapped;
+				}
+			} catch ( \Throwable $e ) {
+				// به رمزنگاری خود افزونه برمی‌گردیم تا ذخیره‌سازی هرگز نشکند.
+			}
 		}
 		if ( ! function_exists( 'openssl_encrypt' ) ) {
 			return 'plain:' . $plain;
@@ -396,8 +429,20 @@ class GSO_Settings {
 		if ( '' === $stored ) {
 			return '';
 		}
-		if ( class_exists( 'Pas_Core_Crypto' ) && 0 === strpos( $stored, Pas_Core_Crypto::PREFIX ) ) {
-			return Pas_Core_Crypto::unwrap_decrypt( $stored );
+		if ( class_exists( 'Pas_Core_Crypto' ) && 0 === strpos( $stored, self::CORE_CRYPTO_PREFIX ) ) {
+			if ( ! method_exists( 'Pas_Core_Crypto', 'unwrap_decrypt' ) ) {
+				return '';
+			}
+			try {
+				$core = Pas_Core_Crypto::unwrap_decrypt( $stored );
+			} catch ( \Throwable $e ) {
+				return '';
+			}
+			// پیام‌های خطای هسته (با «⚠️» شروع می‌شوند) به‌جای کلید برنمی‌گردند.
+			if ( ! is_string( $core ) || '' === $core || 0 === strpos( $core, '⚠' ) ) {
+				return '';
+			}
+			return $core;
 		}
 		if ( 0 === strpos( $stored, 'plain:' ) ) {
 			return substr( $stored, 6 );
