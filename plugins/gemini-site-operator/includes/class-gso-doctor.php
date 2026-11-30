@@ -157,7 +157,7 @@ class GSO_Doctor {
 		$cron_fail  = 'fail' === $health['state'];
 		$cron_warn  = 'warn' === $health['state'];
 		$cron_hint  = $cron_fail || $cron_warn
-			? 'با دکمهٔ «ترمیم زمان‌بندی» کران‌ها دوباره ثبت می‌شوند؛ اگر تکرار شد، کران سرور یا DISABLE_WP_CRON را بررسی کنید.'
+			? 'کران‌های ازدست‌رفته هر ۱۰ دقیقه خودکار ثبت می‌شوند؛ برای ترمیم فوری «ترمیم زمان‌بندی» را بزنید. اگر تکرار شد، کران سرور یا DISABLE_WP_CRON را بررسی کنید.'
 			: '';
 		$checks[] = self::item(
 			'cron_health',

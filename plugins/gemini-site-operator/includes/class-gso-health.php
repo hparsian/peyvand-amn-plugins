@@ -18,6 +18,7 @@ class GSO_Health {
 	const CHECK        = 'gso_health_tick';
 	const ALERT_OPTION = 'gso_health_alert_at';
 	const ALERT_WINDOW = 6 * HOUR_IN_SECONDS;
+	const REPAIR_LOCK  = 'gso_health_repair';
 
 	/**
 	 * کران‌های تحت پایش.
@@ -83,6 +84,7 @@ class GSO_Health {
 			);
 		}
 		add_action( self::CHECK, array( __CLASS__, 'check' ) );
+		add_action( 'init', array( __CLASS__, 'maybe_repair' ), 20 );
 		add_action( 'admin_notices', array( __CLASS__, 'admin_notice' ) );
 	}
 
@@ -192,6 +194,76 @@ class GSO_Health {
 	}
 
 	/**
+	 * زمان اجرای بعدی یک کران؛ در WP-Cron یا صف Action Scheduler.
+	 *
+	 * رویدادهای تک‌بارهٔ کمپین و صف، وقتی Action Scheduler نصب باشد، در جدول‌های
+	 * خودش ثبت می‌شوند و در WP-Cron دیده نمی‌شوند؛ نادیده‌گرفتن این مورد باعث
+	 * گزارش اشتباه «زمان‌بندی وجود ندارد» برای کمپین در حال اجرا می‌شد.
+	 *
+	 * @param string $hook نام هوک.
+	 * @return int صفر اگر هیچ زمان‌بندی‌ای وجود نداشته باشد.
+	 */
+	public static function next_run( string $hook ): int {
+		$next = wp_next_scheduled( $hook );
+		if ( $next ) {
+			return (int) $next;
+		}
+		if ( function_exists( 'as_next_scheduled_action' ) ) {
+			$next = as_next_scheduled_action( $hook, array(), 'gemini-site-operator' );
+			if ( $next ) {
+				return (int) $next;
+			}
+		}
+		return 0;
+	}
+
+	/**
+	 * ترمیم خودکار زمان‌بندی‌های ازدست‌رفته (حداکثر یک‌بار در هر ۱۰ دقیقه).
+	 *
+	 * کران‌ها فقط هنگام فعال‌سازی، ارتقای نسخه یا دکمهٔ «ترمیم زمان‌بندی» ثبت
+	 * می‌شدند؛ اگر رکورد WP-Cron پاک می‌شد (پاک‌سازی کران توسط افزونهٔ دیگر،
+	 * ناهم‌خوانی نسخه یا شکست نوشتن)، هیچ چیز آن را برنمی‌گرداند و خودکارسازی
+	 * بی‌صدا متوقف می‌ماند. این متد در هر بارگذاری صفحه بررسی می‌کند و در صورت
+	 * نبودِ هر کرانِ لازم، همهٔ زمان‌بندی‌ها را دوباره ثبت می‌کند.
+	 */
+	public static function maybe_repair(): void {
+		if ( get_transient( self::REPAIR_LOCK ) ) {
+			return;
+		}
+		set_transient( self::REPAIR_LOCK, 1, 10 * MINUTE_IN_SECONDS );
+
+		$missing = array();
+		foreach ( self::expected() as $hook ) {
+			if ( 0 === self::next_run( $hook ) ) {
+				$missing[] = $hook;
+			}
+		}
+		if ( empty( $missing ) ) {
+			return;
+		}
+
+		GSO_Install::schedule_events();
+		GSO_Doctor::forget();
+
+		$restored = array();
+		foreach ( $missing as $hook ) {
+			if ( self::next_run( $hook ) > 0 ) {
+				$restored[] = $hook;
+			}
+		}
+
+		GSO_Logger::log(
+			$restored === $missing ? 'warning' : 'error',
+			'health.cron_repaired',
+			sprintf(
+				'زمان‌بندی ثبت‌نشده دوباره زمان‌بندی شد: %s.',
+				implode( ', ', $restored ? $restored : $missing )
+			),
+			array( 'missing' => $missing, 'restored' => $restored )
+		);
+	}
+
+	/**
 	 * وضعیت هر کران + خلاصه.
 	 *
 	 * @return array
@@ -208,7 +280,7 @@ class GSO_Health {
 		foreach ( self::watches() as $hook => $meta ) {
 			$last      = (int) ( $data['beats'][ $hook ]['last'] ?? 0 );
 			$runs      = (int) ( $data['beats'][ $hook ]['runs'] ?? 0 );
-			$next      = wp_next_scheduled( $hook );
+			$next      = self::next_run( $hook );
 			$needed    = in_array( $hook, $expected, true );
 			$age       = $last > 0 ? $now - $last : 0;
 			$max_age   = (int) $meta['interval'] + (int) $meta['grace'];
@@ -218,7 +290,7 @@ class GSO_Health {
 			if ( $needed ) {
 				if ( ! $next ) {
 					$state   = 'fail';
-					$message = 'زمان‌بندی در WP-Cron وجود ندارد.';
+					$message = 'زمان‌بندی خودکار برای این کران ثبت نشده است.';
 				} elseif ( $age > $max_age * 3 ) {
 					$state   = 'fail';
 					$message = 'بیش از سه بازه است اجرا نشده.';
@@ -315,6 +387,7 @@ class GSO_Health {
 	public static function reset(): void {
 		delete_option( self::OPTION );
 		delete_option( self::ALERT_OPTION );
+		delete_transient( self::REPAIR_LOCK );
 		delete_transient( 'gso_doctor_summary' );
 	}
 }

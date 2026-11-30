@@ -6,7 +6,7 @@
 
 | افزونه | نسخه | نقش |
 |---|---|---|
-| [`gemini-site-operator`](plugins/gemini-site-operator) | 2.2.2 | ممیزی کل سایت، اصلاح خودکار، کمپین ۳۰ روزهٔ بدون اپراتور، اولویت بر پایهٔ ترافیک Search Console، پایش سلامت زمان‌بندی و حالت سایه |
+| [`gemini-site-operator`](plugins/gemini-site-operator) | 2.2.3 | ممیزی کل سایت، اصلاح خودکار، کمپین ۳۰ روزهٔ بدون اپراتور، اولویت بر پایهٔ ترافیک Search Console، پایش سلامت زمان‌بندی و حالت سایه |
 | [`pivand-amn-core`](plugins/pivand-amn-core) | 1.10.0 | هستهٔ مشترک، رمزنگاری، جدول‌ها، سلامت سیستم |
 | [`pivand-amn-case-file`](plugins/pivand-amn-case-file) | 1.17.1 | پروندهٔ مراجعین و فایل‌های رمزنگاری‌شده |
 | [`pivand-amn-client-portal`](plugins/pivand-amn-client-portal) | 1.14.0 | پنل مراجعان |
