@@ -9,7 +9,7 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	exit;
 }
 
-foreach ( array( 'gso_queue_tick', 'gso_queue_followup', 'gso_scan_tick', 'gso_scan_followup', 'gso_watch_tick', 'gso_schedule_scan', 'gso_campaign_tick', 'gso_index_tick' ) as $hook ) {
+foreach ( array( 'gso_queue_tick', 'gso_queue_followup', 'gso_scan_tick', 'gso_scan_followup', 'gso_watch_tick', 'gso_schedule_scan', 'gso_campaign_tick', 'gso_index_tick', 'gso_health_tick' ) as $hook ) {
 	wp_clear_scheduled_hook( $hook );
 	if ( function_exists( 'as_unschedule_all_actions' ) ) {
 		as_unschedule_all_actions( $hook, array(), 'gemini-site-operator' );
@@ -46,6 +46,9 @@ if ( $purge ) {
 		'gso_usage_' . gmdate( 'Ym' ),
 		'gso_campaign',
 		'gso_google_token',
+		'gso_health',
+		'gso_health_alert_at',
+		'gso_campaign_lock',
 	);
 	foreach ( $options as $option ) {
 		delete_option( $option );

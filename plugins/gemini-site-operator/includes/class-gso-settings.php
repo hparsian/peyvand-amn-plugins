@@ -53,6 +53,7 @@ class GSO_Settings {
 			'seo_duplicate_check' => true,
 			'internal_link_min_words' => 300,
 			'watch_on_save'       => true,
+			'shadow_mode'         => false,
 			'ai_review_enabled'   => false,
 			'css_snippets'        => false,
 			'delete_data_on_uninstall' => false,
@@ -182,6 +183,7 @@ class GSO_Settings {
 		$out['include_products']  = ! empty( $input['include_products'] );
 		$out['enable_link_check'] = ! empty( $input['enable_link_check'] );
 		$out['watch_on_save']     = ! empty( $input['watch_on_save'] );
+		$out['shadow_mode']       = ! empty( $input['shadow_mode'] );
 		$out['ai_review_enabled'] = ! empty( $input['ai_review_enabled'] );
 		$out['css_snippets']      = ! empty( $input['css_snippets'] );
 		$out['delete_data_on_uninstall'] = ! empty( $input['delete_data_on_uninstall'] );

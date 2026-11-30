@@ -16,8 +16,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class GSO_Campaign {
 
-	const STATE = 'gso_campaign';
-	const HOOK  = 'gso_campaign_tick';
+	const STATE    = 'gso_campaign';
+	const HOOK     = 'gso_campaign_tick';
+	const LOCK     = 'gso_campaign_lock';
+	const LOCK_TTL = 900;
 
 	/**
 	 * ثبت هوک‌ها.
@@ -404,12 +406,83 @@ class GSO_Campaign {
 	}
 
 	/**
-	 * اجرای یک تیک کمپین — از کران یا دستور دستی.
+	 * اجرای یک تیک کمپین با قفل یکتا (جلوگیری از اجرای هم‌زمان دو تیک).
 	 *
 	 * @param bool $force نادیده‌گرفتن فاصلهٔ حداقل.
 	 * @return array
 	 */
 	public static function tick( bool $force = false ): array {
+		$state = self::state();
+		$token = self::acquire_lock();
+		if ( false === $token ) {
+			return array(
+				'skipped'   => true,
+				'reason'    => 'locked',
+				'day'       => (int) $state['day'],
+				'scan'      => 'idle',
+				'verified'  => 0,
+				'reopened'  => 0,
+				'escalated' => 0,
+				'submitted' => 0,
+				'enqueued'  => 0,
+				'applied'   => 0,
+				'open_auto' => 0,
+				'shadow'    => 0,
+				'status'    => $state['status'],
+				'next_tick' => 0,
+			);
+		}
+
+		try {
+			return self::run_tick( $force );
+		} finally {
+			self::release_lock( $token );
+		}
+	}
+
+	/**
+	 * گرفتن قفل تیک کمپین (TTL پانزده دقیقه، با بازیابی قفل کهنه).
+	 *
+	 * @return string|false توکن مالکیت یا false.
+	 */
+	private static function acquire_lock() {
+		$now      = time();
+		$existing = get_option( self::LOCK );
+
+		if ( is_array( $existing ) && ! empty( $existing['time'] ) && ( $now - (int) $existing['time'] ) < self::LOCK_TTL ) {
+			return false;
+		}
+		if ( false !== $existing ) {
+			delete_option( self::LOCK );
+		}
+
+		$token = wp_generate_password( 20, false, false );
+		if ( ! add_option( self::LOCK, array( 'token' => $token, 'time' => $now ), '', false ) ) {
+			return false;
+		}
+
+		return $token;
+	}
+
+	/**
+	 * آزادکردن قفل فقط توسط مالک آن.
+	 *
+	 * @param string $token توکن.
+	 */
+	private static function release_lock( string $token ): void {
+		$existing = get_option( self::LOCK );
+		if ( is_array( $existing ) && ! empty( $existing['token'] ) && hash_equals( (string) $existing['token'], $token ) ) {
+			delete_option( self::LOCK );
+		}
+	}
+
+	/**
+	 * بدنهٔ تیک کمپین.
+	 *
+	 * @param bool $force نادیده‌گرفتن فاصلهٔ حداقل.
+	 * @return array
+	 */
+	private static function run_tick( bool $force = false ): array {
 		$state  = self::state();
 		$report = array(
 			'skipped'    => false,
@@ -423,6 +496,7 @@ class GSO_Campaign {
 			'enqueued'   => 0,
 			'applied'    => 0,
 			'open_auto'  => 0,
+			'shadow'     => 0,
 			'status'     => $state['status'],
 			'next_tick'  => 0,
 		);
@@ -462,15 +536,19 @@ class GSO_Campaign {
 		$state['last_tick'] = $now;
 		self::save( $state );
 
-		// ۱) راستی‌آزمایی موارد سررسیده.
-		$verify = self::verify_due( 5 );
-		$report['verified']  = (int) $verify['confirmed'];
-		$report['reopened']  = (int) $verify['reopened'];
-		$report['escalated'] = (int) $verify['escalated'];
+		$shadow = (bool) GSO_Settings::get( 'shadow_mode', false );
 
-		// ۲) معرفی موارد تأییدشده به گوگل.
-		$index = GSO_Indexer::submit_due( 20 );
-		$report['submitted'] = (int) $index['sent'];
+		// ۱) راستی‌آزمایی موارد سررسیده (در حالت سایه اصلاحی اعمال نشده که بازبینی شود).
+		if ( ! $shadow ) {
+			$verify = self::verify_due( 5 );
+			$report['verified']  = (int) $verify['confirmed'];
+			$report['reopened']  = (int) $verify['reopened'];
+			$report['escalated'] = (int) $verify['escalated'];
+
+			// ۲) معرفی موارد تأییدشده به گوگل.
+			$index = GSO_Indexer::submit_due( 20 );
+			$report['submitted'] = (int) $index['sent'];
+		}
 
 		// ۳) وضعیت فعلی.
 		$counts = self::counts();
@@ -515,6 +593,31 @@ class GSO_Campaign {
 		}
 
 		$report['scan'] = 'ready';
+
+		// حالت سایه: اسکن و برنامه‌ریزی انجام می‌شود اما هیچ محتوایی تغییر نمی‌کند
+		// و چیزی هم به گوگل ارسال نمی‌شود؛ فقط گزارش می‌دهد چه کاری انجام می‌شد.
+		if ( $shadow ) {
+			$state                = self::state();
+			$state['last_report'] = $report;
+			$state['notes']       = array(
+				'shadow'       => true,
+				'open_auto'    => (int) $counts['open_auto'],
+				'open_manual'  => (int) $counts['open_manual'],
+				'needs_review' => (int) $counts['needs_review'],
+			);
+			self::save( $state );
+			$report['shadow']    = (int) $counts['open_auto'];
+			$report['reason']    = 'shadow_mode';
+			$report['next_tick'] = 1800;
+			self::schedule( 1800 );
+			GSO_Logger::log(
+				'info',
+				'campaign.shadow',
+				sprintf( 'حالت سایه: %d ایراد خودکار آمادهٔ اصلاح و %d مورد دستی است؛ هیچ تغییری اعمال و هیچ آدرسی ارسال نشد.', (int) $counts['open_auto'], (int) $counts['open_manual'] ),
+				$report
+			);
+			return $report;
+		}
 
 		// ۶) اصلاح‌های قدیمی (پیش از شروع کمپین) هم مرحله‌به‌مرحله بازبینی و به گوگل معرفی می‌شوند.
 		self::queue_legacy_verifications( 3 );

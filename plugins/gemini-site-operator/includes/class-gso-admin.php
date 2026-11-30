@@ -36,6 +36,7 @@ class GSO_Admin {
 		);
 		add_submenu_page( 'gso-dashboard', 'داشبورد اپراتور', 'داشبورد', self::CAP, 'gso-dashboard', array( __CLASS__, 'render_dashboard' ) );
 		add_submenu_page( 'gso-dashboard', 'کمپین خودکار ۳۰ روزه', 'کمپین ۳۰ روزه', self::CAP, 'gso-campaign', array( __CLASS__, 'render_campaign' ) );
+		add_submenu_page( 'gso-dashboard', 'سلامت و آمادگی سیستم', 'سلامت سیستم', self::CAP, 'gso-doctor', array( __CLASS__, 'render_doctor' ) );
 		add_submenu_page( 'gso-dashboard', 'صف اصلاح', 'صف اصلاح', self::CAP, 'gso-queue', array( __CLASS__, 'render_queue' ) );
 		add_submenu_page( 'gso-dashboard', 'ابزارهای اپراتور', 'ابزارهای اپراتور', self::CAP, 'gso-tools', array( __CLASS__, 'render_tools' ) );
 		add_submenu_page( 'gso-dashboard', 'تنظیمات', 'تنظیمات', self::CAP, 'gso-settings', array( __CLASS__, 'render_settings' ) );

@@ -394,6 +394,7 @@ class GSO_Queue {
 			'skipped'      => 0,
 			'deferred'     => 0,
 			'remaining'    => 0,
+			'shadow'       => 0,
 			'locked'       => false,
 			'timed_out'    => false,
 			'quota_paused' => false,
@@ -535,6 +536,15 @@ class GSO_Queue {
 						++$report['proposed'];
 						continue;
 					}
+				}
+
+				// حالت سایه: پیشنهاد ساخته و ثبت می‌شود اما هیچ نوشتنی انجام نمی‌شود.
+				// اقدام دستی صریح کاربر از این قاعده مستثناست تا پیش‌نمایش و اعمال دستی ممکن بماند.
+				if ( $auto && (bool) GSO_Settings::get( 'shadow_mode', false ) ) {
+					self::finish( (int) $item->id, 'skipped', 'حالت سایه: پیشنهاد آماده شد و هیچ تغییری اعمال نشد.' );
+					++$report['shadow'];
+					++$report['skipped'];
+					continue;
 				}
 
 				$result = GSO_Fixer::apply( (int) $issue->id, false );

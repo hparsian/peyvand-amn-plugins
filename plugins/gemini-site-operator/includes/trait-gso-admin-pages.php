@@ -90,6 +90,7 @@ trait GSO_Admin_Pages {
 			<?php self::print_notice(); ?>
 			<?php self::render_update_card(); ?>
 			<?php self::render_campaign_banner(); ?>
+			<?php self::render_health_banner(); ?>
 
 			<?php if ( ! $has_key ) : ?>
 				<div class="notice notice-warning">
@@ -694,6 +695,13 @@ trait GSO_Admin_Pages {
 								</td>
 							</tr>
 							<tr>
+								<th>حالت سایه (پیش‌نمایش بدون تغییر)</th>
+								<td>
+									<label><input type="checkbox" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[shadow_mode]" value="1" <?php checked( ! empty( $settings['shadow_mode'] ) ); ?>> اسکن و برنامه‌ریزی کن، اما هیچ اصلاحی اعمال نکن و چیزی به گوگل نفرست</label>
+									<p class="description">برای دیدن این‌که کمپین چه کارهایی انجام می‌داد، بدون ریسک تغییر واقعی. اصلاح دستی از صفحهٔ صف همچنان کار می‌کند.</p>
+								</td>
+							</tr>
+							<tr>
 								<th>اسکن دوره‌ای</th>
 								<td>
 									<select name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[scan_interval]">
@@ -850,7 +858,8 @@ trait GSO_Admin_Pages {
 							<tr>
 								<th>ارسال به Google Indexing API</th>
 								<td><label><input type="checkbox" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[google_index_enabled]" value="1" <?php checked( ! empty( $settings['google_index_enabled'] ) ); ?>> پس از تأیید هر اصلاح، آدرس همان بخش به گوگل معرفی شود</label>
-									<p class="description">آدرس‌ها در صف محلی می‌مانند؛ اگر اعتبارنامه نباشد چیزی از بین نمی‌رود و پس از تنظیم، ارسال می‌شوند.</p></td>
+									<p class="description">آدرس‌ها در صف محلی می‌مانند؛ اگر اعتبارنامه نباشد چیزی از بین نمی‌رود و پس از تنظیم، ارسال می‌شوند.</p>
+									<p class="description"><strong>توجه:</strong> طبق مستندات گوگل، Indexing API فقط صفحات دارای <code>JobPosting</code> یا <code>BroadcastEvent</code> را می‌پذیرد؛ برای صفحات معمولی این ارسال ممکن است نادیده گرفته شود. نقشهٔ سایت و لینک داخلی همچنان مسیر اصلی ایندکس‌شدن است. <a href="https://developers.google.com/search/apis/indexing-api/v3/quickstart" target="_blank" rel="noopener">مستندات</a></p></td>
 							</tr>
 							<tr>
 								<th>فایل JSON سرویس‌اکانت</th>
@@ -894,6 +903,121 @@ trait GSO_Admin_Pages {
 				</div>
 				<?php submit_button( 'ذخیره تنظیمات' ); ?>
 			</form>
+		</div>
+		<?php
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* سلامت و آمادگی سیستم                                               */
+	/* ------------------------------------------------------------------ */
+
+	/**
+	 * برچسب وضعیت یک بررسی یا کران.
+	 *
+	 * @param string $state وضعیت.
+	 * @return string
+	 */
+	private static function check_badge( string $state ): string {
+		$map = array(
+			'ok'   => array( 'سالم', 'gso-check-ok' ),
+			'info' => array( 'اطلاع', 'gso-check-info' ),
+			'warn' => array( 'هشدار', 'gso-check-warn' ),
+			'fail' => array( 'ایراد', 'gso-check-fail' ),
+			'idle' => array( 'غیرفعال', 'gso-check-info' ),
+		);
+		$item = $map[ $state ] ?? array( $state, 'gso-check-info' );
+		return '<span class="gso-check ' . esc_attr( $item[1] ) . '">' . esc_html( $item[0] ) . '</span>';
+	}
+
+	/**
+	 * صفحهٔ سلامت و آمادگی سیستم.
+	 */
+	public static function render_doctor(): void {
+		self::guard();
+
+		$fresh   = isset( $_GET['refresh'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- فقط نمایش تازه، بدون تغییر داده.
+		$summary = GSO_Doctor::summary( (bool) $fresh );
+		$health  = GSO_Health::status();
+		?>
+		<div class="wrap gso-wrap">
+			<h1 class="gso-title"><span class="dashicons dashicons-heart"></span> سلامت و آمادگی سیستم</h1>
+			<?php self::print_notice(); ?>
+
+			<div class="gso-grid gso-grid-4">
+				<div class="gso-card">
+					<h2>وضعیت کلی</h2>
+					<p><?php echo self::check_badge( (string) $summary['state'] ); ?></p>
+					<p class="gso-muted">آخرین بررسی: <?php echo esc_html( human_time_diff( (int) $summary['time'], time() ) . ' پیش' ); ?></p>
+				</div>
+				<div class="gso-card">
+					<h2>سالم</h2>
+					<p class="gso-big-number"><?php echo esc_html( (string) $summary['counts']['ok'] ); ?></p>
+				</div>
+				<div class="gso-card">
+					<h2>هشدار</h2>
+					<p class="gso-big-number"><?php echo esc_html( (string) $summary['counts']['warn'] ); ?></p>
+				</div>
+				<div class="gso-card">
+					<h2>ایراد جدی</h2>
+					<p class="gso-big-number"><?php echo esc_html( (string) $summary['counts']['fail'] ); ?></p>
+				</div>
+			</div>
+
+			<div class="gso-actions gso-doctor-actions">
+				<button type="button" class="button button-primary" data-gso-task="doctor_run">بررسی مجدد</button>
+				<button type="button" class="button" data-gso-task="doctor_repair">ترمیم زمان‌بندی</button>
+				<a class="button" href="<?php echo esc_url( self::page_url( 'gso-settings' ) ); ?>">تنظیمات</a>
+				<a class="button" href="<?php echo esc_url( self::page_url( 'gso-doctor', array( 'refresh' => 1 ) ) ); ?>">بازخوانی صفحه</a>
+			</div>
+
+			<div class="gso-card">
+				<h2>پیش‌نیازها و بررسی‌ها</h2>
+				<table class="widefat striped gso-table">
+					<thead><tr><th>وضعیت</th><th>بررسی</th><th>مقدار</th><th>راه‌حل</th></tr></thead>
+					<tbody>
+						<?php foreach ( $summary['checks'] as $check ) : ?>
+							<tr>
+								<td><?php echo self::check_badge( (string) $check['status'] ); ?></td>
+								<td><strong><?php echo esc_html( (string) $check['label'] ); ?></strong></td>
+								<td><?php echo esc_html( (string) $check['value'] ); ?>
+									<?php if ( ! empty( $check['link'] ) ) : ?>
+										<br><a href="<?php echo esc_url( (string) $check['link'] ); ?>" target="_blank" rel="noopener">جزئیات</a>
+									<?php endif; ?>
+								</td>
+								<td class="gso-muted"><?php echo esc_html( (string) $check['hint'] ); ?></td>
+							</tr>
+						<?php endforeach; ?>
+					</tbody>
+				</table>
+			</div>
+
+			<div class="gso-card">
+				<h2>ضربان زمان‌بندی‌ها</h2>
+				<p class="gso-muted">
+					<?php if ( $health['cron_blocked'] ) : ?>
+						<strong>DISABLE_WP_CRON فعال است.</strong> بدون کران واقعی سرور، اجرای خودکار فقط با بازدید صفحه انجام می‌شود.
+					<?php else : ?>
+						WP-Cron فعال است؛ هر کران هنگام اجرا ضربان ثبت می‌کند.
+					<?php endif; ?>
+					<?php if ( ! empty( $health['late'] ) ) : ?>
+						— اجرای با تأخیر ثبت‌شده: <?php echo esc_html( (string) $health['late'] ); ?> بار
+					<?php endif; ?>
+				</p>
+				<table class="widefat striped gso-table">
+					<thead><tr><th>وضعیت</th><th>کران</th><th>آخرین اجرا</th><th>اجرای بعدی</th><th>تعداد اجرا</th></tr></thead>
+					<tbody>
+						<?php foreach ( $health['rows'] as $row ) : ?>
+							<tr>
+								<td><?php echo self::check_badge( (string) $row['state'] ); ?></td>
+								<td><strong><?php echo esc_html( (string) $row['label'] ); ?></strong><br><code dir="ltr"><?php echo esc_html( (string) $row['hook'] ); ?></code></td>
+								<td><?php echo esc_html( (string) $row['last_human'] ); ?></td>
+								<td><?php echo esc_html( (string) $row['next_human'] ); ?></td>
+								<td><?php echo esc_html( (string) $row['runs'] ); ?></td>
+							</tr>
+						<?php endforeach; ?>
+					</tbody>
+				</table>
+			</div>
 		</div>
 		<?php
 	}
@@ -1015,6 +1139,35 @@ trait GSO_Admin_Pages {
 	}
 
 	/**
+	 * نوار هشدار سلامت زمان‌بندی در داشبورد (فقط وقتی ایراد واقعی وجود دارد).
+	 */
+	private static function render_health_banner(): void {
+		$summary = GSO_Doctor::summary();
+		if ( 'ok' === $summary['state'] ) {
+			return;
+		}
+
+		$fails = (int) $summary['counts']['fail'];
+		$warns = (int) $summary['counts']['warn'];
+		$url   = self::page_url( 'gso-doctor' );
+		?>
+		<div class="notice <?php echo $fails > 0 ? 'notice-error' : 'notice-warning'; ?>">
+			<p>
+				<strong>سلامت سیستم:</strong>
+				<?php
+				echo esc_html(
+					$fails > 0
+						? sprintf( '%d ایراد جدی و %d هشدار پیدا شد؛ اجرای خودکار ممکن است متوقف شده باشد.', $fails, $warns )
+						: sprintf( '%d هشدار برای بررسی وجود دارد.', $warns )
+				);
+				?>
+				<a href="<?php echo esc_url( $url ); ?>">مشاهدهٔ گزارش سلامت</a>
+			</p>
+		</div>
+		<?php
+	}
+
+	/**
 	 * برچسب وضعیت راستی‌آزمایی.
 	 *
 	 * @param string $state وضعیت.
@@ -1047,6 +1200,12 @@ trait GSO_Admin_Pages {
 		<div class="wrap gso-wrap">
 			<h1 class="gso-title"><span class="dashicons dashicons-update-alt"></span> کمپین خودکار ۳۰ روزه</h1>
 			<?php self::print_notice(); ?>
+
+			<?php if ( (bool) GSO_Settings::get( 'shadow_mode', false ) ) : ?>
+				<div class="notice notice-info">
+					<p><strong>حالت سایه فعال است.</strong> کمپین اسکن و برنامه‌ریزی را انجام می‌دهد اما هیچ محتوایی را تغییر نمی‌دهد و چیزی به گوگل ارسال نمی‌کند. برای اجرای واقعی، آن را در <a href="<?php echo esc_url( self::page_url( 'gso-settings' ) ); ?>">تنظیمات</a> خاموش کنید.</p>
+				</div>
+			<?php endif; ?>
 
 			<div class="gso-grid gso-grid-4">
 				<div class="gso-card gso-campaign-status">

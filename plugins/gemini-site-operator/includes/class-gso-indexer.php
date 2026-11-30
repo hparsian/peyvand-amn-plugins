@@ -272,6 +272,11 @@ class GSO_Indexer {
 			return false;
 		}
 
+		// در حالت سایه هیچ تغییری روی سایت انجام نشده؛ پس چیزی برای معرفی نیست.
+		if ( (bool) GSO_Settings::get( 'shadow_mode', false ) ) {
+			return false;
+		}
+
 		$table = GSO_Install::table( 'index' );
 
 		$pending = (int) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
@@ -376,6 +381,11 @@ class GSO_Indexer {
 			'pending'  => 0,
 		);
 
+		if ( (bool) GSO_Settings::get( 'shadow_mode', false ) ) {
+			$report['skipped'] = self::counts()['pending'];
+			$report['reason']  = 'shadow_mode';
+			return $report;
+		}
 		if ( ! (bool) GSO_Settings::get( 'google_index_enabled', false ) ) {
 			$report['skipped'] = self::counts()['pending'];
 			$report['reason']  = 'disabled';

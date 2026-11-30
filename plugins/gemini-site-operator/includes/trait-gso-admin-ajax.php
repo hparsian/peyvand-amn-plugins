@@ -284,9 +284,17 @@ trait GSO_Admin_Ajax {
 
 			case 'campaign_run':
 				$report = GSO_Campaign::tick( true );
+				$message = 'یک چرخهٔ کمپین اجرا شد.';
+				if ( 'locked' === ( $report['reason'] ?? '' ) ) {
+					$message = 'یک چرخهٔ کمپین همین حالا در حال اجراست؛ کمی بعد دوباره تلاش کنید.';
+				} elseif ( 'shadow_mode' === ( $report['reason'] ?? '' ) ) {
+					$message = sprintf( 'حالت سایه: %d ایراد خودکار آماده بود؛ هیچ تغییری اعمال نشد.', (int) ( $report['shadow'] ?? 0 ) );
+				} elseif ( ! empty( $report['enqueued'] ) ) {
+					$message = sprintf( '%d اقدام به صف رفت و %d اصلاح اعمال شد.', (int) $report['enqueued'], (int) $report['applied'] );
+				}
 				wp_send_json_success(
 					array(
-						'message' => 'یک چرخهٔ کمپین اجرا شد.',
+						'message' => $message,
 						'report'  => $report,
 						'summary' => GSO_Campaign::summary(),
 						'stats'   => GSO_Issues::stats(),
@@ -308,9 +316,13 @@ trait GSO_Admin_Ajax {
 
 			case 'index_run':
 				$index = GSO_Indexer::submit_due( 25 );
+				$message = sprintf( '%d آدرس به گوگل ارسال شد؛ %d خطا، %d در انتظار.', $index['sent'], $index['failed'], $index['pending'] );
+				if ( 'shadow_mode' === ( $index['reason'] ?? '' ) ) {
+					$message = 'حالت سایه فعال است؛ هیچ آدرسی به گوگل ارسال نشد.';
+				}
 				wp_send_json_success(
 					array(
-						'message' => sprintf( '%d آدرس به گوگل ارسال شد؛ %d خطا، %d در انتظار.', $index['sent'], $index['failed'], $index['pending'] ),
+						'message' => $message,
 						'index'   => $index,
 					)
 				);
@@ -319,6 +331,27 @@ trait GSO_Admin_Ajax {
 			case 'index_retry':
 				$count = GSO_Indexer::retry_failed();
 				wp_send_json_success( array( 'message' => sprintf( '%d آدرس ناموفق به صف بازگشت.', $count ) ) );
+				break;
+
+			case 'doctor_run':
+				$summary = GSO_Doctor::summary( true );
+				wp_send_json_success(
+					array(
+						'message' => sprintf( 'بررسی تازه انجام شد: %d هشدار، %d ایراد جدی.', (int) $summary['counts']['warn'], (int) $summary['counts']['fail'] ),
+						'summary' => $summary,
+					)
+				);
+				break;
+
+			case 'doctor_repair':
+				$summary = GSO_Doctor::repair();
+				GSO_Health::beat( GSO_Health::CHECK );
+				wp_send_json_success(
+					array(
+						'message' => 'زمان‌بندی‌ها دوباره ثبت شدند؛ نتیجه دوباره بررسی شد.',
+						'summary' => $summary,
+					)
+				);
 				break;
 
 			default:

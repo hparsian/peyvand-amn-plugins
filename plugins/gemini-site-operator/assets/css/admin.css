@@ -489,3 +489,19 @@
 }
 .gso-timeline-text { flex: 1 1 320px; font-size: 13px; }
 .gso-url-cell { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* سلامت و آمادگی سیستم */
+.gso-check {
+	display: inline-block;
+	padding: 2px 9px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 700;
+	white-space: nowrap;
+}
+.gso-check-ok { background: #E7F4EC; color: #1F6B47; border: 1px solid rgba(31, 107, 71, .25); }
+.gso-check-info { background: #EBF1F4; color: #3A5A6E; border: 1px solid rgba(58, 90, 110, .24); }
+.gso-check-warn { background: var(--pivand-warning-bg, #FCF3E3); color: var(--pivand-warning, #9A631A); border: 1px solid rgba(154, 99, 26, .3); }
+.gso-check-fail { background: var(--pivand-danger-bg, #FCEEEB); color: var(--pivand-danger, #B44332); border: 1px solid rgba(180, 67, 50, .3); }
+.gso-big-number { margin: 0; font-size: 30px; font-weight: 700; color: var(--pivand-ink, #292D2A); }
+.gso-doctor-actions { margin: 4px 0 16px; }

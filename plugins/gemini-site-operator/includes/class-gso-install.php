@@ -36,9 +36,11 @@ class GSO_Install {
 	}
 
 	public static function deactivate(): void {
-		foreach ( array( 'gso_queue_tick', 'gso_queue_followup', 'gso_scan_tick', 'gso_scan_followup', 'gso_watch_tick', 'gso_schedule_scan', GSO_Campaign::HOOK, GSO_Indexer::HOOK ) as $hook ) {
+		foreach ( array( 'gso_queue_tick', 'gso_queue_followup', 'gso_scan_tick', 'gso_scan_followup', 'gso_watch_tick', 'gso_schedule_scan', GSO_Campaign::HOOK, GSO_Indexer::HOOK, GSO_Health::CHECK ) as $hook ) {
 			wp_clear_scheduled_hook( $hook );
 		}
+		GSO_Doctor::forget();
+		delete_option( GSO_Campaign::LOCK );
 		delete_transient( 'gso_api_test' );
 		delete_transient( 'gso_google_token' );
 		delete_transient( GSO_Indexer::LOCK );
@@ -62,6 +64,11 @@ class GSO_Install {
 		$plugin_ver = (string) get_option( 'gso_plugin_version', '' );
 		if ( '' === $plugin_ver || version_compare( $plugin_ver, '1.6.2', '<' ) ) {
 			self::migrate_deprecated_models();
+		}
+
+		// هر ارتقا، کران‌های تازه (مثل پایش سلامت در ۲.۱.۰) را برای نصب‌های موجود ثبت می‌کند.
+		if ( '' === $plugin_ver || version_compare( $plugin_ver, GSO_VERSION, '<' ) ) {
+			self::schedule_events();
 			update_option( 'gso_plugin_version', GSO_VERSION, false );
 		}
 	}
@@ -250,6 +257,9 @@ class GSO_Install {
 		}
 		if ( ! wp_next_scheduled( GSO_Indexer::HOOK ) ) {
 			wp_schedule_event( time() + 360, 'gso_five_minutes', GSO_Indexer::HOOK );
+		}
+		if ( ! wp_next_scheduled( GSO_Health::CHECK ) ) {
+			wp_schedule_event( time() + 420, 'gso_five_minutes', GSO_Health::CHECK );
 		}
 		self::schedule_periodic_scan();
 	}
