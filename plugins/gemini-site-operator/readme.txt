@@ -2,6 +2,9 @@
 
 == تغییرات ==
 
+= 2.3.3 =
+* تغییرمسیر ۳۰۱ از پل: `GET|POST /bridge/redirects` (پارامتر `from`، `to`، `remove`).
+
 = 2.3.2 =
 * پاک‌سازی کش WP Rocket از پل: `POST /bridge/cache/purge`.
 * روشن/خاموش‌کردن noindex یک نوشته: `POST /bridge/posts/{id}/robots`.
@@ -15,7 +18,7 @@ Tags: seo, gemini, ai, audit, content
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 2.3.2
+Stable tag: 2.3.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 

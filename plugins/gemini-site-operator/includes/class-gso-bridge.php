@@ -235,6 +235,23 @@ class GSO_Bridge {
 				'permission_callback' => $write,
 			)
 		);
+
+		register_rest_route(
+			self::NS,
+			'/bridge/redirects',
+			array(
+				array(
+					'methods'             => 'GET',
+					'callback'            => array( __CLASS__, 'redirects_index' ),
+					'permission_callback' => $read,
+				),
+				array(
+					'methods'             => 'POST',
+					'callback'            => array( __CLASS__, 'redirects_save' ),
+					'permission_callback' => $write,
+				),
+			)
+		);
 	}
 
 	/**
@@ -844,6 +861,50 @@ class GSO_Bridge {
 			'id'      => $post_id,
 			'noindex' => $noindex,
 			'robots'  => array_values( array_unique( $robots ) ),
+		);
+	}
+
+	/**
+	 * فهرست تغییرمسیرها.
+	 *
+	 * @return array
+	 */
+	public static function redirects_index(): array {
+		return array( 'redirects' => GSO_Redirects::all() );
+	}
+
+	/**
+	 * افزودن، جایگزینی یا حذف یک تغییرمسیر.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return array|WP_Error
+	 */
+	public static function redirects_save( WP_REST_Request $request ) {
+		$from = (string) $request->get_param( 'from' );
+		$to   = (string) $request->get_param( 'to' );
+
+		if ( '' === trim( $from ) ) {
+			return new WP_Error( 'gso_bridge_redirect', 'پارامتر from لازم است.', array( 'status' => 400 ) );
+		}
+
+		if ( (bool) filter_var( (string) $request->get_param( 'remove' ), FILTER_VALIDATE_BOOLEAN ) ) {
+			$ok = GSO_Redirects::remove( $from );
+			self::record( 'bridge.redirect_remove', sprintf( 'تغییرمسیر %s حذف شد.', $from ), array( 'from' => $from, 'ok' => $ok ) );
+			return array( 'removed' => $ok, 'redirects' => GSO_Redirects::all() );
+		}
+
+		if ( '' === trim( $to ) ) {
+			return new WP_Error( 'gso_bridge_redirect', 'هدف تغییرمسیر خالی است.', array( 'status' => 400 ) );
+		}
+
+		$path = GSO_Redirects::set( $from, $to );
+		self::record( 'bridge.redirect', sprintf( 'تغییرمسیر ۳۰۱ از %s به %s.', $path, $to ), array( 'from' => $path, 'to' => $to ) );
+
+		return array(
+			'from'      => $path,
+			'to'        => $to,
+			'code'      => 301,
+			'redirects' => GSO_Redirects::all(),
 		);
 	}
 

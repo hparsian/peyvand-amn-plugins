@@ -273,5 +273,6 @@ WordPress 6.6+، PHP 8.1+، اختیاری: WooCommerce، Yoast SEO / Rank Math 
 | `/gemini/test` | POST | آزمایش کلید Gemini |
 | `/posts/{id}/robots` | POST | روشن/خاموش‌کردن noindex (`noindex=true|false`) |
 | `/cache/purge` | POST | پاک‌سازی کش WP Rocket و سایتمپ Rank Math (`object_cache=true` اختیاری) |
+| `/redirects` | GET / POST | فهرست یا ساخت تغییرمسیر ۳۰۱ (`from`، `to`، `remove`) |
 
 این پل هیچ اجرای کد دلخواه، نصب افزونه یا تغییر کاربر و تنظیمات حساسی ندارد. هر نوشتن با شناسهٔ کاربر و نام مسیر در لاگ اپراتور ثبت می‌شود.
