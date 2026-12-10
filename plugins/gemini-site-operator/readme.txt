@@ -1,10 +1,17 @@
 === Gemini Site Operator — اپراتور هوشمند کل سایت ===
+
+== تغییرات ==
+
+= 2.3.1 =
+* سه مسیر تازه به پل اپراتور: خواندن وضعیت صف (`queue`)، آزادکردن صف (`queue` با POST) و اجرای دستهٔ صف (`queue/run`).
+* مسیر `gemini/test` برای آزمایش کلید Gemini از بیرون.
+
 Contributors: hadi.parsaeian
 Tags: seo, gemini, ai, audit, content
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 2.3.0
+Stable tag: 2.3.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 

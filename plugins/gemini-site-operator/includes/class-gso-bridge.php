@@ -178,6 +178,43 @@ class GSO_Bridge {
 				'permission_callback' => $read,
 			)
 		);
+
+		register_rest_route(
+			self::NS,
+			'/bridge/queue',
+			array(
+				array(
+					'methods'             => 'GET',
+					'callback'            => array( __CLASS__, 'queue_index' ),
+					'permission_callback' => $read,
+				),
+				array(
+					'methods'             => 'POST',
+					'callback'            => array( __CLASS__, 'queue_resume' ),
+					'permission_callback' => $write,
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/bridge/queue/run',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'queue_run' ),
+				'permission_callback' => $write,
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/bridge/gemini/test',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'gemini_test' ),
+				'permission_callback' => $write,
+			)
+		);
 	}
 
 	/**
@@ -608,6 +645,93 @@ class GSO_Bridge {
 		self::record( 'bridge.links', sprintf( 'پیشنهاد لینک داخلی برای #%d', $post_id ), array( 'post_id' => $post_id, 'count' => count( (array) ( $links['links'] ?? array() ) ) ) );
 
 		return $links;
+	}
+
+	/**
+	 * وضعیت صف اصلاح.
+	 *
+	 * @return array
+	 */
+	public static function queue_index(): array {
+		return array(
+			'state'  => GSO_Queue::state(),
+			'counts' => GSO_Queue::counts(),
+			'rate'   => GSO_Limiter::status(),
+			'key'    => array(
+				'saved'   => '' !== GSO_Settings::api_key(),
+				'problem' => GSO_Settings::api_key_problem(),
+			),
+		);
+	}
+
+	/**
+	 * آزادکردن صف از حالت مکث.
+	 *
+	 * @return array
+	 */
+	public static function queue_resume(): array {
+		$state = GSO_Queue::resume();
+		self::record(
+			'bridge.queue_resume',
+			'صف اصلاح از پل اپراتور آزاد شد.',
+			array( 'status' => (string) ( $state['status'] ?? '' ) )
+		);
+
+		return array(
+			'message' => 'صف آزاد شد. برای اجرا مسیر queue/run را صدا بزنید.',
+			'state'   => $state,
+			'counts'  => GSO_Queue::counts(),
+		);
+	}
+
+	/**
+	 * اجرای یک دستهٔ صف.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return array
+	 */
+	public static function queue_run( WP_REST_Request $request ): array {
+		$max    = max( 0, min( 50, absint( $request->get_param( 'max' ) ?: 0 ) ) );
+		$report = GSO_Queue::process( $max );
+
+		self::record(
+			'bridge.queue_run',
+			'اجرای دستهٔ صف از پل اپراتور.',
+			array(
+				'max'       => $max,
+				'processed' => (int) ( $report['processed'] ?? 0 ),
+				'applied'   => (int) ( $report['applied'] ?? 0 ),
+				'proposed'  => (int) ( $report['proposed'] ?? 0 ),
+				'failed'    => (int) ( $report['failed'] ?? 0 ),
+				'locked'    => ! empty( $report['locked'] ),
+			)
+		);
+
+		return array(
+			'report' => $report,
+			'state'  => GSO_Queue::state(),
+			'counts' => GSO_Queue::counts(),
+			'rate'   => GSO_Limiter::status(),
+		);
+	}
+
+	/**
+	 * آزمایش کلید Gemini از راه پل.
+	 *
+	 * @return array|WP_Error
+	 */
+	public static function gemini_test() {
+		$result = GSO_Gemini::test_connection();
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		self::record( 'bridge.gemini_test', 'آزمایش اتصال Gemini از پل اپراتور.', array( 'model' => (string) ( $result['model'] ?? '' ) ) );
+
+		return array(
+			'model'   => (string) ( $result['model'] ?? '' ),
+			'message' => (string) ( $result['message'] ?? '' ),
+		);
 	}
 
 	/* ─── ابزارهای درونی ───────────────────────────────────────────────── */
