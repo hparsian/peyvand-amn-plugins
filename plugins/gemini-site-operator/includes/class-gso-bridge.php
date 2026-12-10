@@ -215,6 +215,26 @@ class GSO_Bridge {
 				'permission_callback' => $write,
 			)
 		);
+
+		register_rest_route(
+			self::NS,
+			'/bridge/cache/purge',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'cache_purge' ),
+				'permission_callback' => $write,
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/bridge/posts/(?P<id>\d+)/robots',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'post_robots' ),
+				'permission_callback' => $write,
+			)
+		);
 	}
 
 	/**
@@ -731,6 +751,99 @@ class GSO_Bridge {
 		return array(
 			'model'   => (string) ( $result['model'] ?? '' ),
 			'message' => (string) ( $result['message'] ?? '' ),
+		);
+	}
+
+	/**
+	 * پاک‌کردن کش صفحه (WP Rocket) و کش سئو.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return array
+	 */
+	public static function cache_purge( WP_REST_Request $request ): array {
+		$done  = array();
+		$flush = (bool) filter_var( (string) $request->get_param( 'object_cache' ), FILTER_VALIDATE_BOOLEAN );
+
+		if ( function_exists( 'rocket_clean_domain' ) ) {
+			rocket_clean_domain();
+			$done[] = 'wp_rocket';
+		} elseif ( has_action( 'after_rocket_clean_domain' ) || has_action( 'rocket_clean_domain' ) ) {
+			do_action( 'rocket_clean_domain' );
+			$done[] = 'wp_rocket_hook';
+		}
+
+		if ( function_exists( 'wp_cache_flush' ) && $flush ) {
+			wp_cache_flush();
+			$done[] = 'object_cache';
+		}
+
+		if ( class_exists( 'RankMath' ) || defined( 'RANK_MATH_VERSION' ) ) {
+			do_action( 'rank_math/sitemap/invalidate' );
+			$done[] = 'rank_math';
+		}
+
+		self::record( 'bridge.cache_purge', 'پاک‌سازی کش از پل اپراتور.', array( 'done' => $done ) );
+
+		if ( empty( $done ) ) {
+			return array(
+				'message' => 'افزونهٔ کشی روی سایت فعال نیست؛ کاری لازم نبود.',
+				'done'    => $done,
+			);
+		}
+
+		return array(
+			'message' => 'کش پاک شد.',
+			'done'    => $done,
+		);
+	}
+
+	/**
+	 * روشن/خاموش‌کردن noindex یک نوشته.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return array|WP_Error
+	 */
+	public static function post_robots( WP_REST_Request $request ) {
+		$post_id = absint( $request['id'] );
+		if ( ! get_post( $post_id ) ) {
+			return new WP_Error( 'gso_bridge_post_missing', 'نوشته پیدا نشد.', array( 'status' => 404 ) );
+		}
+		if ( ! current_user_can( 'edit_post', $post_id ) ) {
+			return new WP_Error( 'gso_bridge_cap', 'اجازهٔ ویرایش این نوشته را ندارید.', array( 'status' => 403 ) );
+		}
+
+		$raw = $request->get_param( 'noindex' );
+		if ( null === $raw || '' === $raw ) {
+			return new WP_Error( 'gso_bridge_robots', 'پارامتر noindex لازم است (true یا false).', array( 'status' => 400 ) );
+		}
+		$noindex = (bool) filter_var( (string) $raw, FILTER_VALIDATE_BOOLEAN );
+
+		// Rank Math.
+		$robots  = get_post_meta( $post_id, 'rank_math_robots', true );
+		$robots  = is_array( $robots ) ? $robots : array();
+		$robots  = array_values( array_filter( array_map( 'strval', $robots ) ) );
+		$robots  = array_values( array_diff( $robots, array( 'index', 'noindex' ) ) );
+		if ( $noindex ) {
+			$robots[] = 'noindex';
+		} else {
+			$robots[] = 'index';
+		}
+		update_post_meta( $post_id, 'rank_math_robots', array_values( array_unique( $robots ) ) );
+
+		// Yoast و AIOSEO (اگر نصب باشند).
+		update_post_meta( $post_id, '_yoast_wpseo_meta-robots-noindex', $noindex ? '1' : '0' );
+		update_post_meta( $post_id, '_aioseo_robots_noindex', $noindex ? '1' : '0' );
+
+		self::record(
+			'bridge.robots',
+			sprintf( 'noindex برای #%d %s شد.', $post_id, $noindex ? 'روشن' : 'خاموش' ),
+			array( 'post_id' => $post_id, 'noindex' => $noindex )
+		);
+
+		return array(
+			'id'      => $post_id,
+			'noindex' => $noindex,
+			'robots'  => array_values( array_unique( $robots ) ),
 		);
 	}
 

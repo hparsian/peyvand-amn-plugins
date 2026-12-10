@@ -271,5 +271,7 @@ WordPress 6.6+، PHP 8.1+، اختیاری: WooCommerce، Yoast SEO / Rank Math 
 | `/queue` | GET / POST | وضعیت صف / آزادکردن صف از حالت مکث |
 | `/queue/run` | POST | اجرای یک دستهٔ صف (پارامتر `max` تا ۵۰ قلم) |
 | `/gemini/test` | POST | آزمایش کلید Gemini |
+| `/posts/{id}/robots` | POST | روشن/خاموش‌کردن noindex (`noindex=true|false`) |
+| `/cache/purge` | POST | پاک‌سازی کش WP Rocket و سایتمپ Rank Math (`object_cache=true` اختیاری) |
 
 این پل هیچ اجرای کد دلخواه، نصب افزونه یا تغییر کاربر و تنظیمات حساسی ندارد. هر نوشتن با شناسهٔ کاربر و نام مسیر در لاگ اپراتور ثبت می‌شود.
