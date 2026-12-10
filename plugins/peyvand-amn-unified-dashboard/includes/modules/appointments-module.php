@@ -116,13 +116,18 @@ final class PAS_Dashboard_Module_Appointments extends PAS_Dashboard_Module {
 	private function render_create_form() {
 		$types   = PAS_Dashboard_Adapter_Portal::session_types();
 		$sources = PAS_Dashboard_Adapter_Portal::sources();
+		// مقدار پیش‌فرض با «امروز» پر می‌شود، نه یک نمونهٔ ثابت و قدیمی.
+		$today   = PAS_Dashboard_Core_Bridge::today_jalali();
+		$hint    = sprintf( __( 'قالب درست: %s — سال/ماه/روز شمسی.', 'peyvand-amn-dashboard' ), $today );
 
 		$html  = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="pas-form">';
 		$html .= PAS_Dashboard_Actions::fields( 'booking.create', PAS_Dashboard_Adapter_Portal::module_url() );
 		$html .= '<div class="pas-form-grid">';
 		$html .= '<div class="pas-form-row"><label for="pas-b-name">' . esc_html__( 'نام و نام خانوادگی *', 'peyvand-amn-dashboard' ) . '</label><input class="pas-input" type="text" id="pas-b-name" name="full_name" required /></div>';
 		$html .= '<div class="pas-form-row"><label for="pas-b-mobile">' . esc_html__( 'موبایل *', 'peyvand-amn-dashboard' ) . '</label><input class="pas-input" type="text" id="pas-b-mobile" name="mobile" dir="ltr" placeholder="09123456789" required /></div>';
-		$html .= '<div class="pas-form-row"><label for="pas-b-date">' . esc_html__( 'تاریخ (شمسی) *', 'peyvand-amn-dashboard' ) . '</label><input class="pas-input" type="text" id="pas-b-date" name="booking_date_jalali" dir="ltr" inputmode="numeric" placeholder="1405/08/27" required /></div>';
+		$html .= '<div class="pas-form-row"><label for="pas-b-date">' . esc_html__( 'تاریخ (شمسی) *', 'peyvand-amn-dashboard' ) . '</label>';
+		$html .= '<input class="pas-input" type="text" id="pas-b-date" name="booking_date_jalali" dir="ltr" inputmode="numeric" value="' . esc_attr( $today ) . '" placeholder="' . esc_attr( $today ) . '" pattern="[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}" title="' . esc_attr( $hint ) . '" required />';
+		$html .= '<span class="pas-muted">' . esc_html( $hint ) . '</span></div>';
 		$html .= '<div class="pas-form-row"><label for="pas-b-time">' . esc_html__( 'ساعت *', 'peyvand-amn-dashboard' ) . '</label><input class="pas-input" type="text" id="pas-b-time" name="booking_time" dir="ltr" placeholder="09:00" required /></div>';
 		$html .= $this->select( 'session_type', __( 'نوع جلسه', 'peyvand-amn-dashboard' ), $types );
 		$html .= $this->select( 'booking_source', __( 'نحوهٔ رزرو', 'peyvand-amn-dashboard' ), $sources );
@@ -143,6 +148,9 @@ final class PAS_Dashboard_Module_Appointments extends PAS_Dashboard_Module {
 		$type_key = (string) ( $booking->session_type ?? '' );
 		$types    = PAS_Dashboard_Adapter_Portal::session_types();
 		$ref      = (string) ( $booking->ref_id ?? '' );
+		$date_in   = PAS_Dashboard_Core_Bridge::jalali( (string) ( $booking->booking_date ?? '' ) );
+		$date_in   = $date_in === '—' ? '' : $date_in;
+		$date_hint = sprintf( __( 'قالب درست: %s — سال/ماه/روز شمسی.', 'peyvand-amn-dashboard' ), PAS_Dashboard_Core_Bridge::today_jalali() );
 
 		$html  = '<tr>';
 		$html .= '<td data-label="' . esc_attr__( 'تاریخ', 'peyvand-amn-dashboard' ) . '">' . esc_html( PAS_Dashboard_Core_Bridge::jalali( (string) ( $booking->booking_date ?? '' ) ) ) . '</td>';
@@ -194,7 +202,7 @@ final class PAS_Dashboard_Module_Appointments extends PAS_Dashboard_Module {
 			$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="pas-form pas-inline-form">';
 			$html .= PAS_Dashboard_Actions::fields( 'booking.update', PAS_Dashboard_Adapter_Portal::module_url() );
 			$html .= '<input type="hidden" name="booking_id" value="' . esc_attr( (string) $id ) . '" />';
-			$html .= '<div class="pas-form-row"><label>' . esc_html__( 'تاریخ (شمسی)', 'peyvand-amn-dashboard' ) . '</label><input class="pas-input" type="text" name="booking_date_jalali" dir="ltr" value="' . esc_attr( PAS_Dashboard_Core_Bridge::jalali( (string) ( $booking->booking_date ?? '' ) ) ) . '" /></div>';
+			$html .= '<div class="pas-form-row"><label>' . esc_html__( 'تاریخ (شمسی)', 'peyvand-amn-dashboard' ) . '</label><input class="pas-input" type="text" name="booking_date_jalali" dir="ltr" inputmode="numeric" value="' . esc_attr( $date_in ) . '" pattern="[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}" title="' . esc_attr( $date_hint ) . '" /></div>';
 			$html .= '<div class="pas-form-row"><label>' . esc_html__( 'ساعت', 'peyvand-amn-dashboard' ) . '</label><input class="pas-input" type="text" name="booking_time" dir="ltr" value="' . esc_attr( substr( (string) ( $booking->booking_time ?? '' ), 0, 5 ) ) . '" /></div>';
 
 			$html .= '<div class="pas-form-row"><label>' . esc_html__( 'نوع جلسه', 'peyvand-amn-dashboard' ) . '</label><select class="pas-select" name="session_type">';

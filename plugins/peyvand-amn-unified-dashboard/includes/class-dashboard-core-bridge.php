@@ -440,9 +440,15 @@ final class PAS_Dashboard_Core_Bridge {
 		return $value;
 	}
 
-	/** امروز به شمسی — مقدار پیش‌فرض فیلدهای تاریخ. */
+	/**
+	 * امروز به شمسی (قالب ۱۴۰۵/۰۹/۱۹) — مقدار پیش‌فرض فیلد تاریخ نوبت.
+	 *
+	 * پیش‌تر gmdate() بود، یعنی تاریخ UTC؛ بین ساعت ۰۰:۰۰ تا ۰۳:۳۰ به وقت
+	 * تهران (UTC+3:30) این تابع «دیروز» را برمی‌گرداند و فیلد تاریخ نوبت با
+	 * یک روز عقب پر می‌شد. current_time() وقت محلی سایت را می‌دهد.
+	 */
 	public static function today_jalali() {
-		return self::jalali( gmdate( 'Y-m-d' ) );
+		return self::jalali( current_time( 'Y-m-d' ) );
 	}
 
 	/**

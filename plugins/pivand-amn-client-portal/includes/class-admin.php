@@ -252,6 +252,9 @@ final class Admin
     {
         $search   = isset($_GET['s']) ? sanitize_text_field(wp_unslash($_GET['s'])) : '';
         $bookings = $this->booking->get_all_bookings_with_client_names(200, $search);
+        // فرم تاریخ با «امروز» پر می‌شود؛ پیش‌تر فقط یک نمونهٔ ثابت و قدیمی
+        // (1405/05/01) به‌عنوان placeholder داشت.
+        $today_jalali = Jalali::gregorian_to_jalali_ymd(current_time('Y-m-d'));
         ?>
         <details class="zdp-manual-booking" open>
             <summary style="cursor:pointer; font-weight:600; font-size:15px; margin-bottom:8px;">➕ ثبت نوبت جدید (خارج از سایت: تلفنی، واتساپ، اینستاگرام، حضوری و...)</summary>
@@ -270,7 +273,8 @@ final class Admin
                     </tr>
                     <tr>
                         <th><label for="zdp_mb_date">تاریخ جلسه (شمسی)</label></th>
-                        <td><input type="text" id="zdp_mb_date" name="booking_date_jalali" class="regular-text" dir="ltr" placeholder="1405/05/01" required></td>
+                        <td><input type="text" id="zdp_mb_date" name="booking_date_jalali" class="regular-text" dir="ltr" inputmode="numeric" value="<?php echo esc_attr($today_jalali); ?>" placeholder="<?php echo esc_attr($today_jalali); ?>" pattern="[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}" title="قالب درست: سال/ماه/روز شمسی" required>
+                            <p class="description">قالب درست: سال/ماه/روز شمسی (مثال: <?php echo esc_html($today_jalali); ?>). ارقام فارسی هم پذیرفته می‌شود.</p></td>
                     </tr>
                     <tr>
                         <th><label for="zdp_mb_time">ساعت جلسه</label></th>

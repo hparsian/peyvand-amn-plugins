@@ -529,7 +529,14 @@ final class PAS_Dashboard_Adapter_Portal {
 		}
 
 		if ( ! is_string( $gregorian ) || ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $gregorian ) ) {
-			return new WP_Error( 'pas_dashboard_booking_date', __( 'تاریخ جلسه معتبر نیست (نمونه: 1405/08/27).', 'peyvand-amn-dashboard' ) );
+			return new WP_Error(
+				'pas_dashboard_booking_date',
+				sprintf(
+					/* translators: %s: today in Jalali, e.g. 1405/09/19 */
+					__( 'تاریخ جلسه معتبر نیست؛ قالب درست سال/ماه/روز شمسی است (نمونه: %s).', 'peyvand-amn-dashboard' ),
+					PAS_Dashboard_Core_Bridge::today_jalali()
+				)
+			);
 		}
 
 		return $gregorian;

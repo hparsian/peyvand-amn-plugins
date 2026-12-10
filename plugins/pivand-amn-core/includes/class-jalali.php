@@ -105,6 +105,14 @@ final class Pas_Core_Jalali
 
         [$gy, $gm, $gd] = self::jalali_to_gregorian($jy, $jm, $jd);
 
+        // اعتبارسنجی رفت‌وبرگشتی: روز ۳۱ فقط در شش ماه اول سال مجاز است و
+        // اسفند در سال غیرکبیسه ۲۹ روز دارد. بدون این چک، ورودی‌ای مثل
+        // 1403/12/30 بی‌صدا به یک تاریخ کاملاً متفاوت تبدیل و ذخیره می‌شد.
+        [$check_jy, $check_jm, $check_jd] = self::gregorian_to_jalali($gy, $gm, $gd);
+        if ($check_jy !== $jy || $check_jm !== $jm || $check_jd !== $jd) {
+            return null;
+        }
+
         return sprintf('%04d-%02d-%02d', $gy, $gm, $gd);
     }
 
