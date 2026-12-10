@@ -9,7 +9,7 @@
 | [`gemini-site-operator`](plugins/gemini-site-operator) | 2.2.5 | ممیزی کل سایت، اصلاح خودکار، کمپین ۳۰ روزهٔ بدون اپراتور، اولویت بر پایهٔ ترافیک Search Console، پایش سلامت زمان‌بندی و حالت سایه |
 | [`pivand-amn-core`](plugins/pivand-amn-core) | 1.10.0 | هستهٔ مشترک، رمزنگاری، جدول‌ها، سلامت سیستم |
 | [`pivand-amn-case-file`](plugins/pivand-amn-case-file) | 1.17.1 | پروندهٔ مراجعین و فایل‌های رمزنگاری‌شده |
-| [`pivand-amn-client-portal`](plugins/pivand-amn-client-portal) | 1.14.0 | پنل مراجعان |
+| [`pivand-amn-client-portal`](plugins/pivand-amn-client-portal) | 1.14.1 | پنل مراجعان |
 | [`pivand-amn-quiz-enterprise`](plugins/pivand-amn-quiz-enterprise) | 3.9.1 | آزمون‌های روان‌سنجی و گزارش‌ها |
 | [`peyvand-amn-unified-dashboard`](plugins/peyvand-amn-unified-dashboard) | 2.12.3 | داشبورد یکپارچهٔ درمانگر |
 | [`pivand-amn-content-writer`](plugins/pivand-amn-content-writer) | 2.9.23 | تولید محتوا با هوش مصنوعی |

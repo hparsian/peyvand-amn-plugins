@@ -495,7 +495,14 @@ function audit_log(string $action, array $context = []): void
             $pas_route = $pas_bridge_map[$action];
             $entity_id = (int) ($context['user_id'] ?? $context['booking_id'] ?? $context['msg_id'] ?? $context['lead_id'] ?? 0);
 
-            Pas_Core_Audit_Bridge::record(
+            // نام کلاس باید با «\» شروع شود: این فایل داخل namespace
+            // ZoojDarman\ClientPortal است و بدون «\»، PHP همین نام را در
+            // namespace جاری جست‌وجو می‌کند (ZoojDarman\ClientPortal\Pas_Core_Audit_Bridge)
+            // که وجود ندارد — نتیجه: خطای مرگبار «Class not found» و صفحهٔ
+            // «خطای مهم» وردپرس روی هر ورود/تایید کد یک‌بارمصرف. چک
+            // class_exists با رشته انجام می‌شود و نامِ سراسری را می‌بیند،
+            // پس جلوی این خطا را نمی‌گرفت.
+            \Pas_Core_Audit_Bridge::record(
                 'pivand-amn-client-portal',
                 (string) $pas_route[1],
                 (string) $pas_route[0],
