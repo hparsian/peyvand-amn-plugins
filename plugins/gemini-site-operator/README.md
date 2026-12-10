@@ -19,6 +19,7 @@ gemini-site-operator/
 │   ├── class-gso-contract.php        قرارداد JSON خروجی Gemini: پاکت، اسکیما، استانداردسازی
 │   ├── class-gso-gemini.php          کلاینت Gemini: wp_remote_post، JSON schema، سوئیچ مدل
 │   ├── class-gso-seo.php             پل Yoast/Rank Math/AIOSEO + متای جایگزین + JSON-LD
+│   ├── class-gso-head.php            حذف تگ تکراری meta description از خروجی head
 │   ├── class-gso-issues.php          CRUD نواقص، آمار، امتیاز سلامت، برچسب‌ها
 │   ├── class-gso-snapshot.php        جمع‌آوری وضعیت، ثبت، بازگردانی
 │   ├── class-gso-auditor.php         موتور ممیزی دسته‌ای (posts→attachments→terms→menus→site)

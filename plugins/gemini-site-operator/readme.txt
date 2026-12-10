@@ -2,6 +2,9 @@
 
 == تغییرات ==
 
+= 2.3.4 =
+* حذف تگ تکراری `meta description` از خروجی `wp_head`؛ اولین تگ می‌ماند و بقیه حذف می‌شوند. خاموش‌کردن با فیلتر `gso_dedupe_meta_description`.
+
 = 2.3.3 =
 * تغییرمسیر ۳۰۱ از پل: `GET|POST /bridge/redirects` (پارامتر `from`، `to`، `remove`).
 
@@ -18,7 +21,7 @@ Tags: seo, gemini, ai, audit, content
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 2.3.3
+Stable tag: 2.3.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
