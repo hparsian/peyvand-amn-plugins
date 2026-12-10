@@ -927,6 +927,20 @@ trait GSO_Admin_Pages {
 					</div>
 
 					<div class="gso-card">
+						<h2>پل اپراتور (REST API بیرونی)</h2>
+						<table class="form-table">
+							<tr>
+								<th>فعال‌سازی</th>
+								<td>
+									<label><input type="checkbox" name="<?php echo esc_attr( GSO_Settings::OPTION ); ?>[bridge_enabled]" value="1" <?php checked( ! empty( $settings['bridge_enabled'] ) ); ?>> اجازهٔ اتصال اپراتور بیرونی به سایت از طریق REST</label>
+									<p class="description">با روشن‌شدن، مسیرهای <code dir="ltr"><?php echo esc_html( rest_url( 'gso/v1/bridge/status' ) ); ?></code> ثبت می‌شوند. احراز هویت فقط با <strong>Application Password</strong> وردپرس است (پروفایل کاربر ← Application Passwords) و فقط کاربری با دسترسی «مدیریت سایت». هیچ کلیدی در افزونه ذخیره نمی‌شود. اگر خاموش باشد هیچ مسیری وجود ندارد.</p>
+									<p class="description">کارهای مجاز: خواندن وضعیت، فهرست/ویرایش نوشته‌ها، دیدن و اعمال اصلاح‌ها، شروع اسکن، تازه‌سازی Search Console و پیشنهاد لینک داخلی. هر نوشتن در گزارش اپراتور ثبت می‌شود. برای قطع دسترسی، همان Application Password را در پروفایل حذف کنید.</p>
+								</td>
+							</tr>
+						</table>
+					</div>
+
+					<div class="gso-card">
 						<h2>امنیت و داده‌ها</h2>
 						<table class="form-table">
 							<tr>

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Gemini Site Operator — اپراتور هوشمند کل سایت
  * Description: اپراتور هوشمند و ناظر دائمی وردپرس: ممیزی کل سایت، صف اولویت‌بندی، اصلاح گام‌به‌گام یا دسته‌ای با پیش‌نمایش، Snapshot و بازگشت، تولید محتوا/متا/Alt/CSS و پایش رویدادمحور و دوره‌ای — متصل مستقیم و امن به Gemini API با کلید شخصی.
- * Version: 2.2.5
+ * Version: 2.3.0
  * Requires at least: 6.6
  * Requires PHP: 8.1
  * Tested up to: 7.1
@@ -34,6 +34,7 @@
  *   includes/class-gso-gsc.php        اتصال خواندنی به Google Search Console
  *   includes/class-gso-health.php     پایش ضربان کران‌ها و تشخیص توقف زمان‌بندی
  *   includes/class-gso-doctor.php     صفحهٔ آمادگی و سلامت سیستم (پیش‌نیازها و هشدارها)
+ *   includes/class-gso-bridge.php     پل اپراتور: REST API با Application Password وردپرس
 
  *   includes/class-gso-updater.php     به‌روزرسانی خودکار از مخزن GitHub
  *   includes/class-gso-admin.php       منو، دارایی‌ها، فرم‌های admin-post
@@ -45,7 +46,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'GSO_VERSION', '2.2.5' );
+define( 'GSO_VERSION', '2.3.0' );
 define( 'GSO_FILE', __FILE__ );
 define( 'GSO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GSO_URL', plugin_dir_url( __FILE__ ) );
@@ -80,6 +81,7 @@ require_once GSO_DIR . 'includes/class-gso-indexer.php';
 require_once GSO_DIR . 'includes/class-gso-gsc.php';
 require_once GSO_DIR . 'includes/class-gso-campaign.php';
 require_once GSO_DIR . 'includes/class-gso-doctor.php';
+require_once GSO_DIR . 'includes/class-gso-bridge.php';
 require_once GSO_DIR . 'includes/class-gso-updater.php';
 require_once GSO_DIR . 'includes/trait-gso-admin-pages.php';
 require_once GSO_DIR . 'includes/trait-gso-admin-ajax.php';
@@ -102,6 +104,7 @@ function gso_bootstrap(): void {
 	GSO_Gsc::init();
 	GSO_Campaign::init();
 	GSO_Health::init();
+	GSO_Bridge::init();
 	GSO_Updater::init();
 }
 add_action( 'plugins_loaded', 'gso_bootstrap', 5 );

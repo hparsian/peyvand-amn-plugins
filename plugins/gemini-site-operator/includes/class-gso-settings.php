@@ -74,6 +74,8 @@ class GSO_Settings {
 			'gsc_days'               => 28,
 			'gsc_priority'           => true,
 			'gsc_inspect_limit'      => 25,
+			// پل اپراتور (REST API بیرونی) — پیش‌فرض خاموش تا هیچ مسیری ثبت نشود.
+			'bridge_enabled'         => false,
 		);
 	}
 
@@ -230,6 +232,9 @@ class GSO_Settings {
 		$out['gsc_priority'] = ! empty( $input['gsc_priority'] );
 		$out['gsc_days']     = min( 90, max( 7, absint( $input['gsc_days'] ?? $existing['gsc_days'] ?? 28 ) ) );
 		$out['gsc_inspect_limit'] = min( 200, max( 0, absint( $input['gsc_inspect_limit'] ?? $existing['gsc_inspect_limit'] ?? 25 ) ) );
+
+		// پل اپراتور: فقط روشن/خاموش؛ هیچ کلیدی ذخیره نمی‌شود.
+		$out['bridge_enabled'] = ! empty( $input['bridge_enabled'] );
 
 		if ( isset( $input['gsc_property'] ) ) {
 			$property = trim( sanitize_text_field( wp_unslash( (string) $input['gsc_property'] ) ) );
