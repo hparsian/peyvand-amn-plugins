@@ -168,7 +168,7 @@ class GSO_Auditor {
 			case 'posts':
 				$ids = self::post_ids( (int) $state['offset'], $limit );
 				if ( empty( $ids ) ) {
-					$state['phase']  = 'attachments';
+					$state['phase']  = ! empty( $state['totals']['html'] ) ? 'html' : 'attachments';
 					$state['offset'] = 0;
 					break;
 				}
