@@ -65,6 +65,26 @@ class GSO_Indexer {
 			return $key;
 		}
 
+		// گاهی خطوط جدید به حرف 'n' تبدیل می‌شوند (وقتی بک‌اسلش در \n حذف شود).
+		// ابتدا مرزهای هدر/پاورقی را تعمیر می‌کنیم و تست می‌کنیم.
+		$variants = array();
+		$fixed = preg_replace( '/(-----BEGIN [A-Z ]+PRIVATE KEY-----)n/i', "$1\n", $key );
+		$fixed = preg_replace( '/n(-----END [A-Z ]+PRIVATE KEY-----)/i', "\n$1", (string) $fixed );
+		$variants[] = $fixed;
+		// حالت جامع‌تر: هر 'n' را به خط جدید تبدیل (با اعتبارسنجی openssl).
+		$variants[] = str_replace( 'n', "\n", $key );
+		// حالت اصلی.
+		$variants[] = $key;
+
+		foreach ( $variants as $candidate_key ) {
+			if ( ! is_string( $candidate_key ) || '' === $candidate_key ) {
+				continue;
+			}
+			if ( function_exists( 'openssl_pkey_get_private' ) && openssl_pkey_get_private( $candidate_key ) ) {
+				return $candidate_key;
+			}
+		}
+
 		// نامزدهای بازسازی: اگر هدر PEM موجود بود از آن نوع استفاده می‌کنیم،
 		// در غیر این صورت فرض PKCS#8 (و سپس PKCS#1) را امتحان می‌کنیم.
 		$candidates = array();
@@ -76,20 +96,26 @@ class GSO_Indexer {
 		}
 
 		foreach ( $candidates as $type ) {
-			$body = $key;
-			$body = preg_replace( '/-----BEGIN [A-Z ]+PRIVATE KEY-----|-----END [A-Z ]+PRIVATE KEY-----/i', '', $body );
-			$body = (string) preg_replace( '/\s+/', '', (string) $body );
-			if ( '' === $body ) {
-				continue;
-			}
-			$chunked = chunk_split( $body, 64, "\n" );
-			$rebuilt  = "-----BEGIN " . $type . "-----\n" . trim( (string) $chunked ) . "\n-----END " . $type . "-----\n";
-			if ( function_exists( 'openssl_pkey_get_private' ) && openssl_pkey_get_private( $rebuilt ) ) {
-				return $rebuilt;
+			foreach ( array( false, true ) as $strip_n ) {
+				$body = $key;
+				$body = preg_replace( '/-----BEGIN [A-Z ]+PRIVATE KEY-----|-----END [A-Z ]+PRIVATE KEY-----/i', '', $body );
+				$body = (string) preg_replace( '/\s+/', '', (string) $body );
+				if ( $strip_n ) {
+					$body = str_replace( 'n', '', $body );
+				}
+				if ( '' === $body ) {
+					continue;
+				}
+				$chunked = chunk_split( $body, 64, "\n" );
+				$rebuilt  = "-----BEGIN " . $type . "-----\n" . trim( (string) $chunked ) . "\n-----END " . $type . "-----\n";
+				if ( function_exists( 'openssl_pkey_get_private' ) && openssl_pkey_get_private( $rebuilt ) ) {
+					return $rebuilt;
+				}
 			}
 		}
 
-		return $key;
+		// اگر هیچ‌کدام نشد، بهترین تلاش (تعمیر مرزها) را برگردان.
+		return is_string( $fixed ) && '' !== $fixed ? $fixed : $key;
 	}
 
 	/**
