@@ -44,6 +44,45 @@ class GSO_Indexer {
 	}
 
 	/**
+	 * نرمال‌سازی کلید خصوصی PEM تا openssl بتواند آن را بخواند.
+	 *
+	 * هنگام جایگذاری JSON در پیشخوان، خطوط جدید کلید ممکن است به فاصله
+	 * یا کاراکتر متنی «\\n» تبدیل شوند. این متد چند راهبرد را امتحان می‌کند
+	 * و اولین حالتی را که openssl_pkey_get_private می‌پذیرد برمی‌گرداند.
+	 *
+	 * @param string $key کلید خام.
+	 * @return string
+	 */
+	private static function normalize_private_key( string $key ): string {
+		$key = str_replace( array( "\r\n", "\r" ), "\n", $key );
+		$key = str_replace( array( "\\r\\n", "\\r", "\\n" ), "\n", $key );
+		$key = trim( $key );
+
+		if ( '' === $key ) {
+			return '';
+		}
+		if ( function_exists( 'openssl_pkey_get_private' ) && openssl_pkey_get_private( $key ) ) {
+			return $key;
+		}
+
+		// بازسازی PEM از base64 خام: حذف همهٔ فاصله‌ها و تکه‌تکه‌کردن در ۶۴ کاراکتر.
+		if ( preg_match( '/-----BEGIN ([A-Z ]+PRIVATE KEY)-----/i', $key, $m ) ) {
+			$type = trim( $m[1] );
+			$body = preg_replace( '/-----BEGIN [A-Z ]+PRIVATE KEY-----|-----END [A-Z ]+PRIVATE KEY-----/i', '', $key );
+			$body = (string) preg_replace( '/\s+/', '', (string) $body );
+			if ( '' !== $body ) {
+				$chunked = chunk_split( $body, 64, "\n" );
+				$rebuilt  = "-----BEGIN " . $type . "-----\n" . trim( (string) $chunked ) . "\n-----END " . $type . "-----\n";
+				if ( function_exists( 'openssl_pkey_get_private' ) && openssl_pkey_get_private( $rebuilt ) ) {
+					return $rebuilt;
+				}
+			}
+		}
+
+		return $key;
+	}
+
+	/**
 	 * اعتبارنامهٔ سرویس‌اکانت رمزگشایی‌شده.
 	 *
 	 * @return array
@@ -58,11 +97,9 @@ class GSO_Indexer {
 		if ( ! is_array( $data ) || empty( $data['client_email'] ) || empty( $data['private_key'] ) ) {
 			return array();
 		}
-		// نرمال‌سازی کلید خصوصی: تبدیل \n متنی به خط جدید واقعی و حذف فاصله‌های اضافه.
-		$key = (string) $data['private_key'];
-		$key = str_replace( array( "\\r\\n", "\\r", "\\n" ), "\n", $key );
-		$key = trim( $key );
-		$data['private_key'] = $key;
+		// نرمال‌سازی کلید خصوصی: تبدیل \n متنی به خط جدید واقعی، سپس در صورت نیاز
+		// بازسازی PEM از base64 خام (برای حالتی که خطوط جدید هنگام جایگذاری از بین رفته‌اند).
+		$data['private_key'] = self::normalize_private_key( (string) $data['private_key'] );
 		$data['token_uri'] = ! empty( $data['token_uri'] ) ? (string) $data['token_uri'] : 'https://oauth2.googleapis.com/token';
 		return $data;
 	}
