@@ -2,6 +2,10 @@
 
 == تغییرات ==
 
+= 2.3.8 =
+* مسیر تازه `POST /bridge/scan/tick` برای اجرای چند تیک اسکن از بیرون؛ برای سایتی که WP-Cron آن بسته است.
+* `POST /bridge/scan` پس از شروع، یک تیک هم اجرا می‌کند.
+
 = 2.3.7 =
 * پایان اسکن ایرادهای رفع‌شده و ایرادهای متعلق به محتوای حذف‌شده (نوشته، برگه، تصویر، ترم، منو) را می‌بندد. نتیجه در وضعیت اسکن (`closed_removed`، `closed_resolved`) و گزارش عملیات ثبت می‌شود.
 * فاز تازه `html` در اسکن: H1، تگ `<title>` و `meta description`/`og:description` از خروجی نهایی صفحه خوانده می‌شود، نه فقط متن محتوا. اگر HTML درست باشد، ایرادهای مثبت کاذب بسته می‌شوند.
@@ -33,7 +37,7 @@ Tags: seo, gemini, ai, audit, content
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 2.3.7
+Stable tag: 2.3.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 

@@ -154,6 +154,16 @@ class GSO_Bridge {
 
 		register_rest_route(
 			self::NS,
+			'/bridge/scan/tick',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'scan_tick' ),
+				'permission_callback' => $write,
+			)
+		);
+
+		register_rest_route(
+			self::NS,
 			'/bridge/gsc',
 			array(
 				array(
@@ -642,9 +652,55 @@ class GSO_Bridge {
 	 */
 	public static function scan_start(): array {
 		$state = GSO_Auditor::start();
+		if ( ! empty( $state['active'] ) ) {
+			$state = GSO_Auditor::tick();
+		}
 		self::record( 'bridge.scan_start', 'اسکن کل سایت از پل اپراتور آغاز شد.', array( 'active' => ! empty( $state['active'] ) ) );
 
 		return array( 'state' => $state );
+	}
+
+	/**
+	 * اجرای تیک‌های اسکن از بیرون (برای وقتی که WP-Cron بسته است).
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return array
+	 */
+	public static function scan_tick( WP_REST_Request $request ): array {
+		$budget = max( 5, min( 20, absint( $request->get_param( 'seconds' ) ?: 20 ) ) );
+		$state  = GSO_Auditor::state();
+		if ( empty( $state['active'] ) ) {
+			return array(
+				'ticks'    => 0,
+				'message'  => 'اسکن فعال نیست.',
+				'state'    => $state,
+				'progress' => GSO_Auditor::progress_info( $state ),
+				'stats'    => GSO_Issues::stats(),
+			);
+		}
+
+		$deadline = time() + $budget;
+		$ticks    = 0;
+		while ( time() < $deadline ) {
+			$state = GSO_Auditor::tick();
+			++$ticks;
+			if ( empty( $state['active'] ) ) {
+				break;
+			}
+		}
+
+		self::record(
+			'bridge.scan_tick',
+			sprintf( '%d تیک اسکن از پل اپراتور اجرا شد.', $ticks ),
+			array( 'ticks' => $ticks, 'processed' => (int) $state['processed'], 'active' => ! empty( $state['active'] ) )
+		);
+
+		return array(
+			'ticks'    => $ticks,
+			'state'    => $state,
+			'progress' => GSO_Auditor::progress_info( $state ),
+			'stats'    => GSO_Issues::stats(),
+		);
 	}
 
 	/**
