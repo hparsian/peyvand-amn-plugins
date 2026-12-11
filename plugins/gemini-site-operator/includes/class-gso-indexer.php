@@ -203,7 +203,7 @@ class GSO_Indexer {
 			while ( false !== ( $e = openssl_error_string() ) ) {
 				$pkey_err .= ( '' !== $pkey_err ? ' | ' : '' ) . $e;
 			}
-			GSO_Logger::log( 'error', 'index.sign', 'openssl_pkey_get_private ناموفق بود.', array( 'openssl_error' => $pkey_err, 'key_len' => strlen( (string) $sa['private_key'] ), 'key_head' => substr( (string) $sa['private_key'], 0, 80 ) ) );
+			GSO_Logger::log( 'error', 'index.sign', 'openssl_pkey_get_private ناموفق بود.', array( 'openssl_error' => $pkey_err, 'plen' => strlen( (string) $sa['private_key'] ), 'phead' => substr( (string) $sa['private_key'], 0, 80 ) ) );
 			$msg = 'کلید خصوصی Service Account خوانده نشد (PEM نامعتبر).';
 			if ( '' !== $pkey_err ) {
 				$msg .= ' OpenSSL: ' . $pkey_err;
@@ -218,7 +218,7 @@ class GSO_Indexer {
 			while ( false !== ( $e = openssl_error_string() ) ) {
 				$ssl_err .= ( '' !== $ssl_err ? ' | ' : '' ) . $e;
 			}
-			GSO_Logger::log( 'error', 'index.sign', 'openssl_sign ناموفق بود.', array( 'openssl_error' => $ssl_err, 'key_len' => strlen( (string) $sa['private_key'] ) ) );
+			GSO_Logger::log( 'error', 'index.sign', 'openssl_sign ناموفق بود.', array( 'openssl_error' => $ssl_err, 'plen' => strlen( (string) $sa['private_key'] ) ) );
 			$msg = 'امضای JWT با کلید خصوصی Service Account انجام نشد.';
 			if ( '' !== $ssl_err ) {
 				$msg .= ' OpenSSL: ' . $ssl_err;
