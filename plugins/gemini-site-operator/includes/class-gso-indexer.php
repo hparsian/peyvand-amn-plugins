@@ -58,6 +58,11 @@ class GSO_Indexer {
 		if ( ! is_array( $data ) || empty( $data['client_email'] ) || empty( $data['private_key'] ) ) {
 			return array();
 		}
+		// نرمال‌سازی کلید خصوصی: تبدیل \n متنی به خط جدید واقعی و حذف فاصله‌های اضافه.
+		$key = (string) $data['private_key'];
+		$key = str_replace( array( "\\r\\n", "\\r", "\\n" ), "\n", $key );
+		$key = trim( $key );
+		$data['private_key'] = $key;
 		$data['token_uri'] = ! empty( $data['token_uri'] ) ? (string) $data['token_uri'] : 'https://oauth2.googleapis.com/token';
 		return $data;
 	}
@@ -141,7 +146,16 @@ class GSO_Indexer {
 		$signature = '';
 		$signed    = openssl_sign( $input, $signature, (string) $sa['private_key'], OPENSSL_ALGO_SHA256 );
 		if ( ! $signed ) {
-			return new WP_Error( 'gso_index_sign', 'امضای JWT با کلید خصوصی Service Account انجام نشد؛ کلید را دوباره دانلود کنید.' );
+			$ssl_err = '';
+			while ( false !== ( $e = openssl_error_string() ) ) {
+				$ssl_err .= ( '' !== $ssl_err ? ' | ' : '' ) . $e;
+			}
+			GSO_Logger::log( 'error', 'index.sign', 'openssl_sign ناموفق بود.', array( 'openssl_error' => $ssl_err, 'key_len' => strlen( (string) $sa['private_key'] ), 'key_head' => substr( (string) $sa['private_key'], 0, 27 ) ) );
+			$msg = 'امضای JWT با کلید خصوصی Service Account انجام نشد.';
+			if ( '' !== $ssl_err ) {
+				$msg .= ' OpenSSL: ' . $ssl_err;
+			}
+			return new WP_Error( 'gso_index_sign', $msg . ' کلید را دوباره دانلود کنید.' );
 		}
 
 		$assertion = $input . '.' . self::base64url( $signature );
