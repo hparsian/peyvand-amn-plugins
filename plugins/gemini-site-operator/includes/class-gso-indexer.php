@@ -180,14 +180,35 @@ class GSO_Indexer {
 		);
 		$input  = self::base64url( (string) $header ) . '.' . self::base64url( (string) $claims );
 
+		// پاک‌سازی صف خطای OpenSSL از تماس‌های قبلی (خطاهای قدیمی ممکن است گمراه‌کننده باشند).
+		while ( false !== openssl_error_string() ) {
+			// خالی کردن صف.
+		}
+
+		// ابتدا کلید را به‌عنوان کلید خصوصی بارگذاری می‌کنیم تا خطای تجزیهٔ PEM
+		// از خطای امضای واقعی جدا شود.
+		$pkey = openssl_pkey_get_private( (string) $sa['private_key'] );
+		if ( false === $pkey || null === $pkey ) {
+			$pkey_err = '';
+			while ( false !== ( $e = openssl_error_string() ) ) {
+				$pkey_err .= ( '' !== $pkey_err ? ' | ' : '' ) . $e;
+			}
+			GSO_Logger::log( 'error', 'index.sign', 'openssl_pkey_get_private ناموفق بود.', array( 'openssl_error' => $pkey_err, 'key_len' => strlen( (string) $sa['private_key'] ), 'key_head' => substr( (string) $sa['private_key'], 0, 40 ) ) );
+			$msg = 'کلید خصوصی Service Account خوانده نشد (PEM نامعتبر).';
+			if ( '' !== $pkey_err ) {
+				$msg .= ' OpenSSL: ' . $pkey_err;
+			}
+			return new WP_Error( 'gso_index_sign', $msg . ' کلید را دوباره دانلود کنید.' );
+		}
+
 		$signature = '';
-		$signed    = openssl_sign( $input, $signature, (string) $sa['private_key'], OPENSSL_ALGO_SHA256 );
+		$signed    = openssl_sign( $input, $signature, $pkey, OPENSSL_ALGO_SHA256 );
 		if ( ! $signed ) {
 			$ssl_err = '';
 			while ( false !== ( $e = openssl_error_string() ) ) {
 				$ssl_err .= ( '' !== $ssl_err ? ' | ' : '' ) . $e;
 			}
-			GSO_Logger::log( 'error', 'index.sign', 'openssl_sign ناموفق بود.', array( 'openssl_error' => $ssl_err, 'key_len' => strlen( (string) $sa['private_key'] ), 'key_head' => substr( (string) $sa['private_key'], 0, 27 ) ) );
+			GSO_Logger::log( 'error', 'index.sign', 'openssl_sign ناموفق بود.', array( 'openssl_error' => $ssl_err, 'key_len' => strlen( (string) $sa['private_key'] ) ) );
 			$msg = 'امضای JWT با کلید خصوصی Service Account انجام نشد.';
 			if ( '' !== $ssl_err ) {
 				$msg .= ' OpenSSL: ' . $ssl_err;
