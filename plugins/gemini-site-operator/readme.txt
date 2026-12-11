@@ -2,6 +2,9 @@
 
 == تغییرات ==
 
+= 2.3.6 =
+* تغییرمسیرهای دقیق پل اپراتور پیش از تشخیص ۴۰۴ اجرا می‌شوند؛ پیش‌تر قاعدهٔ «۴۰۴ به خانه» در افزونهٔ سئو آن‌ها را بی‌اثر می‌کرد و همهٔ آدرس‌های قدیمی به صفحهٔ اصلی می‌رفتند.
+
 = 2.3.5 =
 * توضیح متا برای آرشیو دسته‌ها و برچسب‌ها: اگر افزونهٔ سئو تگی نسازد، افزونه یکی می‌سازد (از متای ذخیره‌شده، توضیح دسته یا متن ساخته‌شده). خاموش‌کردن با فیلتر `gso_archive_meta_description`.
 * دو مسیر تازه: `GET /bridge/terms` فهرست دسته‌ها را می‌دهد و `POST /bridge/terms/{id}` با `meta_description` تگ متای دسته را می‌نویسد، بدون تغییر متن صفحه.
@@ -25,7 +28,7 @@ Tags: seo, gemini, ai, audit, content
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 2.3.5
+Stable tag: 2.3.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 

@@ -20,8 +20,14 @@ class GSO_Redirects {
 
 	/**
 	 * راه‌اندازی.
+	 *
+	 * روی `parse_request` (پیش از تشخیص ۴۰۴) اجرا می‌شود. اگر افزونهٔ سئو
+	 * «۴۰۴ را به خانه تغییرمسیر بده» روشن داشته باشد، آن قاعده زودتر از
+	 * `template_redirect` همهٔ آدرس‌های قدیمی را به خانه می‌فرستاد و قاعدهٔ
+	 * دقیق ما هرگز اجرا نمی‌شد. `template_redirect` به‌عنوان پشتیبان می‌ماند.
 	 */
 	public static function init(): void {
+		add_action( 'parse_request', array( __CLASS__, 'maybe_redirect' ), 0 );
 		add_action( 'template_redirect', array( __CLASS__, 'maybe_redirect' ), 1 );
 	}
 
