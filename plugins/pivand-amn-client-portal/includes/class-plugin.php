@@ -123,6 +123,11 @@ final class Plugin
         add_action('wp_footer', [$this, 'print_late_style_fallback'], 1);
         add_filter('template_include', [$this, 'maybe_use_blank_template'], 999);
 
+        // وقتی کاربر برای ثبت نظر یا هر کار دیگری روی «ورود» کلیک می‌کند،
+        // به‌جای wp-login.php وردپرس، به صفحهٔ ورود پنل مراجع (که OTP دارد)
+        // هدایت شود. دسترسی مستقیم به wp-login.php (مثلاً برای ادمین) دست‌نخورده می‌ماند.
+        add_filter('login_url', [$this, 'redirect_login_url_to_panel'], 10, 3);
+
         // پل به سایر افزونه‌ها (مثلاً پیوند امن — آزمون‌های سازمانی) برای
         // گرفتن آدرس واقعی صفحه‌ی پنل مراجع، دقیقاً به همان روش Quiz_Bridge:
         // فقط از طریق فیلتر، بدون include مستقیم بین پلاگین‌ها.
@@ -213,6 +218,29 @@ final class Plugin
             wp_safe_redirect(zdp_panel_url());
             exit;
         }
+    }
+
+    /**
+     * وقتی کاربر روی «ورود» (مثلاً برای ثبت نظر در مقالات) کلیک می‌کند،
+     * به‌جای wp-login.php وردپرس به صفحهٔ ورود پنل مراجع (OTP) هدایت شود.
+     * دسترسی مستقیم به wp-login.php (برای ادمین) دست‌نخورده می‌ماند.
+     *
+     * @param string $login_url آدرس ورود پیش‌فرض.
+     * @param string $redirect آدرس بازگشت پس از ورود.
+     * @param bool   $force_reauth آیا احراز مجدد اجباری است.
+     * @return string
+     */
+    public function redirect_login_url_to_panel(string $login_url, string $redirect = '', bool $force_reauth = false): string
+    {
+        // ادمین یا کاربری که مستقیماً به wp-login.php می‌رود، دست‌نخورده بماند.
+        if ($force_reauth) {
+            return $login_url;
+        }
+        if (is_string($redirect) && (strpos($redirect, 'wp-admin') !== false || strpos($redirect, 'wp-login') !== false)) {
+            return $login_url;
+        }
+
+        return zdp_panel_url();
     }
 
     public function hide_admin_bar_for_clients(bool $show): bool
