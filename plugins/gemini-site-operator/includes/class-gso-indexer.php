@@ -44,6 +44,149 @@ class GSO_Indexer {
 	}
 
 	/**
+	 * نرمال‌سازی کلید خصوصی PEM تا openssl بتواند آن را بخواند.
+	 *
+	 * هنگام جایگذاری JSON در پیشخوان، خطوط جدید کلید ممکن است به فاصله
+	 * یا کاراکتر متنی «\\n» تبدیل شوند. این متد چند راهبرد را امتحان می‌کند
+	 * و اولین حالتی را که openssl_pkey_get_private می‌پذیرد برمی‌گرداند.
+	 *
+	 * @param string $key کلید خام.
+	 * @return string
+	 */
+	private static function normalize_private_key( string $key ): string {
+		$key = str_replace( array( "\r\n", "\r" ), "\n", $key );
+		$key = str_replace( array( "\\r\\n", "\\r", "\\n" ), "\n", $key );
+		$key = trim( $key );
+
+		if ( '' === $key ) {
+			return '';
+		}
+		if ( function_exists( 'openssl_pkey_get_private' ) && openssl_pkey_get_private( $key ) ) {
+			return $key;
+		}
+
+		// حالت ۱: کلید تک‌خطی که خطوط جدیدش (\n) به حرف 'n' تبدیل شده‌اند.
+		// در این حالت 'n'ها جداکنندهٔ خطوط ۶۴-کاراکتری هستند، نه بخشی از base64.
+		// پس به‌جای حذف همهٔ 'n'ها، فقط 'n'هایی را که در مرز ۶۴ کاراکتر قرار دارند حذف می‌کنیم.
+		if ( false === strpos( $key, "\n" ) ) {
+			$repaired = self::repair_n_corrupted_pem( $key );
+			if ( '' !== $repaired && function_exists( 'openssl_pkey_get_private' ) && openssl_pkey_get_private( $repaired ) ) {
+				return $repaired;
+			}
+		}
+
+		// حالت ۲: تعمیر مرزهای هدر/پاورقی (-----...-----n → -----...-----\n).
+		$variants = array();
+		$fixed = preg_replace( '/(-----BEGIN [A-Z ]+PRIVATE KEY-----)n/i', "$1\n", $key );
+		$fixed = preg_replace( '/n(-----END [A-Z ]+PRIVATE KEY-----)/i', "\n$1", (string) $fixed );
+		$variants[] = $fixed;
+		$variants[] = $key;
+
+		foreach ( $variants as $candidate_key ) {
+			if ( ! is_string( $candidate_key ) || '' === $candidate_key ) {
+				continue;
+			}
+			if ( function_exists( 'openssl_pkey_get_private' ) && openssl_pkey_get_private( $candidate_key ) ) {
+				return $candidate_key;
+			}
+		}
+
+		// حالت ۳: بازسازی از base64 خام (برای کلیدهای بدون هدر یا با فاصله).
+		$candidates = array();
+		if ( preg_match( '/-----BEGIN ([A-Z ]+PRIVATE KEY)-----/i', $key, $m ) ) {
+			$candidates[] = trim( $m[1] );
+		} else {
+			$candidates[] = 'PRIVATE KEY';
+			$candidates[] = 'RSA PRIVATE KEY';
+		}
+
+		foreach ( $candidates as $type ) {
+			$body = $key;
+			$body = preg_replace( '/-----BEGIN [A-Z ]+PRIVATE KEY-----|-----END [A-Z ]+PRIVATE KEY-----/i', '', $body );
+			$body = (string) preg_replace( '/\s+/', '', (string) $body );
+			if ( '' === $body ) {
+				continue;
+			}
+			$chunked = chunk_split( $body, 64, "\n" );
+			$rebuilt  = "-----BEGIN " . $type . "-----\n" . trim( (string) $chunked ) . "\n-----END " . $type . "-----\n";
+			if ( function_exists( 'openssl_pkey_get_private' ) && openssl_pkey_get_private( $rebuilt ) ) {
+				return $rebuilt;
+			}
+		}
+
+		// اگر هیچ‌کدام نشد، بهترین تلاش (تعمیر مرزها) را برگردان.
+		return is_string( $fixed ) && '' !== $fixed ? $fixed : $key;
+	}
+
+	/**
+	 * تعمیر کلیدی که خطوط جدیدش به حرف 'n' تبدیل شده‌اند.
+	 *
+	 * در کلید خراب، هر خط جدید (\n) به 'n' تبدیل شده و کل کلید یک خط شده است.
+	 * جداکنندهٔ خطوط (n) در مرزهای ۶۴-کاراکتری قرار دارد، اما خود base64 هم
+	 * ممکن است حاوی 'n' باشد. پس فقط 'n'هایی را که دقیقاً پس از ۶۴ کاراکتر
+	 * نگه‌داشته‌شده می‌آیند (جداکننده) حذف می‌کنیم، نه همهٔ 'n'ها.
+	 *
+	 * @param string $key کلید خام تک‌خطی.
+	 * @return string PEM بازسازی‌شده یا '' در صورت شکست.
+	 */
+	private static function repair_n_corrupted_pem( string $key ): string {
+		if ( ! preg_match( '/-----BEGIN (.*?)-----/s', $key, $hm ) ) {
+			return '';
+		}
+		$header = $hm[0];
+		if ( ! preg_match( '/-----END (.*?)-----/s', $key, $fm ) ) {
+			return '';
+		}
+		$footer = $fm[0];
+
+		$start = strpos( $key, $header );
+		$end   = strpos( $key, $footer );
+		if ( false === $start || false === $end || $end <= $start ) {
+			return '';
+		}
+		$start += strlen( $header );
+		$between = substr( $key, $start, $end - $start );
+
+		// یک جداکنندهٔ 'n' در ابتدا و انتها (پس از هدر و قبل از پاورقی).
+		if ( '' !== $between && 'n' === $between[0] ) {
+			$between = substr( $between, 1 );
+		}
+		if ( '' !== $between && 'n' === substr( $between, -1 ) ) {
+			$between = substr( $between, 0, -1 );
+		}
+
+		$recon = '';
+		$i     = 0;
+		$kept  = 0;
+		$len   = strlen( $between );
+		while ( $i < $len ) {
+			if ( 64 === $kept ) {
+				if ( $i < $len && 'n' === $between[ $i ] ) {
+					$i++;
+					$kept = 0;
+					continue;
+				}
+				// جداکنندهٔ مورد انتظار نیست؛ متوقف می‌شویم.
+				break;
+			}
+			$recon .= $between[ $i ];
+			$i++;
+			$kept++;
+		}
+
+		if ( '' === $recon ) {
+			return '';
+		}
+
+		$lines = array( $header );
+		for ( $j = 0; $j < strlen( $recon ); $j += 64 ) {
+			$lines[] = substr( $recon, $j, 64 );
+		}
+		$lines[] = $footer;
+		return implode( "\n", $lines ) . "\n";
+	}
+
+	/**
 	 * اعتبارنامهٔ سرویس‌اکانت رمزگشایی‌شده.
 	 *
 	 * @return array
@@ -58,6 +201,9 @@ class GSO_Indexer {
 		if ( ! is_array( $data ) || empty( $data['client_email'] ) || empty( $data['private_key'] ) ) {
 			return array();
 		}
+		// نرمال‌سازی کلید خصوصی: تبدیل \n متنی به خط جدید واقعی، سپس در صورت نیاز
+		// بازسازی PEM از base64 خام (برای حالتی که خطوط جدید هنگام جایگذاری از بین رفته‌اند).
+		$data['private_key'] = self::normalize_private_key( (string) $data['private_key'] );
 		$data['token_uri'] = ! empty( $data['token_uri'] ) ? (string) $data['token_uri'] : 'https://oauth2.googleapis.com/token';
 		return $data;
 	}
@@ -138,10 +284,40 @@ class GSO_Indexer {
 		);
 		$input  = self::base64url( (string) $header ) . '.' . self::base64url( (string) $claims );
 
+		// پاک‌سازی صف خطای OpenSSL از تماس‌های قبلی (خطاهای قدیمی ممکن است گمراه‌کننده باشند).
+		while ( false !== openssl_error_string() ) {
+			// خالی کردن صف.
+		}
+
+		// ابتدا کلید را به‌عنوان کلید خصوصی بارگذاری می‌کنیم تا خطای تجزیهٔ PEM
+		// از خطای امضای واقعی جدا شود.
+		$pkey = openssl_pkey_get_private( (string) $sa['private_key'] );
+		if ( false === $pkey || null === $pkey ) {
+			$pkey_err = '';
+			while ( false !== ( $e = openssl_error_string() ) ) {
+				$pkey_err .= ( '' !== $pkey_err ? ' | ' : '' ) . $e;
+			}
+			GSO_Logger::log( 'error', 'index.sign', 'openssl_pkey_get_private ناموفق بود.', array( 'openssl_error' => $pkey_err, 'plen' => strlen( (string) $sa['private_key'] ), 'phead' => substr( (string) $sa['private_key'], 0, 80 ) ) );
+			$msg = 'کلید خصوصی Service Account خوانده نشد (PEM نامعتبر).';
+			if ( '' !== $pkey_err ) {
+				$msg .= ' OpenSSL: ' . $pkey_err;
+			}
+			return new WP_Error( 'gso_index_sign', $msg . ' کلید را دوباره دانلود کنید.' );
+		}
+
 		$signature = '';
-		$signed    = openssl_sign( $input, $signature, (string) $sa['private_key'], OPENSSL_ALGO_SHA256 );
+		$signed    = openssl_sign( $input, $signature, $pkey, OPENSSL_ALGO_SHA256 );
 		if ( ! $signed ) {
-			return new WP_Error( 'gso_index_sign', 'امضای JWT با کلید خصوصی Service Account انجام نشد؛ کلید را دوباره دانلود کنید.' );
+			$ssl_err = '';
+			while ( false !== ( $e = openssl_error_string() ) ) {
+				$ssl_err .= ( '' !== $ssl_err ? ' | ' : '' ) . $e;
+			}
+			GSO_Logger::log( 'error', 'index.sign', 'openssl_sign ناموفق بود.', array( 'openssl_error' => $ssl_err, 'plen' => strlen( (string) $sa['private_key'] ) ) );
+			$msg = 'امضای JWT با کلید خصوصی Service Account انجام نشد.';
+			if ( '' !== $ssl_err ) {
+				$msg .= ' OpenSSL: ' . $ssl_err;
+			}
+			return new WP_Error( 'gso_index_sign', $msg . ' کلید را دوباره دانلود کنید.' );
 		}
 
 		$assertion = $input . '.' . self::base64url( $signature );

@@ -41,6 +41,11 @@ class GSO_Issues {
 		$payload     = is_array( $issue['fix_payload'] ) ? wp_json_encode( $issue['fix_payload'] ) : (string) $issue['fix_payload'];
 		$now         = current_time( 'mysql' );
 
+		// در جریان اسکن، هر ایراد دیده‌شده ثبت می‌شود تا پایان اسکن ایرادهای رفع‌شده بسته شوند.
+		if ( class_exists( 'GSO_Auditor' ) ) {
+			GSO_Auditor::observe_fingerprint( $fingerprint );
+		}
+
 		$existing = $wpdb->get_row( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			$wpdb->prepare( "SELECT * FROM {$wpdb->prefix}gso_issues WHERE fingerprint = %s", $fingerprint )
 		);
@@ -431,5 +436,130 @@ class GSO_Issues {
 			'ai_suggestion'          => 'پیشنهاد هوش مصنوعی',
 		);
 		return $labels[ $type ] ?? $type;
+	}
+
+	/**
+	 * بستن ایرادهای باز یک شیء بر اساس نوع (بدون تغییر داده اصلی).
+	 *
+	 * @param int    $object_id   شناسه شیء.
+	 * @param string $object_type نوع شیء.
+	 * @param array  $issue_types نوع‌های ایراد.
+	 * @return int تعداد ردیف بسته‌شده.
+	 */
+	public static function close_types( int $object_id, string $object_type, array $issue_types ): int {
+		global $wpdb;
+		$issue_types = array_values( array_filter( array_map( 'sanitize_key', $issue_types ) ) );
+		if ( empty( $issue_types ) || $object_id < 1 ) {
+			return 0;
+		}
+		$placeholders = implode( ',', array_fill( 0, count( $issue_types ), '%s' ) );
+		$params       = array_merge(
+			array( current_time( 'mysql' ), $object_id, sanitize_key( $object_type ) ),
+			$issue_types
+		);
+		$sql          = "UPDATE " . GSO_Install::table( 'issues' ) . " SET status = 'fixed', updated_at = %s WHERE object_id = %d AND object_type = %s AND status IN ('open','proposed') AND issue_type IN ({$placeholders})";
+		$wpdb->query( $wpdb->prepare( $sql, $params ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+		return (int) $wpdb->rows_affected;
+	}
+
+	/**
+	 * هم‌گام‌سازی جدول با واقعیت: بستن ایرادهای رفع‌شده و ایرادهای محتوای حذف‌شده.
+	 *
+	 * @param array $seen                اثرانگشت ایرادهای دیده‌شده در این اسکن.
+	 * @param array $skip_object_types   نوع‌هایی که در این اسکن بررسی نشده‌اند.
+	 * @return array removed, resolved.
+	 */
+	public static function reconcile( array $seen, array $skip_object_types = array() ): array {
+		global $wpdb;
+		$table   = GSO_Install::table( 'issues' );
+		$result  = array( 'removed' => 0, 'resolved' => 0 );
+		$now     = current_time( 'mysql' );
+		$last_id = 0;
+
+		do {
+			$rows = (array) $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				$wpdb->prepare(
+					"SELECT id, fingerprint, object_id, object_type, issue_type FROM {$table} WHERE status IN ('open','proposed') AND id > %d ORDER BY id ASC LIMIT 200",
+					$last_id
+				)
+			);
+			foreach ( $rows as $row ) {
+				$last_id     = (int) $row->id;
+				$object_type = (string) $row->object_type;
+				$issue_type  = (string) $row->issue_type;
+				$object_state = self::object_state( $object_type, (int) $row->object_id );
+
+				if ( 'removed' === $object_state ) {
+					self::mark_fixed( (int) $row->id, $now );
+					++$result['removed'];
+					continue;
+				}
+				if ( 'ok' !== $object_state ) {
+					continue;
+				}
+				if ( in_array( $object_type, $skip_object_types, true ) ) {
+					continue;
+				}
+				// ایرادهای تولیدشده بیرون از چرخه اسکن (تحلیل هوش مصنوعی و تکراری‌ها) دست‌کاری نمی‌شوند.
+				if ( 0 === strpos( $issue_type, 'ai_' ) || in_array( $issue_type, array( 'duplicate_meta_title', 'duplicate_meta_description', 'duplicate_content' ), true ) ) {
+					continue;
+				}
+				if ( ! isset( $seen[ (string) $row->fingerprint ] ) ) {
+					self::mark_fixed( (int) $row->id, $now );
+					++$result['resolved'];
+				}
+			}
+		} while ( 200 === count( $rows ) && $last_id > 0 );
+
+		return $result;
+	}
+
+	/**
+	 * وضعیت شیء: ok (موجود)، removed (حذف‌شده)، outside (نامشخص).
+	 *
+	 * @param string $object_type نوع.
+	 * @param int    $object_id   شناسه.
+	 * @return string
+	 */
+	private static function object_state( string $object_type, int $object_id ): string {
+		switch ( $object_type ) {
+			case 'site':
+				return 'ok';
+			case 'term':
+				$term = $object_id > 0 ? get_term( $object_id ) : null;
+				return ( $term && ! is_wp_error( $term ) ) ? 'ok' : 'removed';
+			case 'menu':
+				$menu = $object_id > 0 ? wp_get_nav_menu_object( $object_id ) : null;
+				return ( $menu && ! is_wp_error( $menu ) ) ? 'ok' : 'removed';
+			case 'attachment':
+			case 'post':
+			case 'page':
+			case 'product':
+			case 'product_variation':
+				$post = $object_id > 0 ? get_post( $object_id ) : null;
+				if ( ! $post ) {
+					return 'removed';
+				}
+				return in_array( $post->post_status, array( 'trash', 'auto-draft' ), true ) ? 'removed' : 'ok';
+			default:
+				return 'outside';
+		}
+	}
+
+	/**
+	 * ثبت وضعیت fixed با تاریخ به‌روزرسانی.
+	 *
+	 * @param int    $id  شناسه ردیف.
+	 * @param string $now زمان.
+	 */
+	private static function mark_fixed( int $id, string $now ): void {
+		global $wpdb;
+		$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			GSO_Install::table( 'issues' ),
+			array( 'status' => 'fixed', 'updated_at' => $now ),
+			array( 'id' => $id ),
+			array( '%s', '%s' ),
+			array( '%d' )
+		);
 	}
 }

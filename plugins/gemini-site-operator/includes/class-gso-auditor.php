@@ -6,12 +6,29 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * موتور ممیزی کل سایت — دسته‌ای، بدون Timeout.
  *
- * چرخه: posts → attachments → terms → menus → site → finish
+ * چرخه: posts → html → attachments → terms → menus → site → finish
+ *
+ * پایان اسکن: ایرادهای رفع‌شده و ایرادهای محتوای حذف‌شده بسته می‌شوند.
  */
 class GSO_Auditor {
 
 	const STATE_OPTION = 'gso_scan_state';
 	const INDEX_OPTION = 'gso_seo_index';
+	const SEEN_OPTION  = 'gso_scan_seen';
+
+	/**
+	 * اثرانگشت ایرادهای دیده‌شده در اسکن جاری.
+	 *
+	 * @var array
+	 */
+	private static array $seen = array();
+
+	/**
+	 * آیا ایرادهای تازه ثبت شوند؟ (فقط در چرخهٔ اسکن)
+	 *
+	 * @var bool
+	 */
+	private static bool $recording = false;
 
 	/**
 	 * پایان بودجه زمانی دسته جاری (timestamp)؛ ۰ = بدون محدودیت.
@@ -43,6 +60,8 @@ class GSO_Auditor {
 				'finished_at' => 0,
 				'last_tick'  => 0,
 				'last_error' => '',
+				'closed_removed'  => 0,
+				'closed_resolved' => 0,
 			)
 		);
 	}
@@ -72,6 +91,7 @@ class GSO_Auditor {
 			'total'       => 0,
 			'totals'      => array(
 				'posts'       => self::count_posts(),
+				'html'        => self::count_posts(),
 				'attachments' => (int) ( $args['include_attachments'] ?? true ) ? self::count_attachments() : 0,
 				'variations'  => ( (int) ( $args['include_terms'] ?? true ) && self::has_product_audit() ) ? self::count_variations() : 0,
 				'terms'       => (int) ( $args['include_terms'] ?? true ) ? self::count_terms() : 0,
@@ -83,6 +103,7 @@ class GSO_Auditor {
 
 		self::save_state( $state );
 		self::reset_index();
+		delete_option( self::SEEN_OPTION );
 		self::schedule_followup( 10 );
 		GSO_Logger::log( 'info', 'audit.start', 'اسکن کل سایت آغاز شد.', $state['totals'] );
 		return $state;
@@ -98,6 +119,7 @@ class GSO_Auditor {
 		$state['active']  = false;
 		$state['finished_at'] = time();
 		self::save_state( $state );
+		delete_option( self::SEEN_OPTION );
 		self::unschedule_followup();
 		GSO_Logger::log( 'warning', 'audit.stop', 'اسکن به‌دست اپراتور متوقف شد.', array( 'processed' => $state['processed'] ) );
 		return $state;
@@ -131,6 +153,9 @@ class GSO_Auditor {
 			return $state;
 		}
 
+		self::$seen      = self::load_seen();
+		self::$recording = true;
+
 		$limit = (int) GSO_Settings::get( 'batch_size', 10 );
 		$limit = max( 1, min( 50, $limit ) );
 
@@ -143,11 +168,23 @@ class GSO_Auditor {
 			case 'posts':
 				$ids = self::post_ids( (int) $state['offset'], $limit );
 				if ( empty( $ids ) ) {
-					$state['phase']  = 'attachments';
+					$state['phase']  = ! empty( $state['totals']['html'] ) ? 'html' : 'attachments';
 					$state['offset'] = 0;
 					break;
 				}
 				$batch     = self::run_batch( $state, 'audit_post', $ids, $deadline );
+				$state['offset'] += $batch['done'];
+				$timed_out = $batch['timed_out'];
+				break;
+
+			case 'html':
+				$ids = self::post_ids( (int) $state['offset'], $limit );
+				if ( empty( $ids ) ) {
+					$state['phase']  = 'attachments';
+					$state['offset'] = 0;
+					break;
+				}
+				$batch     = self::run_batch( $state, 'audit_html', $ids, $deadline );
 				$state['offset'] += $batch['done'];
 				$timed_out = $batch['timed_out'];
 				break;
@@ -208,13 +245,23 @@ class GSO_Auditor {
 				$state['finished_at'] = time();
 				update_option( 'gso_last_scan', time(), false );
 				update_option( 'gso_last_scan_found', (int) $state['found'], false );
+				self::$recording = false;
+				$sweep           = GSO_Issues::reconcile( self::$seen, self::sweep_skip_types( $state ) );
+				$state['closed_removed']  = (int) $sweep['removed'];
+				$state['closed_resolved'] = (int) $sweep['resolved'];
+				delete_option( self::SEEN_OPTION );
 				self::flush_duplicate_index();
 				self::auto_enqueue_findings();
 				GSO_Logger::log(
 					'success',
 					'audit.finish',
 					sprintf( 'اسکن کامل شد: %d مورد بررسی، %d ایراد.', (int) $state['processed'], (int) $state['found'] ),
-					array( 'processed' => $state['processed'], 'found' => $state['found'] )
+					array(
+						'processed'       => $state['processed'],
+						'found'           => $state['found'],
+						'closed_removed'  => $state['closed_removed'],
+						'closed_resolved' => $state['closed_resolved'],
+					)
 				);
 				break;
 		}
@@ -222,6 +269,10 @@ class GSO_Auditor {
 		$state['last_tick'] = time();
 		self::save_state( $state );
 		self::$deadline = 0;
+
+		if ( self::$recording && ! empty( self::$seen ) ) {
+			update_option( self::SEEN_OPTION, self::$seen, false );
+		}
 
 		if ( ! empty( $state['active'] ) ) {
 			self::schedule_followup( $timed_out ? 12 : 20 );
@@ -267,6 +318,48 @@ class GSO_Auditor {
 	 */
 	public static function runner(): void {
 		self::tick();
+	}
+
+	/**
+	 * ثبت اثرانگشت ایراد دیده‌شده (فقط در چرخهٔ اسکن).
+	 *
+	 * @param string $fingerprint اثرانگشت.
+	 */
+	public static function observe_fingerprint( string $fingerprint ): void {
+		if ( self::$recording && '' !== $fingerprint ) {
+			self::$seen[ $fingerprint ] = true;
+		}
+	}
+
+	/**
+	 * بارگذاری اثرانگشت‌های دیده‌شده در تیک‌های قبلی همین اسکن.
+	 *
+	 * @return array
+	 */
+	private static function load_seen(): array {
+		$seen = get_option( self::SEEN_OPTION, array() );
+		return is_array( $seen ) ? $seen : array();
+	}
+
+	/**
+	 * نوع‌هایی که در این اسکن بررسی نشده‌اند (نباید ایرادشان بسته شود).
+	 *
+	 * @param array $state وضعیت.
+	 * @return array
+	 */
+	private static function sweep_skip_types( array $state ): array {
+		$totals = (array) ( $state['totals'] ?? array() );
+		$skip   = array();
+		if ( empty( $totals['attachments'] ) ) {
+			$skip[] = 'attachment';
+		}
+		if ( empty( $totals['terms'] ) ) {
+			$skip[] = 'term';
+		}
+		if ( empty( $totals['variations'] ) ) {
+			$skip[] = 'product_variation';
+		}
+		return $skip;
 	}
 
 	/**
@@ -436,6 +529,7 @@ class GSO_Auditor {
 	 * @return int تعداد ایراد کشف‌شده.
 	 */
 	public static function audit_post( int $post_id ): int {
+		clean_post_cache( $post_id );
 		$post = get_post( $post_id );
 		if ( ! $post || 'trash' === $post->post_status || wp_is_post_revision( $post_id ) ) {
 			return 0;
@@ -684,6 +778,219 @@ class GSO_Auditor {
 		}
 
 		return $found;
+	}
+
+	/**
+	 * سنجش H1 و متا از HTML نهایی صفحه (نه فقط متن محتوا).
+	 *
+	 * @param int $post_id شناسه.
+	 * @return int تعداد ایراد.
+	 */
+	public static function audit_html( int $post_id ): int {
+		clean_post_cache( $post_id );
+		$post = get_post( $post_id );
+		if ( ! $post || 'publish' !== $post->post_status || wp_is_post_revision( $post_id ) ) {
+			return 0;
+		}
+		if ( ! in_array( $post->post_type, GSO_Settings::watched_post_types(), true ) ) {
+			return 0;
+		}
+		if ( '' !== (string) $post->post_password ) {
+			return 0;
+		}
+		if ( ! apply_filters( 'gso_html_probe', true, $post_id ) ) {
+			return 0;
+		}
+		$url = get_permalink( $post_id );
+		if ( ! $url ) {
+			return 0;
+		}
+
+		$response = wp_remote_get(
+			$url,
+			array(
+				'timeout'     => 10,
+				'redirection' => 3,
+				'user-agent'  => 'GeminiSiteOperator/' . GSO_VERSION . '; ' . home_url(),
+				'headers'     => array( 'Accept' => 'text/html,application/xhtml+xml' ),
+			)
+		);
+		if ( is_wp_error( $response ) ) {
+			return 0;
+		}
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		if ( $code < 200 || $code >= 400 ) {
+			return 0;
+		}
+		$html = (string) wp_remote_retrieve_body( $response );
+		if ( '' === trim( $html ) ) {
+			return 0;
+		}
+
+		return self::audit_html_document( $post, $html );
+	}
+
+	/**
+	 * تحلیل H1 و متای صفحه در خروجی نهایی.
+	 *
+	 * @param WP_Post $post صفحه.
+	 * @param string  $html خروجی نهایی.
+	 * @return int
+	 */
+	private static function audit_html_document( WP_Post $post, string $html ): int {
+		$post_id = (int) $post->ID;
+		$title_t = get_the_title( $post_id );
+		$base    = array(
+			'object_id'   => $post_id,
+			'object_type' => $post->post_type,
+		);
+		$is_page = in_array( $post->post_type, array( 'page', 'product' ), true );
+		$found   = 0;
+
+		$clean = preg_replace( '#<!--.*?-->#s', '', $html );
+		$clean = preg_replace( '#<(script|style|noscript|template)\b[^>]*>.*?</\1>#is', '', (string) $clean );
+		$clean = (string) $clean;
+
+		// ۱) H1 در خروجی نهایی (پوسته و ویجت‌ها هم شمرده می‌شوند).
+		$h1 = (int) preg_match_all( '/<h1\b[^>]*>/i', $clean, $matches );
+		if ( $h1 < 1 ) {
+			GSO_Issues::upsert(
+				$base + array(
+					'issue_type'  => 'missing_h1',
+					'severity'    => $is_page ? 'high' : 'low',
+					'title'       => sprintf( 'نبود H1 در «%s»', $title_t ),
+					'description' => 'در HTML نهایی صفحه (پس از اعمال پوسته و افزونه‌ها) هیچ تگ H1 پیدا نشد.',
+					'suggestion'  => ' عنوان اصلی را با یک H1 نشان بده؛ اصلاح خودکار محتوا از همین مورد استفاده می‌کند.',
+					'fix_type'    => 'insert_h1',
+					'fix_payload' => array( 'handler' => 'insert_h1', 'safe' => false ),
+				)
+			);
+			++$found;
+		} elseif ( $h1 > 1 ) {
+			GSO_Issues::upsert(
+				$base + array(
+					'issue_type'  => 'multiple_h1',
+					'severity'    => 'critical',
+					'title'       => sprintf( 'چند H1 در «%s»', $title_t ),
+					'description' => sprintf( 'در HTML نهایی این صفحه %d تگ H1 هست (شامل خروجی پوسته و ویجت‌ها).', $h1 ),
+					'suggestion'  => ' H1 اصلی را نگه دار و بقیه را در محتوا یا پوسته به H2 تبدیل کن.',
+					'fix_type'    => 'manual',
+				)
+			);
+			++$found;
+		} else {
+			GSO_Issues::close_types( $post_id, $post->post_type, array( 'missing_h1', 'multiple_h1' ) );
+		}
+
+		// ۲) عنوان و توضیحات متا از خروجی نهایی.
+		$page_title = '';
+		if ( preg_match( '/<title\b[^>]*>(.*?)<\/title>/is', $clean, $m ) ) {
+			$page_title = trim( html_entity_decode( wp_strip_all_tags( $m[1] ), ENT_QUOTES, 'UTF-8' ) );
+		}
+		$page_desc = self::html_meta_description( $clean );
+
+		$min_title = (int) GSO_Settings::get( 'min_meta_title', 30 );
+		$max_title = (int) GSO_Settings::get( 'max_meta_title', 60 );
+		$min_desc  = (int) GSO_Settings::get( 'min_meta_desc', 70 );
+		$max_desc  = (int) GSO_Settings::get( 'max_meta_desc', 160 );
+
+		if ( '' === $page_title ) {
+			GSO_Issues::upsert(
+				$base + array(
+					'issue_type'  => 'missing_meta_title',
+					'severity'    => 'high',
+					'title'       => sprintf( 'نبود عنوان سئو برای «%s»', $title_t ),
+					'description' => 'در HTML نهایی صفحه تگ <title> خالی است.',
+					'suggestion'  => ' یک عنوان سئوی ۳۰ تا ۶۰ کاراکتری با کلیدواژه اصلی تنظیم کن.',
+					'fix_type'    => 'set_meta_title',
+					'fix_payload' => array( 'handler' => 'set_meta_title', 'safe' => true ),
+				)
+			);
+			++$found;
+		} else {
+			GSO_Issues::close_types( $post_id, $post->post_type, array( 'missing_meta_title' ) );
+			if ( GSO_SEO::length( $page_title ) < $min_title || GSO_SEO::length( $page_title ) > $max_title ) {
+				GSO_Issues::upsert(
+					$base + array(
+						'issue_type'  => 'meta_title_length',
+						'severity'    => 'low',
+						'title'       => sprintf( 'طول نامناسب عنوان سئو در «%s»', $title_t ),
+						'description' => sprintf( 'طول عنوان در HTML نهایی %d کاراکتر است؛ بازه مطلوب %d تا %d.', GSO_SEO::length( $page_title ), $min_title, $max_title ),
+						'suggestion'  => ' عنوان را کوتاه/غنی کن و کلیدواژه اصلی را ابتدای آن بگذار.',
+						'fix_type'    => 'set_meta_title',
+						'fix_payload' => array( 'handler' => 'set_meta_title', 'safe' => true, 'current' => $page_title ),
+					)
+				);
+				++$found;
+			} else {
+				GSO_Issues::close_types( $post_id, $post->post_type, array( 'meta_title_length' ) );
+			}
+		}
+
+		if ( '' === $page_desc ) {
+			GSO_Issues::upsert(
+				$base + array(
+					'issue_type'  => 'missing_meta_description',
+					'severity'    => 'high',
+					'title'       => sprintf( 'نبود توضیحات متا برای «%s»', $title_t ),
+					'description' => 'در HTML نهایی صفحه هیچ تگ meta description یا og:description پیدا نشد.',
+					'suggestion'  => ' توضیحات متای ۷۰ تا ۱۶۰ کاراکتری با CTA ملایم تنظیم کن.',
+					'fix_type'    => 'set_meta_description',
+					'fix_payload' => array( 'handler' => 'set_meta_description', 'safe' => true ),
+				)
+			);
+			++$found;
+		} else {
+			GSO_Issues::close_types( $post_id, $post->post_type, array( 'missing_meta_description' ) );
+			if ( GSO_SEO::length( $page_desc ) < $min_desc || GSO_SEO::length( $page_desc ) > $max_desc ) {
+				GSO_Issues::upsert(
+					$base + array(
+						'issue_type'  => 'meta_description_length',
+						'severity'    => 'low',
+						'title'       => sprintf( 'طول نامناسب توضیحات متا در «%s»', $title_t ),
+						'description' => sprintf( 'طول توضیحات در HTML نهایی %d کاراکتر است؛ بازه مطلوب %d تا %d.', GSO_SEO::length( $page_desc ), $min_desc, $max_desc ),
+						'suggestion'  => ' توضیحات را بازنویسی کن تا کامل و بدون بریدگی نمایش داده شود.',
+						'fix_type'    => 'set_meta_description',
+						'fix_payload' => array( 'handler' => 'set_meta_description', 'safe' => true, 'current' => $page_desc ),
+					)
+				);
+				++$found;
+			} else {
+				GSO_Issues::close_types( $post_id, $post->post_type, array( 'meta_description_length' ) );
+			}
+		}
+
+		return $found;
+	}
+
+	/**
+	 * استخراج توضیحات متا از HTML نهایی.
+	 *
+	 * @param string $html خروجی.
+	 * @return string
+	 */
+	private static function html_meta_description( string $html ): string {
+		if ( ! preg_match_all( '/<meta\b[^>]*>/i', $html, $matches ) ) {
+			return '';
+		}
+		foreach ( $matches[0] as $tag ) {
+			$is_desc = preg_match( '/\bname\s*=\s*["\']description["\']/i', $tag )
+				|| preg_match( '/\bproperty\s*=\s*["\']og:description["\']/i', $tag );
+			if ( ! $is_desc ) {
+				continue;
+			}
+			$value = '';
+			if ( preg_match( '/\bcontent\s*=\s*"([^"]*)"/i', $tag, $c ) ) {
+				$value = $c[1];
+			} elseif ( preg_match( "/\\bcontent\\s*=\\s*'([^']*)'/i", $tag, $c ) ) {
+				$value = $c[1];
+			}
+			$value = trim( html_entity_decode( wp_strip_all_tags( $value ), ENT_QUOTES, 'UTF-8' ) );
+			if ( '' !== $value ) {
+				return $value;
+			}
+		}
+		return '';
 	}
 
 	/**
