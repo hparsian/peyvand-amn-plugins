@@ -65,17 +65,27 @@ class GSO_Indexer {
 			return $key;
 		}
 
-		// بازسازی PEM از base64 خام: حذف همهٔ فاصله‌ها و تکه‌تکه‌کردن در ۶۴ کاراکتر.
+		// نامزدهای بازسازی: اگر هدر PEM موجود بود از آن نوع استفاده می‌کنیم،
+		// در غیر این صورت فرض PKCS#8 (و سپس PKCS#1) را امتحان می‌کنیم.
+		$candidates = array();
 		if ( preg_match( '/-----BEGIN ([A-Z ]+PRIVATE KEY)-----/i', $key, $m ) ) {
-			$type = trim( $m[1] );
-			$body = preg_replace( '/-----BEGIN [A-Z ]+PRIVATE KEY-----|-----END [A-Z ]+PRIVATE KEY-----/i', '', $key );
+			$candidates[] = trim( $m[1] );
+		} else {
+			$candidates[] = 'PRIVATE KEY';
+			$candidates[] = 'RSA PRIVATE KEY';
+		}
+
+		foreach ( $candidates as $type ) {
+			$body = $key;
+			$body = preg_replace( '/-----BEGIN [A-Z ]+PRIVATE KEY-----|-----END [A-Z ]+PRIVATE KEY-----/i', '', $body );
 			$body = (string) preg_replace( '/\s+/', '', (string) $body );
-			if ( '' !== $body ) {
-				$chunked = chunk_split( $body, 64, "\n" );
-				$rebuilt  = "-----BEGIN " . $type . "-----\n" . trim( (string) $chunked ) . "\n-----END " . $type . "-----\n";
-				if ( function_exists( 'openssl_pkey_get_private' ) && openssl_pkey_get_private( $rebuilt ) ) {
-					return $rebuilt;
-				}
+			if ( '' === $body ) {
+				continue;
+			}
+			$chunked = chunk_split( $body, 64, "\n" );
+			$rebuilt  = "-----BEGIN " . $type . "-----\n" . trim( (string) $chunked ) . "\n-----END " . $type . "-----\n";
+			if ( function_exists( 'openssl_pkey_get_private' ) && openssl_pkey_get_private( $rebuilt ) ) {
+				return $rebuilt;
 			}
 		}
 
@@ -193,7 +203,7 @@ class GSO_Indexer {
 			while ( false !== ( $e = openssl_error_string() ) ) {
 				$pkey_err .= ( '' !== $pkey_err ? ' | ' : '' ) . $e;
 			}
-			GSO_Logger::log( 'error', 'index.sign', 'openssl_pkey_get_private ناموفق بود.', array( 'openssl_error' => $pkey_err, 'key_len' => strlen( (string) $sa['private_key'] ), 'key_head' => substr( (string) $sa['private_key'], 0, 40 ) ) );
+			GSO_Logger::log( 'error', 'index.sign', 'openssl_pkey_get_private ناموفق بود.', array( 'openssl_error' => $pkey_err, 'key_len' => strlen( (string) $sa['private_key'] ), 'key_head' => substr( (string) $sa['private_key'], 0, 80 ) ) );
 			$msg = 'کلید خصوصی Service Account خوانده نشد (PEM نامعتبر).';
 			if ( '' !== $pkey_err ) {
 				$msg .= ' OpenSSL: ' . $pkey_err;
