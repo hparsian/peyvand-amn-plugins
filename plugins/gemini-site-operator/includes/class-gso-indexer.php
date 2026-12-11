@@ -71,8 +71,6 @@ class GSO_Indexer {
 		$fixed = preg_replace( '/(-----BEGIN [A-Z ]+PRIVATE KEY-----)n/i', "$1\n", $key );
 		$fixed = preg_replace( '/n(-----END [A-Z ]+PRIVATE KEY-----)/i', "\n$1", (string) $fixed );
 		$variants[] = $fixed;
-		// حالت جامع‌تر: هر 'n' را به خط جدید تبدیل (با اعتبارسنجی openssl).
-		$variants[] = str_replace( 'n', "\n", $key );
 		// حالت اصلی.
 		$variants[] = $key;
 
@@ -102,6 +100,10 @@ class GSO_Indexer {
 				$body = (string) preg_replace( '/\s+/', '', (string) $body );
 				if ( $strip_n ) {
 					$body = str_replace( 'n', '', $body );
+					// فقط اگر طول base64 معتبر باشد تلاش می‌کنیم (مضرب ۴).
+					if ( '' === $body || ( strlen( $body ) % 4 ) !== 0 ) {
+						continue;
+					}
 				}
 				if ( '' === $body ) {
 					continue;
