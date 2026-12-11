@@ -529,6 +529,7 @@ class GSO_Auditor {
 	 * @return int تعداد ایراد کشف‌شده.
 	 */
 	public static function audit_post( int $post_id ): int {
+		clean_post_cache( $post_id );
 		$post = get_post( $post_id );
 		if ( ! $post || 'trash' === $post->post_status || wp_is_post_revision( $post_id ) ) {
 			return 0;
@@ -786,6 +787,7 @@ class GSO_Auditor {
 	 * @return int تعداد ایراد.
 	 */
 	public static function audit_html( int $post_id ): int {
+		clean_post_cache( $post_id );
 		$post = get_post( $post_id );
 		if ( ! $post || 'publish' !== $post->post_status || wp_is_post_revision( $post_id ) ) {
 			return 0;

@@ -2,6 +2,7 @@
 
 == تغییرات ==
 
+= 2.3.10 =
 = 2.3.9 =
 * رفع: فاز `html` در چرخهٔ اسکن اجرا نمی‌شد؛ H1 و متا از HTML نهایی سنجیده نمی‌شد و اسکن ۱۵۱ مورد را نبررسی‌شده رها می‌کرد.
 * پایان فاز `posts` حالا به فاز `html` و بعد به `attachments` می‌رود.
@@ -41,7 +42,7 @@ Tags: seo, gemini, ai, audit, content
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 2.3.9
+Stable tag: 2.3.10
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
