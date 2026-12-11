@@ -65,13 +65,21 @@ class GSO_Indexer {
 			return $key;
 		}
 
-		// گاهی خطوط جدید به حرف 'n' تبدیل می‌شوند (وقتی بک‌اسلش در \n حذف شود).
-		// ابتدا مرزهای هدر/پاورقی را تعمیر می‌کنیم و تست می‌کنیم.
+		// حالت ۱: کلید تک‌خطی که خطوط جدیدش (\n) به حرف 'n' تبدیل شده‌اند.
+		// در این حالت 'n'ها جداکنندهٔ خطوط ۶۴-کاراکتری هستند، نه بخشی از base64.
+		// پس به‌جای حذف همهٔ 'n'ها، فقط 'n'هایی را که در مرز ۶۴ کاراکتر قرار دارند حذف می‌کنیم.
+		if ( false === strpos( $key, "\n" ) ) {
+			$repaired = self::repair_n_corrupted_pem( $key );
+			if ( '' !== $repaired && function_exists( 'openssl_pkey_get_private' ) && openssl_pkey_get_private( $repaired ) ) {
+				return $repaired;
+			}
+		}
+
+		// حالت ۲: تعمیر مرزهای هدر/پاورقی (-----...-----n → -----...-----\n).
 		$variants = array();
 		$fixed = preg_replace( '/(-----BEGIN [A-Z ]+PRIVATE KEY-----)n/i', "$1\n", $key );
 		$fixed = preg_replace( '/n(-----END [A-Z ]+PRIVATE KEY-----)/i', "\n$1", (string) $fixed );
 		$variants[] = $fixed;
-		// حالت اصلی.
 		$variants[] = $key;
 
 		foreach ( $variants as $candidate_key ) {
@@ -83,8 +91,7 @@ class GSO_Indexer {
 			}
 		}
 
-		// نامزدهای بازسازی: اگر هدر PEM موجود بود از آن نوع استفاده می‌کنیم،
-		// در غیر این صورت فرض PKCS#8 (و سپس PKCS#1) را امتحان می‌کنیم.
+		// حالت ۳: بازسازی از base64 خام (برای کلیدهای بدون هدر یا با فاصله).
 		$candidates = array();
 		if ( preg_match( '/-----BEGIN ([A-Z ]+PRIVATE KEY)-----/i', $key, $m ) ) {
 			$candidates[] = trim( $m[1] );
@@ -94,30 +101,89 @@ class GSO_Indexer {
 		}
 
 		foreach ( $candidates as $type ) {
-			foreach ( array( false, true ) as $strip_n ) {
-				$body = $key;
-				$body = preg_replace( '/-----BEGIN [A-Z ]+PRIVATE KEY-----|-----END [A-Z ]+PRIVATE KEY-----/i', '', $body );
-				$body = (string) preg_replace( '/\s+/', '', (string) $body );
-				if ( $strip_n ) {
-					$body = str_replace( 'n', '', $body );
-					// فقط اگر طول base64 معتبر باشد تلاش می‌کنیم (مضرب ۴).
-					if ( '' === $body || ( strlen( $body ) % 4 ) !== 0 ) {
-						continue;
-					}
-				}
-				if ( '' === $body ) {
-					continue;
-				}
-				$chunked = chunk_split( $body, 64, "\n" );
-				$rebuilt  = "-----BEGIN " . $type . "-----\n" . trim( (string) $chunked ) . "\n-----END " . $type . "-----\n";
-				if ( function_exists( 'openssl_pkey_get_private' ) && openssl_pkey_get_private( $rebuilt ) ) {
-					return $rebuilt;
-				}
+			$body = $key;
+			$body = preg_replace( '/-----BEGIN [A-Z ]+PRIVATE KEY-----|-----END [A-Z ]+PRIVATE KEY-----/i', '', $body );
+			$body = (string) preg_replace( '/\s+/', '', (string) $body );
+			if ( '' === $body ) {
+				continue;
+			}
+			$chunked = chunk_split( $body, 64, "\n" );
+			$rebuilt  = "-----BEGIN " . $type . "-----\n" . trim( (string) $chunked ) . "\n-----END " . $type . "-----\n";
+			if ( function_exists( 'openssl_pkey_get_private' ) && openssl_pkey_get_private( $rebuilt ) ) {
+				return $rebuilt;
 			}
 		}
 
 		// اگر هیچ‌کدام نشد، بهترین تلاش (تعمیر مرزها) را برگردان.
 		return is_string( $fixed ) && '' !== $fixed ? $fixed : $key;
+	}
+
+	/**
+	 * تعمیر کلیدی که خطوط جدیدش به حرف 'n' تبدیل شده‌اند.
+	 *
+	 * در کلید خراب، هر خط جدید (\n) به 'n' تبدیل شده و کل کلید یک خط شده است.
+	 * جداکنندهٔ خطوط (n) در مرزهای ۶۴-کاراکتری قرار دارد، اما خود base64 هم
+	 * ممکن است حاوی 'n' باشد. پس فقط 'n'هایی را که دقیقاً پس از ۶۴ کاراکتر
+	 * نگه‌داشته‌شده می‌آیند (جداکننده) حذف می‌کنیم، نه همهٔ 'n'ها.
+	 *
+	 * @param string $key کلید خام تک‌خطی.
+	 * @return string PEM بازسازی‌شده یا '' در صورت شکست.
+	 */
+	private static function repair_n_corrupted_pem( string $key ): string {
+		if ( ! preg_match( '/-----BEGIN (.*?)-----/s', $key, $hm ) ) {
+			return '';
+		}
+		$header = $hm[0];
+		if ( ! preg_match( '/-----END (.*?)-----/s', $key, $fm ) ) {
+			return '';
+		}
+		$footer = $fm[0];
+
+		$start = strpos( $key, $header );
+		$end   = strpos( $key, $footer );
+		if ( false === $start || false === $end || $end <= $start ) {
+			return '';
+		}
+		$start += strlen( $header );
+		$between = substr( $key, $start, $end - $start );
+
+		// یک جداکنندهٔ 'n' در ابتدا و انتها (پس از هدر و قبل از پاورقی).
+		if ( '' !== $between && 'n' === $between[0] ) {
+			$between = substr( $between, 1 );
+		}
+		if ( '' !== $between && 'n' === substr( $between, -1 ) ) {
+			$between = substr( $between, 0, -1 );
+		}
+
+		$recon = '';
+		$i     = 0;
+		$kept  = 0;
+		$len   = strlen( $between );
+		while ( $i < $len ) {
+			if ( 64 === $kept ) {
+				if ( $i < $len && 'n' === $between[ $i ] ) {
+					$i++;
+					$kept = 0;
+					continue;
+				}
+				// جداکنندهٔ مورد انتظار نیست؛ متوقف می‌شویم.
+				break;
+			}
+			$recon .= $between[ $i ];
+			$i++;
+			$kept++;
+		}
+
+		if ( '' === $recon ) {
+			return '';
+		}
+
+		$lines = array( $header );
+		for ( $j = 0; $j < strlen( $recon ); $j += 64 ) {
+			$lines[] = substr( $recon, $j, 64 );
+		}
+		$lines[] = $footer;
+		return implode( "\n", $lines ) . "\n";
 	}
 
 	/**
