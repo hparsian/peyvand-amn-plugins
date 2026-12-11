@@ -75,6 +75,7 @@ class GSO_Head {
 
 		$html = (string) ob_get_clean();
 		$html = self::dedupe( $html );
+		$html = self::ensure_archive_description( $html );
 
 		echo $html; // phpcs:ignore WordPress.Security.EscapeOutput -- خروجی همان head وردپرس است.
 	}
@@ -104,6 +105,87 @@ class GSO_Head {
 		}
 
 		return $html;
+	}
+
+	/**
+	 * افزودن توضیح متا به آرشیو دسته/برچسب وقتی هیچ تگی نیست.
+	 *
+	 * افزونهٔ سئو برای آرشیوی که توضیح ندارد تگی نمی‌سازد. اینجا یکی می‌سازیم.
+	 *
+	 * @param string $html خروجی head.
+	 * @return string
+	 */
+	public static function ensure_archive_description( string $html ): string {
+		if ( ! apply_filters( 'gso_archive_meta_description', true ) ) {
+			return $html;
+		}
+
+		/**
+		 * آیا head تگ description دارد؟
+		 *
+		 * @var string $html
+		 */
+		if ( preg_match( '#<meta\b[^>]*\bname\s*=\s*(["\'])description\1#i', $html ) ) {
+			return $html;
+		}
+
+		$desc = self::archive_description();
+		if ( '' === $desc ) {
+			return $html;
+		}
+
+		$tag = '<meta name="description" content="' . esc_attr( $desc ) . '" />' . "\n";
+
+		if ( false !== stripos( $html, '</head>' ) ) {
+			return preg_replace( '#</head>#i', $tag . '</head>', $html, 1 );
+		}
+
+		return $html . $tag;
+	}
+
+	/**
+	 * توضیح متای آرشیو جاری.
+	 *
+	 * ترتیب: متای ذخیره‌شده، توضیح خود دسته، متن ساخته‌شده.
+	 *
+	 * @return string
+	 */
+	private static function archive_description(): string {
+		if ( ! is_category() && ! is_tag() && ! is_tax() ) {
+			return '';
+		}
+
+		$term = get_queried_object();
+		if ( ! $term instanceof WP_Term ) {
+			return '';
+		}
+
+		$stored = trim( (string) get_term_meta( $term->term_id, GSO_SEO::FALLBACK_DESC, true ) );
+		if ( '' !== $stored ) {
+			return $stored;
+		}
+
+		$plugin_key = GSO_SEO::write_key( 'desc' );
+		if ( GSO_SEO::FALLBACK_DESC !== $plugin_key ) {
+			$stored = trim( (string) get_term_meta( $term->term_id, $plugin_key, true ) );
+			if ( '' !== $stored ) {
+				return $stored;
+			}
+		}
+
+		$text = trim( (string) preg_replace( '/\s+/u', ' ', wp_strip_all_tags( (string) term_description( $term ) ) ) );
+		$len  = function_exists( 'mb_strlen' ) ? mb_strlen( $text ) : strlen( $text );
+		if ( $len >= 40 ) {
+			if ( $len > 160 ) {
+				$text = ( function_exists( 'mb_substr' ) ? mb_substr( $text, 0, 157 ) : substr( $text, 0, 157 ) ) . '…';
+			}
+			return $text;
+		}
+
+		return sprintf(
+			'%s — مشاوره تخصصی آنلاین و تلفنی در کلینیک روان‌شناسی پیوند امن با مهناز خوینی، زوج‌درمانگر. رزرو جلسهٔ محرمانه.',
+			(string) $term->name
+		);
 	}
 
 	/**

@@ -1,5 +1,14 @@
 # تغییرات Gemini Site Operator
 
+## 2.3.5
+
+### توضیح متا برای آرشیو دسته‌ها
+- **مشکل:** آرشیو دسته‌هایی که توضیح خالی داشتند هیچ تگ `meta description` نداشتند؛ Rank Math برای آن‌ها تگی نمی‌سازد (نمونه: `/individual-counseling/` و `/premarital-counseling-2/`).
+- **رفع:** `GSO_Head` در پایان بافر `wp_head` بررسی می‌کند اگر هیچ تگ description نبود و صفحه آرشیو دسته/برچسب بود، یک تگ می‌سازد. منبع به ترتیب: متای ذخیره‌شده `_gso_meta_description`، کلید افزونهٔ سئو، توضیح خود دسته (کوتاه‌شده تا ۱۶۰ کاراکتر)، و در آخر متن ساخته‌شده از نام دسته.
+- فیلتر خاموش‌کننده: `gso_archive_meta_description`.
+- **مسیرهای تازه:** `GET /bridge/terms?taxonomy=category` فهرست دسته‌ها با `meta_description` و توضیح فعلی را می‌دهد. `POST /bridge/terms/{id}` با `{"meta_description":"…"}` متا را در `rank_math_description` و `_gso_meta_description` می‌نویسد و متن دیده‌شدهٔ صفحه را تغییر نمی‌دهد.
+- `GSO_VERSION` از 2.3.4 به 2.3.5. بدون تغییر اسکیما.
+
 ## 2.3.4
 
 ### حذف تگ تکراری meta description

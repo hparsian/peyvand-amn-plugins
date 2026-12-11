@@ -238,6 +238,26 @@ class GSO_Bridge {
 
 		register_rest_route(
 			self::NS,
+			'/bridge/terms',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'terms_index' ),
+				'permission_callback' => $read,
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/bridge/terms/(?P<id>\d+)',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'term_update' ),
+				'permission_callback' => $write,
+			)
+		);
+
+		register_rest_route(
+			self::NS,
 			'/bridge/redirects',
 			array(
 				array(
@@ -861,6 +881,84 @@ class GSO_Bridge {
 			'id'      => $post_id,
 			'noindex' => $noindex,
 			'robots'  => array_values( array_unique( $robots ) ),
+		);
+	}
+
+	/**
+	 * فهرست دسته‌ها/تاکسونومی‌ها با توضیح متای فعلی.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return array
+	 */
+	public static function terms_index( WP_REST_Request $request ): array {
+		$taxonomy = sanitize_key( (string) ( $request->get_param( 'taxonomy' ) ?: 'category' ) );
+		if ( ! taxonomy_exists( $taxonomy ) ) {
+			return array( 'taxonomy' => $taxonomy, 'terms' => array() );
+		}
+
+		$terms = get_terms(
+			array(
+				'taxonomy'   => $taxonomy,
+				'hide_empty' => false,
+				'number'     => 500,
+				'orderby'    => 'name',
+			)
+		);
+		if ( is_wp_error( $terms ) ) {
+			return array( 'taxonomy' => $taxonomy, 'terms' => array() );
+		}
+
+		$out = array();
+		foreach ( $terms as $term ) {
+			$link  = get_term_link( $term );
+			$out[] = array(
+				'id'               => (int) $term->term_id,
+				'name'             => (string) $term->name,
+				'slug'             => (string) $term->slug,
+				'count'            => (int) $term->count,
+				'link'             => is_wp_error( $link ) ? '' : (string) $link,
+				'meta_description' => trim( (string) get_term_meta( $term->term_id, GSO_SEO::FALLBACK_DESC, true ) ),
+				'term_description' => trim( wp_strip_all_tags( (string) $term->description ) ),
+			);
+		}
+
+		return array( 'taxonomy' => $taxonomy, 'terms' => $out );
+	}
+
+	/**
+	 * نوشتن توضیح متای یک دسته (بدون تغییر متن دیده‌شدهٔ صفحه).
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return array|WP_Error
+	 */
+	public static function term_update( WP_REST_Request $request ) {
+		$term_id = absint( $request['id'] );
+		$term    = get_term( $term_id );
+
+		if ( ! $term || is_wp_error( $term ) ) {
+			return new WP_Error( 'gso_bridge_term_missing', 'دسته پیدا نشد.', array( 'status' => 404 ) );
+		}
+		if ( ! current_user_can( 'manage_categories' ) ) {
+			return new WP_Error( 'gso_bridge_cap', 'اجازهٔ ویرایش دسته را ندارید.', array( 'status' => 403 ) );
+		}
+
+		$desc = $request->get_param( 'meta_description' );
+		if ( null === $desc ) {
+			return new WP_Error( 'gso_bridge_term_meta', 'پارامتر meta_description لازم است.', array( 'status' => 400 ) );
+		}
+
+		$desc = trim( sanitize_textarea_field( (string) $desc ) );
+		update_term_meta( $term_id, GSO_SEO::write_key( 'desc' ), $desc );
+		update_term_meta( $term_id, GSO_SEO::FALLBACK_DESC, $desc );
+
+		self::record( 'bridge.term_update', sprintf( 'توضیح متای دسته #%d نوشته شد.', $term_id ), array( 'term_id' => $term_id ) );
+
+		$link = get_term_link( $term );
+
+		return array(
+			'id'               => $term_id,
+			'meta_description' => $desc,
+			'link'             => is_wp_error( $link ) ? '' : (string) $link,
 		);
 	}
 
