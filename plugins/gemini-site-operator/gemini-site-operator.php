@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Gemini Site Operator — اپراتور هوشمند کل سایت
  * Description: اپراتور هوشمند و ناظر دائمی وردپرس: ممیزی کل سایت، صف اولویت‌بندی، اصلاح گام‌به‌گام یا دسته‌ای با پیش‌نمایش، Snapshot و بازگشت، تولید محتوا/متا/Alt/CSS و پایش رویدادمحور و دوره‌ای — متصل مستقیم و امن به Gemini API با کلید شخصی.
- * Version: 2.3.18
+ * Version: 2.4.0
  * Requires at least: 6.6
  * Requires PHP: 8.1
  * Tested up to: 7.1
@@ -47,7 +47,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'GSO_VERSION', '2.3.18' );
+define( 'GSO_VERSION', '2.4.0' );
 define( 'GSO_FILE', __FILE__ );
 define( 'GSO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GSO_URL', plugin_dir_url( __FILE__ ) );
@@ -89,6 +89,7 @@ require_once GSO_DIR . 'includes/class-gso-updater.php';
 require_once GSO_DIR . 'includes/trait-gso-admin-pages.php';
 require_once GSO_DIR . 'includes/trait-gso-admin-ajax.php';
 require_once GSO_DIR . 'includes/class-gso-admin.php';
+require_once GSO_DIR . 'includes/class-gso-support.php';
 
 // بازه کران اختصاصی باید پیش از زمان‌بندی فعال‌سازی ثبت شود.
 add_filter( 'cron_schedules', array( 'GSO_Queue', 'schedules' ) );
@@ -101,6 +102,7 @@ function gso_bootstrap(): void {
 
 	GSO_Install::maybe_upgrade();
 	GSO_Admin::init();
+	add_action( 'admin_menu', [ GSO_Support::class, 'menu' ], 20 );
 	GSO_Queue::init();
 	GSO_Watcher::init();
 	GSO_Indexer::init();
