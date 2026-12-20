@@ -1,6 +1,6 @@
 /* ============================================================
    پیوند امن — توکن‌های طراحی مشترک اکوسیستم (tokens.css)
-   نسخه: 2.0.0 — هم‌تراز با پالت «Calm Intelligence»
+   نسخه: 2.1.0 — هم‌تراز با پالت «Luxury Calm» بازطراحی Peyvandamn.ir (۲۰۲۶-۱۲-۲۱)
 
    همه‌ی افزونه‌های رابط‌کاربری اکوسیستم (آزمون‌ها، فرم تماس، پرونده،
    پنل مراجعان، پیامک، ایمیل، دو‌مرحله‌ای، نویسنده و...) از همین
@@ -9,14 +9,14 @@
 
 :root {
     /* رنگ اصلی برند: سبز جنگلی عمیق (Calm Intelligence) */
-    --pivand-primary:       #344A42;
-    --pivand-primary-dark:  #26382F;
-    --pivand-primary-light: #8FAE9B;
-    --pivand-primary-bg:    #E4ECE7;
+    --pivand-primary:       #123C33;
+    --pivand-primary-dark:  #0B2B24;
+    --pivand-primary-light: #C6A15B;
+    --pivand-primary-bg:    #E7EFEA;
 
     /* رنگ ثانویه: مریم‌گلی آرامش‌بخش، برای تاکید و خط رابط */
-    --pivand-accent:        #6E9182;
-    --pivand-accent-bg:     #E7EEE8;
+    --pivand-accent:        #A9824A;
+    --pivand-accent-bg:     #F3E6DE;
 
     /* رنگ‌های وضعیت (مشترک بین همه‌ی افزونه‌ها) */
     --pivand-success:       #366346;
@@ -25,26 +25,26 @@
     --pivand-info:          #406172;
 
     /* متن و سطح */
-    --pivand-ink:           #292D2A;
-    --pivand-ink-mid:       #5C615D;
-    --pivand-ink-soft:      #737872;
-    --pivand-border:        #DCD5C9;
-    --pivand-border-soft:   #E8E2D8;
-    --pivand-surface:       #F4F1EC;
-    --pivand-white:         #FCFBF8;
+    --pivand-ink:           #26332F;
+    --pivand-ink-mid:       #5F6E67;
+    --pivand-ink-soft:      #6B7670;
+    --pivand-border:        #E3D5C3;
+    --pivand-border-soft:   #EDE2D2;
+    --pivand-surface:       #F7F1E8;
+    --pivand-white:         #FFFDF8;
 
     /* هندسه */
-    --pivand-radius-lg:     18px;
+    --pivand-radius-lg:     20px;
     --pivand-radius:        14px;
     --pivand-radius-sm:     10px;
 
     /* سایه (گرم و کنترل‌شده) */
-    --pivand-shadow-sm:     0 1px 2px rgba(41, 45, 42, 0.04);
-    --pivand-shadow:        0 1px 2px rgba(41, 45, 42, 0.04), 0 8px 20px -10px rgba(41, 45, 42, 0.12);
-    --pivand-shadow-lg:     0 2px 6px rgba(41, 45, 42, 0.05), 0 18px 40px -14px rgba(41, 45, 42, 0.18);
+    --pivand-shadow-sm:     0 1px 2px rgba(11, 43, 36, 0.04);
+    --pivand-shadow:        0 1px 2px rgba(11, 43, 36, 0.04), 0 8px 20px -10px rgba(11, 43, 36, 0.12);
+    --pivand-shadow-lg:     0 2px 6px rgba(11, 43, 36, 0.05), 0 18px 40px -14px rgba(11, 43, 36, 0.18);
 
     /* نسخه‌ی میانی سبز برند */
-    --pivand-primary-mid:   #6E9182;
+    --pivand-primary-mid:   #A9824A;
 
     /* پس‌زمینه‌های ملایم وضعیت */
     --pivand-danger-bg:     #F7E9E5;
@@ -68,8 +68,8 @@
     --pivand-font-latin:    'IBM Plex Sans Arabic', 'Vazirmatn', system-ui, sans-serif;
 
     /* حلقه‌ی فوکوس مشترک */
-    --pivand-focus-color:   #2F6B57;
+    --pivand-focus-color:   #123C33;
     --pivand-focus-outline: 2px solid var(--pivand-focus-color);
     --pivand-focus-offset:  2px;
-    --pivand-focus-shadow:  0 0 0 3px rgba(47, 107, 87, 0.22);
+    --pivand-focus-shadow:  0 0 0 3px rgba(198, 161, 91, 0.38);
 }
