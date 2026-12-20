@@ -7,7 +7,7 @@
 | افزونه | نسخه | نقش |
 |---|---|---|
 | [`gemini-site-operator`](plugins/gemini-site-operator) | 2.2.5 | ممیزی کل سایت، اصلاح خودکار، کمپین ۳۰ روزهٔ بدون اپراتور، اولویت بر پایهٔ ترافیک Search Console، پایش سلامت زمان‌بندی و حالت سایه |
-| [`pivand-amn-core`](plugins/pivand-amn-core) | 1.10.0 | هستهٔ مشترک، رمزنگاری، جدول‌ها، سلامت سیستم |
+| [`pivand-amn-core`](plugins/pivand-amn-core) | 1.10.2 | هستهٔ مشترک، رمزنگاری، جدول‌ها، سلامت سیستم |
 | [`pivand-amn-case-file`](plugins/pivand-amn-case-file) | 1.17.1 | پروندهٔ مراجعین و فایل‌های رمزنگاری‌شده |
 | [`pivand-amn-client-portal`](plugins/pivand-amn-client-portal) | 1.14.1 | پنل مراجعان |
 | [`pivand-amn-quiz-enterprise`](plugins/pivand-amn-quiz-enterprise) | 3.9.1 | آزمون‌های روان‌سنجی و گزارش‌ها |
@@ -17,7 +17,7 @@
 | [`pivand-amn-smtp-mailer`](plugins/pivand-amn-smtp-mailer) | 1.5.8 | ارسال ایمیل SMTP |
 | [`pivand-amn-2fa`](plugins/pivand-amn-2fa) | 1.4.0 | احراز دومرحله‌ای ادمین |
 | [`payvand-contact`](plugins/payvand-contact) | 1.4.6 | فرم ارتباط سریع |
-| [`payvand-amn-ui-kit`](plugins/payvand-amn-ui-kit) | 2.0.1 | کیت رابط کاربری مشترک |
+| [`payvand-amn-ui-kit`](plugins/payvand-amn-ui-kit) | 2.0.2 | کیت رابط کاربری مشترک |
 | [`piwand-daily-feed`](plugins/piwand-daily-feed) | 1.1.7 | فید محتوای روزانه |
 
 ## Gemini Site Operator 2.0 — کمپین خودکار ۳۰ روزه

@@ -1,54 +1,53 @@
 /* ============================================================
    پیوند امن — کیت رابط کاربری · توکن‌های طراحی (tokens.css)
-   نسخه ۲.۱.۰ — «Calm Intelligence»
+   نسخه ۲.۲.۰ — «Luxury Calm» (هم‌خانواده با بازطراحی Peyvandamn.ir، ۲۰۲۶-۱۲-۲۱)
 
    تنها منبع رنگ/فاصله/شعاع/سایه/تایپ در اکوسیستم. هیچ کامپوننتی رنگ
    هاردکد ندارد. همهٔ نام‌ها با پیشوند --pui- هستند و در :root تعریف
    می‌شوند تا با افزونه‌های قدیمی (--pivand-*) تداخل نکنند.
 
-   کنتراست‌های اندازه‌گیری‌شده (WCAG 2.1) روی #F4F1EC / #FCFBF8:
-     #292D2A متن اصلی            12.40 / 13.50   AAA
-     #344A42 سبز برند              8.46 /  9.21   AAA
-     #5C615D متن ثانویه            5.61 /  6.11   AA
-     #2F5D4C پیوند                  —   /  7.27   AAA
-     #2F6B57 حلقهٔ فوکوس            5.55 /  6.04   AA
-     #8FAE9B سبز آرامش‌بخش         —   /  3.95   فقط تزئین/آیکون ≥۲۴px
-     #DCD5C9 مرز                   1.41           فقط مرز ساختاری
+   کنتراست‌های اندازه‌گیری‌شده (WCAG 2.1) روی #F7F1E8 / #FFFDF8:
+     #26332F متن اصلی            11.71 / 12.94   AAA
+     #123C33 سبز عمیق برند       10.87 / 12.01   AAA
+     #5F6E67 متن ثانویه           4.78 /  5.28   AA
+     #123C33 پیوند/فوکوس        10.87 / 12.01   AAA
+     #C6A15B طلایی مات            2.16 /  2.39   فقط تزئین/خط روی سبز تیره (5.03)
+     #A9824A طلایی تیره (خط تأکید) 3.13 /  3.46   فقط مرز/آیکون بزرگ
    ============================================================ */
 
 :root {
     /* ── برند ───────────────────────────────────────────── */
-    --pui-sand:        #C9BBA8;
-    --pui-cream:       #F4F1EC;
-    --pui-brown:       #4A433B;
-    --pui-gold:        #B99B6A;
+    --pui-sand:        #D8B4A6;
+    --pui-cream:       #F7F1E8;
+    --pui-brown:       #0B2B24;
+    --pui-gold:        #C6A15B;
 
     /* ── نقش‌ها (Light) ─────────────────────────────────── */
-    --pui-bg:          #F4F1EC;
-    --pui-surface:     #FCFBF8;
-    --pui-surface-2:   #F8F4EE;
-    --pui-surface-3:   #EFEAE2;
-    --pui-border:      #DCD5C9;
-    --pui-border-soft: #E8E2D8;
-    --pui-border-strong: #C8BFB0;
-    --pui-text:        #292D2A;
-    --pui-text-muted:  #5C615D;
-    --pui-text-soft:   #737872;
-    --pui-primary:     #344A42;
-    --pui-primary-hover: #26382F;
-    --pui-primary-soft: #E4ECE7;
-    --pui-on-primary:  #F6F3EC;
-    --pui-accent:      #8FAE9B;
-    --pui-accent-soft: #E7EEE8;
-    --pui-accent-line: #6E9182;
+    --pui-bg:          #F7F1E8;
+    --pui-surface:     #FFFDF8;
+    --pui-surface-2:   #FBF6EE;
+    --pui-surface-3:   #F1E7D8;
+    --pui-border:      #E3D5C3;
+    --pui-border-soft: #EDE2D2;
+    --pui-border-strong: #CDB894;
+    --pui-text:        #26332F;
+    --pui-text-muted:  #5F6E67;
+    --pui-text-soft:   #6B7670;
+    --pui-primary:     #123C33;
+    --pui-primary-hover: #0B2B24;
+    --pui-primary-soft: #E7EFEA;
+    --pui-on-primary:  #F7F1E8;
+    --pui-accent:      #C6A15B;
+    --pui-accent-soft: #F3E6DE;
+    --pui-accent-line: #A9824A;
 
     /* ── نقش‌های تکمیلی ─────────────────────────────────── */
-    --pui-focus:       #2F6B57;   /* حلقهٔ فوکوس — 5.55:1 روی bg */
-    --pui-link:        #2F5D4C;   /* پیوند متنی — 7.27:1 روی surface */
+    --pui-focus:       #123C33;   /* حلقهٔ فوکوس — 10.87:1 روی bg */
+    --pui-link:        #123C33;   /* پیوند متنی — 12.01:1 روی surface */
     --pui-overlay:     rgba(24, 30, 27, .52);
-    --pui-glass:       rgba(252, 251, 248, .88);
-    --pui-disabled:    #E9E3DA;
-    --pui-skeleton:    #EDE7DD;
+    --pui-glass:       rgba(255, 253, 248, .88);
+    --pui-disabled:    #EDE4D6;
+    --pui-skeleton:    #F0E7D9;
     --pui-scrim:       rgba(20, 26, 23, .40);
 
     /* ── وضعیت ──────────────────────────────────────────── */
@@ -62,10 +61,10 @@
     --pui-info-bg:     #E8EEF2;
 
     /* ── سایه (تک‌لایه و کنترل‌شده) ────────────────────── */
-    --pui-shadow-sm: 0 1px 2px rgba(41, 45, 42, .04);
-    --pui-shadow:    0 1px 2px rgba(41, 45, 42, .04), 0 8px 20px -10px rgba(41, 45, 42, .12);
-    --pui-shadow-lg: 0 2px 6px rgba(41, 45, 42, .05), 0 18px 40px -14px rgba(41, 45, 42, .18);
-    --pui-ring:      0 0 0 3px rgba(47, 107, 87, .22);
+    --pui-shadow-sm: 0 1px 2px rgba(11, 43, 36, .05);
+    --pui-shadow:    0 1px 2px rgba(11, 43, 36, .05), 0 10px 24px -12px rgba(11, 43, 36, .16);
+    --pui-shadow-lg: 0 2px 6px rgba(11, 43, 36, .06), 0 22px 44px -16px rgba(11, 43, 36, .22);
+    --pui-ring:      0 0 0 3px rgba(198, 161, 91, .38);
 
     /* ── فاصله (مقیاس ۴px) ─────────────────────────────── */
     --pui-s1: 4px;
@@ -85,7 +84,7 @@
     --pui-r-md: 12px;
     --pui-r-lg: 16px;
     --pui-r-xl: 22px;
-    --pui-r-card: 16px;
+    --pui-r-card: 20px;
     --pui-r-corner: 4px;       /* گوشهٔ کوچک — امضای بصری برند */
     --pui-r-full: 999px;
 
@@ -125,23 +124,23 @@
 
 /* ── حالت تاریک ────────────────────────────────────────── */
 [data-pui-theme="dark"] {
-    --pui-bg:          #151916;
-    --pui-surface:     #1D221E;
+    --pui-bg:          #0B2B24;
+    --pui-surface:     #123C33;
     --pui-surface-2:   #232924;
     --pui-surface-3:   #2B322C;
     --pui-border:      #39423A;
     --pui-border-soft: #2D352E;
     --pui-border-strong: #4B564D;
-    --pui-text:        #F1EDE5;
+    --pui-text:        #F7F1E8;
     --pui-text-muted:  #BCC4BB;
     --pui-text-soft:   #97A096;
     --pui-primary:     #A9C7B6;
     --pui-primary-hover: #C0D8C9;
     --pui-primary-soft: #243229;
     --pui-on-primary:  #151916;
-    --pui-accent:      #8FAE9B;
+    --pui-accent:      #C6A15B;
     --pui-accent-soft: #233029;
-    --pui-accent-line: #5D7C6B;
+    --pui-accent-line: #C6A15B;
 
     --pui-focus:       #A9C7B6;
     --pui-link:        #B6D2C1;
