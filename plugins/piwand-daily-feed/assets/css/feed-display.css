@@ -34,8 +34,8 @@
    CARD — base styles
    ============================================================ */
 .pwdf-card {
-    background: var(--pivand-white, #FCFBF8);
-    border: 1px solid var(--pivand-border, #DCD5C9);
+    background: var(--pivand-white, #FFFDF8);
+    border: 1px solid var(--pivand-border, #E3D5C3);
     overflow: hidden;
     position: relative;
     display: flex;
@@ -58,7 +58,7 @@
 
 /* Today highlight crisp border (static, no continuous pulse) */
 .pwdf-card.pwdf-today {
-    outline: 1.5px solid var(--pwdf-accent, var(--pivand-primary, #344A42));
+    outline: 1.5px solid var(--pwdf-accent, var(--pivand-primary, #123C33));
     outline-offset: 2px;
 }
 
@@ -132,7 +132,7 @@
 .pwdf-quote {
     font-size: 15px;
     line-height: 2;
-    color: var(--pivand-ink-mid, #585F5A);
+    color: var(--pivand-ink-mid, #5F6E67);
     border-inline-start: 2px solid;     /* subtle 2px editorial quote rule, color set inline */
     padding-inline-start: 14px;
     font-style: normal;
@@ -151,7 +151,7 @@
     display: flex;
     gap: 8px;
     padding: 8px 16px 14px;
-    border-top: 1px solid var(--pivand-border-soft, #E8E2D8);
+    border-top: 1px solid var(--pivand-border-soft, #EDE2D2);
 }
 
 .pwdf-btn {
@@ -171,7 +171,7 @@
     filter: brightness(0.92);
 }
 .pwdf-btn:focus-visible {
-    outline: var(--pivand-focus-outline, 2px solid #344A42);
+    outline: var(--pivand-focus-outline, 2px solid #123C33);
     outline-offset: var(--pivand-focus-offset, 2px);
 }
 
@@ -179,9 +179,9 @@
  * BUG-4 FIX: استفاده از --pwdf-accent CSS variable به جای currentColor
  */
 .pwdf-save.pwdf-saved {
-    background: var(--pwdf-accent, var(--pivand-primary, #344A42));
+    background: var(--pwdf-accent, var(--pivand-primary, #123C33));
     color: #FBF9F5 !important;
-    border-color: var(--pwdf-accent, var(--pivand-primary, #344A42));
+    border-color: var(--pwdf-accent, var(--pivand-primary, #123C33));
 }
 
 /* ============================================================
@@ -221,15 +221,15 @@
 
 .pwdf-prev,
 .pwdf-next {
-    background: var(--pivand-white, #FCFBF8);
-    border: 1px solid var(--pivand-border, #DCD5C9);
+    background: var(--pivand-white, #FFFDF8);
+    border: 1px solid var(--pivand-border, #E3D5C3);
     border-radius: 50%;
     width: 34px;
     height: 34px;
     font-size: 18px;
     line-height: 1;
     cursor: pointer;
-    color: var(--pivand-ink-mid, #585F5A);
+    color: var(--pivand-ink-mid, #5F6E67);
     transition: border-color 0.2s, color 0.2s, background 0.2s;
     display: flex;
     align-items: center;
@@ -237,9 +237,9 @@
 }
 .pwdf-prev:hover,
 .pwdf-next:hover {
-    border-color: var(--pivand-primary, #344A42);
-    color: var(--pivand-primary, #344A42);
-    background: var(--pivand-primary-bg, #E4ECE7);
+    border-color: var(--pivand-primary, #123C33);
+    color: var(--pivand-primary, #123C33);
+    background: var(--pivand-primary-bg, #E7EFEA);
 }
 
 .pwdf-dots {
@@ -250,14 +250,14 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--pivand-border, #DCD5C9);
+    background: var(--pivand-border, #E3D5C3);
     cursor: pointer;
     transition: background 0.2s, transform 0.2s;
     border: none;
     padding: 0;
 }
 .pwdf-dot.active {
-    background: var(--pivand-primary, #344A42);
+    background: var(--pivand-primary, #123C33);
     transform: scale(1.3);
 }
 

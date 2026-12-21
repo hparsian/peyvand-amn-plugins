@@ -766,7 +766,7 @@ window.addEventListener('unhandledrejection', function(e) {
                         // ── taxonomy ───────────────────────────────
                         if ( d.taxonomy && ( d.taxonomy.category || ( d.taxonomy.tags && d.taxonomy.tags.length ) ) ) {
                             var taxHtml = '<div style="display:flex;flex-wrap:wrap;gap:6px;font-size:12px">';
-                            if ( d.taxonomy.category ) taxHtml += '<span style="background:#eff6ff;color:#2563eb;border-radius:12px;padding:2px 10px">📁 ' + escapeHtml( d.taxonomy.category ) + '</span>';
+                            if ( d.taxonomy.category ) taxHtml += '<span style="background:#E7EFEA;color:#123C33;border-radius:12px;padding:2px 10px">📁 ' + escapeHtml( d.taxonomy.category ) + '</span>';
                             if ( d.taxonomy.tags && d.taxonomy.tags.length ) {
                                 $.each( d.taxonomy.tags, function( i, t ) {
                                     taxHtml += '<span style="background:#f0fdf4;color:#16a34a;border-radius:12px;padding:2px 10px">🔖 ' + escapeHtml( t ) + '</span>';

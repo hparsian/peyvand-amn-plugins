@@ -7,8 +7,8 @@
 .zdp-admin {
     /* از این نسخه: از توکن‌های مشترک اکوسیستم (--pivand-*) می‌خواند تا با
        بقیه‌ی داشبوردهای ادمین یکپارچه باشد. */
-    --zda-teal:       var(--pivand-primary, #0f766e);
-    --zda-teal-light: var(--pivand-primary-light, #14b8a6);
+    --zda-teal:       var(--pivand-primary, #123C33);
+    --zda-teal-light: var(--pivand-primary-light, #C6A15B);
     --zda-teal-bg:    var(--pivand-primary-bg, #f0fdfa);
     --zda-ink:        var(--pivand-ink, #1e293b);
     --zda-mid:        var(--pivand-ink-mid, #475569);

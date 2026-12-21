@@ -13,20 +13,20 @@
    ============================================================ */
 
 .zdp-panel-shell {
-    --pui-bg: #F4F1EC;
-    --pui-surface: #FCFBF8;
-    --pui-surface-2: #F8F4EE;
-    --pui-surface-3: #EFEAE2;
-    --pui-text: #292D2A;
+    --pui-bg: #F7F1E8;
+    --pui-surface: #FFFDF8;
+    --pui-surface-2: #FBF6EE;
+    --pui-surface-3: #F1E7D8;
+    --pui-text: #26332F;
     --pui-text-soft: #4A504B;
-    --pui-text-muted: #5C615D;
-    --pui-border: #DCD5C9;
-    --pui-border-soft: #E8E2D8;
-    --pui-primary: #344A42;
-    --pui-on-primary: #F6F3EC;
-    --pui-accent: #6E9182;
-    --pui-accent-soft: #E4ECE7;
-    --pui-accent-line: #6E9182;
+    --pui-text-muted: #5F6E67;
+    --pui-border: #E3D5C3;
+    --pui-border-soft: #EDE2D2;
+    --pui-primary: #123C33;
+    --pui-on-primary: #F7F1E8;
+    --pui-accent: #C6A15B;
+    --pui-accent-soft: #E7EFEA;
+    --pui-accent-line: #A9824A;
     --pui-danger: #96362A;
     --pui-danger-soft: #F7E9E5;
     --pui-success: #366346;
@@ -49,22 +49,22 @@
     --pui-shadow-lg: 0 14px 36px -20px rgba(41, 45, 42, .22);
     --pui-font: Vazirmatn, Tahoma, Arial, sans-serif;
 
-    --zdp-teal: #344A42;
-    --zdp-teal-dark: #26382F;
-    --zdp-teal-light: #6E9182;
+    --zdp-teal: #123C33;
+    --zdp-teal-dark: #0B2B24;
+    --zdp-teal-light: #C6A15B;
     --zdp-teal-mid: #3F6B4F;
-    --zdp-teal-bg: #E4ECE7;
-    --zdp-indigo: #3A5A6E;
+    --zdp-teal-bg: #E7EFEA;
+    --zdp-indigo: #406172;
     --zdp-rose: #96362A;
     --zdp-green: #366346;
     --zdp-amber: #855615;
-    --zdp-ink: #292D2A;
+    --zdp-ink: #26332F;
     --zdp-mid: #4A504B;
-    --zdp-soft: #5C615D;
-    --zdp-border: #DCD5C9;
-    --zdp-border-soft: #E8E2D8;
-    --zdp-surface: #F8F4EE;
-    --zdp-white: #FCFBF8;
+    --zdp-soft: #5F6E67;
+    --zdp-border: #E3D5C3;
+    --zdp-border-soft: #EDE2D2;
+    --zdp-surface: #FBF6EE;
+    --zdp-white: #FFFDF8;
     --zdp-radius: 14px;
     --zdp-radius-lg: 18px;
     --zdp-radius-sm: 10px;
@@ -83,9 +83,9 @@
 
 body.zdp-panel-blank {
     background:
-        radial-gradient(900px 380px at 88% -12%, rgba(110, 145, 130, .14), transparent 62%),
-        radial-gradient(700px 340px at 0% 108%, rgba(52, 74, 66, .08), transparent 60%),
-        var(--pui-bg, #F4F1EC);
+        radial-gradient(900px 380px at 88% -12%, rgba(198, 161, 91, .14), transparent 62%),
+        radial-gradient(700px 340px at 0% 108%, rgba(18, 60, 51, .08), transparent 60%),
+        var(--pui-bg, #F7F1E8);
 }
 
 /* ── نوار بالا ─────────────────────────────────────────────── */

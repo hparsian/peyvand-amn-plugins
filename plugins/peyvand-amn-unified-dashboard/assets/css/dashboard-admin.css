@@ -7,21 +7,21 @@
 
 .pas-dashboard {
 	/* رنگ و سطح (Calm Intelligence) */
-	--pas-bg: #F4F1EC;
-	--pas-bg-soft: #EFEAE2;
-	--pas-card: #FCFBF8;
-	--pas-ink: #292D2A;
+	--pas-bg: #F7F1E8;
+	--pas-bg-soft: #F1E7D8;
+	--pas-card: #FFFDF8;
+	--pas-ink: #26332F;
 	--pas-ink-soft: #4A504B;
-	--pas-muted: #5C615D;
-	--pas-line: #E8E2D8;
-	--pas-line-strong: #DCD5C9;
+	--pas-muted: #5F6E67;
+	--pas-line: #EDE2D2;
+	--pas-line-strong: #E3D5C3;
 
 	/* برند */
-	--pas-primary: #344A42;
-	--pas-primary-dark: #26382F;
-	--pas-primary-soft: #E4ECE7;
-	--pas-primary-ink: #F6F3EC;
-	--pas-accent: #6E9182;
+	--pas-primary: #123C33;
+	--pas-primary-dark: #0B2B24;
+	--pas-primary-soft: #E7EFEA;
+	--pas-primary-ink: #F7F1E8;
+	--pas-accent: #C6A15B;
 
 	/* وضعیت‌ها */
 	--pas-good: #366346;
@@ -100,7 +100,7 @@
 	border: 1px solid var(--pas-line);
 	border-radius: var(--pas-radius);
 	background:
-		radial-gradient(1200px 120px at 100% 0%, rgba(110, 145, 130, 0.12), transparent 60%),
+		radial-gradient(1200px 120px at 100% 0%, rgba(198, 161, 91, 0.12), transparent 60%),
 		linear-gradient(180deg, var(--pas-card) 0%, var(--pas-bg) 100%);
 	box-shadow: var(--pas-shadow);
 	backdrop-filter: saturate(140%) blur(6px);
@@ -122,7 +122,7 @@
 	border-radius: 13px;
 	background: linear-gradient(135deg, var(--pas-primary) 0%, var(--pas-primary-dark) 100%);
 	color: var(--pas-primary-ink);
-	box-shadow: 0 4px 12px rgba(52, 74, 66, 0.22);
+	box-shadow: 0 4px 12px rgba(18, 60, 51, 0.22);
 	flex: 0 0 auto;
 }
 

@@ -10,9 +10,9 @@
 .aco-table-wrap {
     overflow-x: auto;
     margin: 1.75em 0;
-    background: var(--pivand-white, #FCFBF8);
+    background: var(--pivand-white, #FFFDF8);
     border-radius: 10px;
-    border: 1px solid var(--pivand-border, #DCD5C9);
+    border: 1px solid var(--pivand-border, #E3D5C3);
     box-shadow: 0 2px 8px rgba(41, 45, 42, 0.04);
 }
 
@@ -33,13 +33,13 @@
 .aco-table-wrap td {
     padding: 0.75em 1em;
     text-align: right;
-    border-bottom: 1px solid var(--pivand-border-soft, #E8E2D8);
+    border-bottom: 1px solid var(--pivand-border-soft, #EDE2D2);
     font-variant-numeric: tabular-nums;
 }
 
 .aco-table-wrap thead th {
-    background: var(--pivand-surface, #F8F4EE);
-    color: var(--pivand-ink-mid, #585F5A);
+    background: var(--pivand-surface, #FBF6EE);
+    color: var(--pivand-ink-mid, #5F6E67);
     font-weight: 700;
     white-space: nowrap;
 }
@@ -58,8 +58,8 @@
     margin: 1.75em 0;
     padding: 1.1em 1.4em;
     border: 1px solid var(--pivand-primary-mid, #D1E0D7);
-    background: var(--pivand-primary-bg, #E4ECE7);
-    color: var(--pivand-ink, #292D2A);
+    background: var(--pivand-primary-bg, #E7EFEA);
+    color: var(--pivand-ink, #26332F);
     border-radius: 10px;
 }
 
@@ -74,7 +74,7 @@
     padding: 1.1em 1.4em;
     border: 1px solid rgba(180, 67, 50, 0.28);
     background: var(--pivand-danger-bg, #FCEEEB);
-    color: var(--pivand-ink, #292D2A);
+    color: var(--pivand-ink, #26332F);
     border-radius: 10px;
 }
 
@@ -86,8 +86,8 @@
 .aco-stat-card {
     margin: 1.75em 0;
     padding: 1.2em 1.5em;
-    background: linear-gradient(135deg, var(--pivand-surface, #F8F4EE), var(--pivand-primary-bg, #E4ECE7));
-    border: 1px solid var(--pivand-border, #DCD5C9);
+    background: linear-gradient(135deg, var(--pivand-surface, #FBF6EE), var(--pivand-primary-bg, #E7EFEA));
+    border: 1px solid var(--pivand-border, #E3D5C3);
     border-radius: 10px;
     text-align: center;
     font-weight: 600;
@@ -107,5 +107,5 @@
     margin: 2.5em auto;
     width: 96px;
     border-radius: 2px;
-    background: linear-gradient(90deg, var(--pivand-primary, #344A42), var(--pivand-primary-light, #6E9182));
+    background: linear-gradient(90deg, var(--pivand-primary, #123C33), var(--pivand-primary-light, #C6A15B));
 }

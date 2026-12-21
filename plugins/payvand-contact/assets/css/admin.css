@@ -7,7 +7,7 @@
 
 .payvand-admin {
     font-family: 'Vazirmatn', Tahoma, sans-serif;
-    color: var(--pivand-ink, #292D2A);
+    color: var(--pivand-ink, #26332F);
     animation: payvand-admin-fade-up 0.35s cubic-bezier(.22,.9,.35,1) both;
 }
 @keyframes payvand-admin-fade-up {
@@ -20,12 +20,12 @@
         transition-duration: 0.01ms !important;
     }
 }
-.payvand-admin h1 { display: flex; align-items: center; gap: 8px; font-weight: 800; color: var(--pivand-ink, #292D2A); }
-.payvand-admin h2 { font-weight: 700; color: var(--pivand-ink, #292D2A); }
+.payvand-admin h1 { display: flex; align-items: center; gap: 8px; font-weight: 800; color: var(--pivand-ink, #26332F); }
+.payvand-admin h2 { font-weight: 700; color: var(--pivand-ink, #26332F); }
 
 .payvand-admin ul.subsubsub {
     display: flex; flex-wrap: wrap; gap: 4px; margin: 14px 0 18px !important;
-    padding: 4px; background: var(--pivand-surface, #F8F4EE); border: 1px solid var(--pivand-border, #DCD5C9);
+    padding: 4px; background: var(--pivand-surface, #FBF6EE); border: 1px solid var(--pivand-border, #E3D5C3);
     border-radius: 10px; width: fit-content; max-width: 100%; list-style: none;
 }
 .payvand-admin ul.subsubsub li { padding: 0; }
@@ -34,22 +34,22 @@
     font-size: 13px; font-weight: 700; color: var(--pivand-ink-soft, #7D837D); text-decoration: none;
     white-space: nowrap; transition: background .18s ease, color .18s ease;
 }
-.payvand-admin ul.subsubsub a:hover { color: var(--pivand-ink, #292D2A); background: rgba(52,74,66,.06); }
+.payvand-admin ul.subsubsub a:hover { color: var(--pivand-ink, #26332F); background: rgba(18, 60, 51,.06); }
 .payvand-admin ul.subsubsub a.current {
-    background: var(--pivand-primary, #344A42); color: #FBF9F5 !important;
+    background: var(--pivand-primary, #123C33); color: #FBF9F5 !important;
     box-shadow: none;
 }
 
 .payvand-admin table.wp-list-table,
 .payvand-admin table.widefat {
-    background: var(--pivand-white, #FCFBF8);
-    border: 1px solid var(--pivand-border, #DCD5C9); border-radius: 12px; overflow: hidden;
+    background: var(--pivand-white, #FFFDF8);
+    border: 1px solid var(--pivand-border, #E3D5C3); border-radius: 12px; overflow: hidden;
     box-shadow: 0 2px 10px rgba(41,45,42,0.04); border-spacing: 0;
 }
 .payvand-admin table.wp-list-table thead th,
 .payvand-admin table.widefat thead th {
     position: sticky; top: 0; z-index: 1;
-    background: var(--pivand-surface, #F8F4EE); color: var(--pivand-ink-mid, #585F5A); font-size: 12px;
+    background: var(--pivand-surface, #FBF6EE); color: var(--pivand-ink-mid, #5F6E67); font-size: 12px;
     letter-spacing: .02em;
 }
 .payvand-admin table.wp-list-table td,
@@ -59,20 +59,20 @@
 .payvand-admin table.wp-list-table tbody tr,
 .payvand-admin table.widefat tbody tr { transition: background .15s ease; }
 .payvand-admin table.wp-list-table tbody tr:hover,
-.payvand-admin table.widefat tbody tr:hover { background: var(--pivand-surface, #F8F4EE) !important; }
+.payvand-admin table.widefat tbody tr:hover { background: var(--pivand-surface, #FBF6EE) !important; }
 
-.payvand-admin table.form-table th { font-weight: 700; color: var(--pivand-ink-mid, #585F5A); }
+.payvand-admin table.form-table th { font-weight: 700; color: var(--pivand-ink-mid, #5F6E67); }
 .payvand-admin table.form-table input[type="text"],
 .payvand-admin table.form-table input[type="email"],
 .payvand-admin table.form-table input[type="number"],
 .payvand-admin table.form-table select {
-    border-radius: 8px !important; border: 1px solid var(--pivand-border, #DCD5C9) !important;
-    background: var(--pivand-white, #FCFBF8); color: var(--pivand-ink, #292D2A);
+    border-radius: 8px !important; border: 1px solid var(--pivand-border, #E3D5C3) !important;
+    background: var(--pivand-white, #FFFDF8); color: var(--pivand-ink, #26332F);
     transition: border-color .18s ease, box-shadow .18s ease;
 }
 .payvand-admin table.form-table input:focus,
 .payvand-admin table.form-table select:focus {
-    border-color: var(--pivand-primary, #344A42) !important; box-shadow: 0 0 0 2px rgba(52,74,66,.16); outline: none;
+    border-color: var(--pivand-primary, #123C33) !important; box-shadow: 0 0 0 2px rgba(18, 60, 51,.16); outline: none;
 }
 
 .payvand-admin .button {
@@ -82,15 +82,15 @@
 }
 .payvand-admin .button:hover { transform: translateY(-1px); }
 .payvand-admin .button-primary {
-    background: var(--pivand-primary, #344A42) !important;
-    border-color: var(--pivand-primary, #344A42) !important;
+    background: var(--pivand-primary, #123C33) !important;
+    border-color: var(--pivand-primary, #123C33) !important;
     color: #FBF9F5 !important;
-    box-shadow: 0 2px 8px rgba(52,74,66,.18);
+    box-shadow: 0 2px 8px rgba(18, 60, 51,.18);
 }
 .payvand-admin .button-primary:hover {
-    background: var(--pivand-primary-dark, #26382F) !important;
-    border-color: var(--pivand-primary-dark, #26382F) !important;
-    box-shadow: 0 4px 12px rgba(52,74,66,.24);
+    background: var(--pivand-primary-dark, #0B2B24) !important;
+    border-color: var(--pivand-primary-dark, #0B2B24) !important;
+    box-shadow: 0 4px 12px rgba(18, 60, 51,.24);
 }
 
 .payvand-admin .notice { border-radius: 10px; box-shadow: 0 2px 8px rgba(41,45,42,.04); }
@@ -102,7 +102,7 @@
     padding: 2px 10px; font-size: 12px; font-weight: 700; white-space: nowrap;
 }
 .payvand-admin .payvand-tag {
-    background: var(--pivand-primary-bg, #E4ECE7); color: var(--pivand-primary, #344A42); padding: 3px 10px; border-radius: 6px;
+    background: var(--pivand-primary-bg, #E7EFEA); color: var(--pivand-primary, #123C33); padding: 3px 10px; border-radius: 6px;
     font-size: 12px; font-weight: 600; border: 1px solid var(--pivand-primary-mid, #D1E0D7); white-space: nowrap;
 }
 

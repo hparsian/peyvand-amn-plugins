@@ -10,17 +10,17 @@
 
 .zdp-panel-shell {
     /* نگاشت برند: همان نام‌ها، مقادیر جدید */
-    --zdp-white: #FCFBF8;
-    --zdp-surface: #FCFBF8;
-    --zdp-border: #DCD5C9;
-    --zdp-border-soft: #E8E2D8;
-    --zdp-ink: #292D2A;
-    --zdp-mid: #5C615D;
+    --zdp-white: #FFFDF8;
+    --zdp-surface: #FFFDF8;
+    --zdp-border: #E3D5C3;
+    --zdp-border-soft: #EDE2D2;
+    --zdp-ink: #26332F;
+    --zdp-mid: #5F6E67;
     --zdp-soft: #7A7F79;
-    --zdp-teal: #344A42;
-    --zdp-teal-dark: #26382F;
+    --zdp-teal: #123C33;
+    --zdp-teal-dark: #0B2B24;
     --zdp-teal-mid: #3F6B4F;
-    --zdp-teal-light: #E4ECE7;
+    --zdp-teal-light: #E7EFEA;
     --zdp-teal-bg: #F1F4F1;
     --zdp-indigo: #4A6B7C;
     --zdp-green: #3F6B4F;
@@ -34,12 +34,12 @@
     --zdp-shadow-md: 0 2px 4px rgba(41, 45, 42, .05), 0 18px 40px -12px rgba(41, 45, 42, .18);
 
     /* متغیرهای محلی پوسته */
-    --pvn-bg: #F4F1EC;
-    --pvn-ink: #292D2A;
-    --pvn-muted: #5C615D;
-    --pvn-line: #E8E2D8;
-    --pvn-primary: #344A42;
-    --pvn-accent: #6E9182;
+    --pvn-bg: #F7F1E8;
+    --pvn-ink: #26332F;
+    --pvn-muted: #5F6E67;
+    --pvn-line: #EDE2D2;
+    --pvn-primary: #123C33;
+    --pvn-accent: #C6A15B;
     --pvn-focus: #2F6B57;
 
     background: var(--pvn-bg);
@@ -382,7 +382,7 @@
     border: 1px solid transparent;
     border-radius: 10px 4px 10px 10px;
     background: var(--pvn-primary);
-    color: #F6F3EC;
+    color: #F7F1E8;
     font-family: inherit;
     font-size: .8125rem;
     font-weight: 600;
@@ -393,7 +393,7 @@
 
 .zdp-panel-shell .zdp-btn:hover {
     background: var(--zdp-teal-dark);
-    color: #F6F3EC;
+    color: #F7F1E8;
     transform: translateY(-1px);
 }
 
@@ -506,7 +506,7 @@
     block-size: 32px;
     border-radius: 10px 4px 10px 10px;
     background: var(--pvn-primary);
-    color: #F6F3EC;
+    color: #F7F1E8;
     font-family: 'IBM Plex Sans Arabic', 'Vazirmatn', sans-serif;
     font-weight: 600;
 }
@@ -713,7 +713,7 @@
 .zdp-panel-shell .zdp-chat-msg--client {
     align-self: flex-start;
     background: var(--zdp-teal-light);
-    border-color: rgba(110, 145, 130, .4);
+    border-color: rgba(198, 161, 91, .4);
     border-start-start-radius: 4px;
 }
 
@@ -805,7 +805,7 @@
 .zdp-panel-shell .zdp-survey-option input:checked + .zdp-survey-card {
     background: var(--pvn-primary);
     border-color: var(--pvn-primary);
-    color: #F6F3EC;
+    color: #F7F1E8;
 }
 
 .zdp-panel-shell .zdp-survey-option input:focus-visible + .zdp-survey-card {
@@ -912,7 +912,7 @@ html[data-pui-theme="dark"] body {
     --pui-border-soft: #2E3632;
     --pui-primary: #8FAE9B;
     --pui-on-primary: #171D1B;
-    --pui-accent: #6E9182;
+    --pui-accent: #C6A15B;
     --pui-accent-soft: #24312C;
 
     --pvn-bg: #1B201E;
@@ -920,7 +920,7 @@ html[data-pui-theme="dark"] body {
     --pvn-muted: #A9AEA8;
     --pvn-line: #343C38;
     --pvn-primary: #8FAE9B;
-    --pvn-accent: #6E9182;
+    --pvn-accent: #C6A15B;
     --pvn-focus: #8FAE9B;
 
     color-scheme: dark;
@@ -940,7 +940,7 @@ html[data-pui-theme="dark"] body {
 }
 
 [data-pui-theme="dark"] .zdp-panel-shell .zdp-stat-card-highlight {
-    background: linear-gradient(135deg, rgba(110, 145, 130, .18), #232927);
+    background: linear-gradient(135deg, rgba(198, 161, 91, .18), #232927);
     border-color: #384942;
 }
 
@@ -951,7 +951,7 @@ html[data-pui-theme="dark"] body {
 }
 
 [data-pui-theme="dark"] .zdp-panel-shell .zdp-chat-msg--client {
-    background: rgba(110, 145, 130, .16);
+    background: rgba(198, 161, 91, .16);
     border-color: rgba(143, 174, 155, .28);
 }
 

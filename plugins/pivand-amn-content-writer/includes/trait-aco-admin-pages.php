@@ -520,8 +520,8 @@ trait ACO_Admin_Pages {
                 <a href="<?php echo esc_url( $tab_url ); ?>"
                    style="flex:1;padding:10px 16px;text-align:center;font-size:13px;font-weight:<?php echo $tab_active ? '600' : '400'; ?>;
                           background:<?php echo $tab_active ? '#f8faff' : '#fff'; ?>;
-                          color:<?php echo $tab_active ? '#2563eb' : '#64748b'; ?>;
-                          border-bottom:<?php echo $tab_active ? '2px solid #2563eb' : '2px solid transparent'; ?>;
+                          color:<?php echo $tab_active ? '#123C33' : '#64748b'; ?>;
+                          border-bottom:<?php echo $tab_active ? '2px solid #123C33' : '2px solid transparent'; ?>;
                           text-decoration:none;display:block">
                     <?php echo esc_html( $tab_label ); ?>
                 </a>

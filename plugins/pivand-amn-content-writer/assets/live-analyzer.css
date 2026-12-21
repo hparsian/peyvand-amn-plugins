@@ -12,35 +12,35 @@
     direction: rtl;
     text-align: right;
     padding: 6px;
-    color: var(--pivand-ink, #292D2A);
+    color: var(--pivand-ink, #26332F);
 }
 
 .aco-live-focus-box {
     margin-bottom: 16px;
-    background: var(--pivand-surface, #F8F4EE);
+    background: var(--pivand-surface, #FBF6EE);
     padding: 12px 14px;
     border-radius: 8px;
-    border: 1px solid var(--pivand-border, #DCD5C9);
+    border: 1px solid var(--pivand-border, #E3D5C3);
 }
 .aco-live-focus-box label {
     display: block;
     font-weight: 700;
     margin-bottom: 6px;
     font-size: 13px;
-    color: var(--pivand-ink, #292D2A);
+    color: var(--pivand-ink, #26332F);
 }
 .aco-live-focus-box input[type="text"] {
     width: 100%;
     max-width: 400px;
     padding: 7px 10px;
-    border: 1px solid var(--pivand-border, #DCD5C9);
+    border: 1px solid var(--pivand-border, #E3D5C3);
     border-radius: 6px;
-    background: var(--pivand-white, #FCFBF8);
+    background: var(--pivand-white, #FFFDF8);
 }
 .aco-live-focus-box input[type="text"]:focus {
     outline: none;
-    border-color: var(--pivand-primary, #344A42);
-    box-shadow: 0 0 0 2px rgba(52, 74, 66, 0.16);
+    border-color: var(--pivand-primary, #123C33);
+    box-shadow: 0 0 0 2px rgba(18, 60, 51, 0.16);
 }
 .aco-live-focus-box .description {
     font-size: 11px;
@@ -50,7 +50,7 @@
 
 .aco-live-clusters-box {
     margin-bottom: 16px;
-    background: var(--pivand-primary-bg, #E4ECE7);
+    background: var(--pivand-primary-bg, #E7EFEA);
     padding: 12px;
     border-radius: 8px;
     border: 1px solid var(--pivand-primary-mid, #D1E0D7);
@@ -59,7 +59,7 @@
 .aco-live-clusters-box strong {
     display: block;
     font-size: 12px;
-    color: var(--pivand-primary, #344A42);
+    color: var(--pivand-primary, #123C33);
     margin-bottom: 6px;
 }
 #aco_live_clusters {
@@ -68,12 +68,12 @@
     gap: 6px;
 }
 .aco-live-cluster-chip {
-    background: var(--pivand-white, #FCFBF8);
+    background: var(--pivand-white, #FFFDF8);
     border: 1px solid var(--pivand-primary-mid, #D1E0D7);
     padding: 3px 8px;
     border-radius: 6px;
     font-size: 11px;
-    color: var(--pivand-primary, #344A42);
+    color: var(--pivand-primary, #123C33);
 }
 
 .aco-live-meta-box {
@@ -93,7 +93,7 @@
 #aco_live_meta_text {
     font-size: 12px;
     margin: 0;
-    color: var(--pivand-ink-mid, #585F5A);
+    color: var(--pivand-ink-mid, #5F6E67);
     line-height: 1.6;
 }
 
@@ -101,14 +101,14 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    border-bottom: 1px solid var(--pivand-border, #DCD5C9);
+    border-bottom: 1px solid var(--pivand-border, #E3D5C3);
     padding-bottom: 12px;
     margin-bottom: 12px;
 }
 .aco-live-score-row .label {
     font-size: 14px;
     font-weight: 700;
-    color: var(--pivand-ink, #292D2A);
+    color: var(--pivand-ink, #26332F);
 }
 #aco_live_score {
     background: var(--pivand-warning, #9A631A);
@@ -137,14 +137,14 @@
 .aco-live-check-neutral { color: var(--pivand-ink-soft, #7D837D); }
 
 .aco-live-links-box {
-    border-top: 1px solid var(--pivand-border, #DCD5C9);
+    border-top: 1px solid var(--pivand-border, #E3D5C3);
     padding-top: 12px;
     margin-top: 12px;
     display: none;
 }
 .aco-live-links-box h4 {
     margin-top: 0;
-    color: var(--pivand-ink, #292D2A);
+    color: var(--pivand-ink, #26332F);
     font-size: 13px;
     font-weight: 700;
 }
@@ -155,7 +155,7 @@
 }
 #aco_live_links li { margin-bottom: 8px; }
 #aco_live_links a {
-    color: var(--pivand-primary, #344A42);
+    color: var(--pivand-primary, #123C33);
     text-decoration: none;
     font-weight: 600;
 }

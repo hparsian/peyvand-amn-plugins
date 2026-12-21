@@ -4,16 +4,16 @@
  */
 
 .pas-center {
-    --pc-primary:    var(--pivand-primary, #344A42);
-    --pc-primary-dk: var(--pivand-primary-dark, #26382F);
-    --pc-primary-bg: var(--pivand-primary-bg, #E4ECE7);
-    --pc-accent:     var(--pivand-accent, #6E9182);
-    --pc-border:     var(--pivand-border, #DCD5C9);
-    --pc-border-soft: var(--pivand-border-soft, #E8E2D8);
-    --pc-surface:    var(--pivand-white, #FCFBF8);
-    --pc-surface-2:  #F8F4EE;
-    --pc-ink:        var(--pivand-ink, #292D2A);
-    --pc-muted:      var(--pivand-ink-mid, #5C615D);
+    --pc-primary:    var(--pivand-primary, #123C33);
+    --pc-primary-dk: var(--pivand-primary-dark, #0B2B24);
+    --pc-primary-bg: var(--pivand-primary-bg, #E7EFEA);
+    --pc-accent:     var(--pivand-accent, #C6A15B);
+    --pc-border:     var(--pivand-border, #E3D5C3);
+    --pc-border-soft: var(--pivand-border-soft, #EDE2D2);
+    --pc-surface:    var(--pivand-white, #FFFDF8);
+    --pc-surface-2:  #FBF6EE;
+    --pc-ink:        var(--pivand-ink, #26332F);
+    --pc-muted:      var(--pivand-ink-mid, #5F6E67);
     --pc-ok:         var(--pivand-success, #366346);
     --pc-ok-bg:      var(--pivand-success-bg, #E6EFE8);
     --pc-warn:       var(--pivand-warning, #855615);
