@@ -1,20 +1,20 @@
 /* ── Psy Quiz Admin Styles — v3.4.0 (بازطراحی: هم‌راستا با برند teal/rose اکوسیستم) ── */
 
 :root {
-    --psy-teal:       var(--pivand-primary, #344A42);
-    --psy-teal-light: var(--pivand-primary-light, #6E9182);
-    --psy-teal-bg:    var(--pivand-primary-bg, #E4ECE7);
+    --psy-teal:       var(--pivand-primary, #123C33);
+    --psy-teal-light: var(--pivand-primary-light, #C6A15B);
+    --psy-teal-bg:    var(--pivand-primary-bg, #E7EFEA);
     --psy-teal-mid:   var(--pivand-primary-mid, #D1E0D7);
     --psy-rose:       var(--pivand-danger, #B44332);
     --psy-rose-bg:    var(--pivand-danger-bg, #FCEEEB);
     --psy-amber:      var(--pivand-warning, #9A631A);
     --psy-amber-bg:   var(--pivand-warning-bg, #FCF3E3);
-    --psy-text:       var(--pivand-ink, #292D2A);
-    --psy-text-mid:   var(--pivand-ink-mid, #585F5A);
+    --psy-text:       var(--pivand-ink, #26332F);
+    --psy-text-mid:   var(--pivand-ink-mid, #5F6E67);
     --psy-text-soft:  var(--pivand-ink-soft, #7D837D);
-    --psy-border:     var(--pivand-border, #DCD5C9);
-    --psy-surface:    var(--pivand-surface, #F8F4EE);
-    --psy-white:      var(--pivand-white, #FCFBF8);
+    --psy-border:     var(--pivand-border, #E3D5C3);
+    --psy-surface:    var(--pivand-surface, #FBF6EE);
+    --psy-white:      var(--pivand-white, #FFFDF8);
     --psy-radius:     var(--pivand-radius-sm, 10px);
     --psy-shadow-sm:  var(--pivand-shadow-sm, 0 1px 3px rgba(41,45,42,0.05));
     --psy-shadow:     var(--pivand-shadow, 0 6px 20px rgba(41,45,42,0.08));
@@ -57,13 +57,13 @@
     border-radius: 8px !important;
     padding: 6px 16px !important;
     white-space: nowrap;
-    box-shadow: 0 2px 6px rgba(52,74,66,0.16);
+    box-shadow: 0 2px 6px rgba(18, 60, 51,0.16);
     transition: background 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
 }
 .psy-admin h1 + a.page-title-action:hover {
-    background: var(--pivand-primary-dark, #26382F);
+    background: var(--pivand-primary-dark, #0B2B24);
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(52,74,66,0.22);
+    box-shadow: 0 4px 12px rgba(18, 60, 51,0.22);
     color: #FBF9F5 !important;
 }
 
@@ -82,7 +82,7 @@
 }
 .psy-pill-nav a:hover, .psy-pill-nav button:hover {
     color: var(--psy-text);
-    background: rgba(52,74,66,0.06);
+    background: rgba(18, 60, 51,0.06);
 }
 .psy-pill-nav a.current, .psy-pill-nav button.current,
 .psy-pill-nav a.active,  .psy-pill-nav button.active {
@@ -207,7 +207,7 @@
 .psy-wa-btn-big:focus-visible,
 .psy-btn-notify:focus-visible,
 .psy-copy-btn:focus-visible {
-    outline: var(--pivand-focus-outline, 2px solid #344A42);
+    outline: var(--pivand-focus-outline, 2px solid #123C33);
     outline-offset: var(--pivand-focus-offset, 2px);
 }
 
@@ -745,7 +745,7 @@
     background: var(--psy-teal) !important; color: #FBF9F5 !important; border: none !important;
     border-radius: 6px !important; padding: 4px 10px !important; cursor: pointer; font-size: 12px !important; white-space: nowrap;
 }
-.psy-pool-add-btn:hover { background: var(--pivand-primary-dark, #26382F) !important; }
+.psy-pool-add-btn:hover { background: var(--pivand-primary-dark, #0B2B24) !important; }
 
 .sortable-ghost { opacity: .4; background: var(--psy-teal-bg) !important; }
 
@@ -754,9 +754,9 @@
 .psy-tone--warning { --psy-c: #9A631A; --psy-bg: #FCF3E3; }
 .psy-tone--accent  { --psy-c: #8A5026; --psy-bg: #FAF0E6; }
 .psy-tone--danger  { --psy-c: #B44332; --psy-bg: #FCEEEB; }
-.psy-tone--info    { --psy-c: #3A5A6E; --psy-bg: #EBF1F4; }
+.psy-tone--info    { --psy-c: #406172; --psy-bg: #E8EEF2; }
 .psy-tone--purple  { --psy-c: #5B4D70; --psy-bg: #EFEBF4; }
-.psy-tone--neutral { --psy-c: #585F5A; --psy-bg: #F8F4EE; }
+.psy-tone--neutral { --psy-c: #5F6E67; --psy-bg: #FBF6EE; }
 
 /* کامپوننت‌های ادمین از این متغیرها تغذیه می‌شوند */
 .psy-tone--success,

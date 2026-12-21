@@ -4,7 +4,7 @@ Tags: therapist, dashboard, clinical, persian, rtl
 Requires at least: 5.8
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.12.4
+Stable tag: 2.12.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -116,6 +116,9 @@ PHP 8.1 یا بالاتر می‌خواهند. داشبورد روی PHP 7.4 ه�
 فرم پاسخ ندارد و ثبت پاسخ آن در سرور هم رد می‌شود.
 
 == Changelog ==
+
+= 2.12.5 =
+* هم‌ترازی رنگ‌های ثابت با پالت Luxury Calm سایت؛ فقط ظاهر، بدون تغییر منطق یا داده.
 
 = 2.12.4 =
 * فرم «ثبت نوبت جدید» دیگر تاریخ نمونهٔ ثابت و قدیمی ندارد: فیلد تاریخ با «امروز» شمسی پر می‌شود و قالب سال/ماه/روز زیرش نوشته شده است؛ مرورگر هم قالب نادرست را پیش از ارسال نشان می‌دهد

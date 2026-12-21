@@ -1,20 +1,20 @@
 /* ACO Content Writer - Admin Styles (بازطراحی: هم‌راستا با برند teal/rose اکوسیستم) */
 
 :root {
-    --aco-teal:       var(--pivand-primary, #344A42);
-    --aco-teal-light: var(--pivand-primary-light, #6E9182);
-    --aco-teal-bg:    var(--pivand-primary-bg, #E4ECE7);
+    --aco-teal:       var(--pivand-primary, #123C33);
+    --aco-teal-light: var(--pivand-primary-light, #C6A15B);
+    --aco-teal-bg:    var(--pivand-primary-bg, #E7EFEA);
     --aco-teal-mid:   var(--pivand-primary-mid, #D1E0D7);
     --aco-rose:       var(--pivand-danger, #B44332);
     --aco-rose-bg:    var(--pivand-danger-bg, #FCEEEB);
     --aco-amber:      var(--pivand-warning, #9A631A);
     --aco-amber-bg:   var(--pivand-warning-bg, #FCF3E3);
-    --aco-text:       var(--pivand-ink, #292D2A);
-    --aco-text-mid:   var(--pivand-ink-mid, #585F5A);
+    --aco-text:       var(--pivand-ink, #26332F);
+    --aco-text-mid:   var(--pivand-ink-mid, #5F6E67);
     --aco-text-soft:  var(--pivand-ink-soft, #7D837D);
-    --aco-border:     var(--pivand-border, #DCD5C9);
-    --aco-surface:    var(--pivand-surface, #F8F4EE);
-    --aco-white:      var(--pivand-white, #FCFBF8);
+    --aco-border:     var(--pivand-border, #E3D5C3);
+    --aco-surface:    var(--pivand-surface, #FBF6EE);
+    --aco-white:      var(--pivand-white, #FFFDF8);
     --aco-transition: var(--pivand-transition, 0.2s ease);
 }
 
@@ -156,16 +156,16 @@ label.aco-checked input[type="checkbox"] {
     font-family: inherit !important;
 }
 .aco-btn-generate:hover {
-    background: var(--pivand-primary-dark, #26382F) !important;
-    border-color: var(--pivand-primary-dark, #26382F) !important;
+    background: var(--pivand-primary-dark, #0B2B24) !important;
+    border-color: var(--pivand-primary-dark, #0B2B24) !important;
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(52,74,66,.24);
+    box-shadow: 0 4px 12px rgba(18, 60, 51,.24);
 }
 .aco-btn-generate:active { transform: scale(.98); }
 .aco-btn-generate:focus-visible,
 .aco-result-links .btn-edit:focus-visible,
 .aco-result-links .btn-view:focus-visible {
-    outline: var(--pivand-focus-outline, 2px solid var(--aco-teal, #344A42));
+    outline: var(--pivand-focus-outline, 2px solid var(--aco-teal, #123C33));
     outline-offset: var(--pivand-focus-offset, 2px);
 }
 .aco-btn-generate:disabled {
@@ -1067,8 +1067,8 @@ label.aco-checked input[type="checkbox"] {
 }
 
 .aco-text77 {
-    background:#eff6ff;
-    color:#2563eb;
+    background:#E7EFEA;
+    color:#123C33;
     padding:2px 8px;
     border-radius:12px;
     font-size:11px;

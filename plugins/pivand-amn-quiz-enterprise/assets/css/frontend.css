@@ -5,19 +5,19 @@
    در پیوند امن — هسته مشترک) می‌خوانند تا ظاهر آزمون‌ها با پنل مراجعان و
    فرم تماس یکپارچه باشد. مقدار بعد از کاما همان fallback قبلی‌ست. */
 :root {
-    --psy-blue:       var(--pivand-primary, #344A42);
-    --psy-blue-light: var(--pivand-primary-light, #6E9182);
-    --psy-blue-bg:    var(--pivand-primary-bg, #E4ECE7);
-    --psy-purple:     var(--pivand-primary-dark, #26382F);
+    --psy-blue:       var(--pivand-primary, #123C33);
+    --psy-blue-light: var(--pivand-primary-light, #C6A15B);
+    --psy-blue-bg:    var(--pivand-primary-bg, #E7EFEA);
+    --psy-purple:     var(--pivand-primary-dark, #0B2B24);
     --psy-green:      var(--pivand-success, #366346);
     --psy-green-dark: #284B35;
     --psy-green-bg:   var(--pivand-success-bg, #E8F2EC);
-    --psy-text:       var(--pivand-ink, #292D2A);
-    --psy-text-mid:   var(--pivand-ink-mid, #585F5A);
+    --psy-text:       var(--pivand-ink, #26332F);
+    --psy-text-mid:   var(--pivand-ink-mid, #5F6E67);
     --psy-text-soft:  var(--pivand-ink-soft, #7D837D);
-    --psy-border:     var(--pivand-border, #DCD5C9);
-    --psy-surface:    var(--pivand-surface, #F8F4EE);
-    --psy-white:      var(--pivand-white, #FCFBF8);
+    --psy-border:     var(--pivand-border, #E3D5C3);
+    --psy-surface:    var(--pivand-surface, #FBF6EE);
+    --psy-white:      var(--pivand-white, #FFFDF8);
     --psy-radius:     var(--pivand-radius, 14px);
     --psy-radius-sm:  var(--pivand-radius-sm, 8px);
     --psy-shadow:     var(--pivand-shadow, 0 6px 24px rgba(41,45,42,0.07), 0 1px 4px rgba(41,45,42,0.04));
@@ -201,12 +201,12 @@
     padding: 13px 36px;
     border-radius: 10px;
     letter-spacing: 0.01em;
-    box-shadow: 0 4px 14px rgba(52,74,66,0.24);
+    box-shadow: 0 4px 14px rgba(18, 60, 51,0.24);
     margin-top: 4px;
 }
 .psy-btn-primary:hover {
     transform: translateY(-1px);
-    box-shadow: 0 6px 18px rgba(52,74,66,0.3);
+    box-shadow: 0 6px 18px rgba(18, 60, 51,0.3);
 }
 .psy-btn-primary:active { transform: none; }
 
@@ -666,9 +666,9 @@ body.psy-exam-standalone-body {
 .psy-tone--warning { --psy-c: #9A631A; --psy-bg: #FCF3E3; }
 .psy-tone--accent  { --psy-c: #8A5026; --psy-bg: #FAF0E6; }
 .psy-tone--danger  { --psy-c: #B44332; --psy-bg: #FCEEEB; }
-.psy-tone--info    { --psy-c: #3A5A6E; --psy-bg: #EBF1F4; }
+.psy-tone--info    { --psy-c: #406172; --psy-bg: #E8EEF2; }
 .psy-tone--purple  { --psy-c: #5B4D70; --psy-bg: #EFEBF4; }
-.psy-tone--neutral { --psy-c: #585F5A; --psy-bg: #F8F4EE; }
+.psy-tone--neutral { --psy-c: #5F6E67; --psy-bg: #FBF6EE; }
 
 .psy-report-row {
     display: flex;

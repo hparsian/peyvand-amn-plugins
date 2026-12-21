@@ -13,19 +13,19 @@
 
 .zdp-login-stage {
     /* پشتیبان، اگر payvand-amn-ui-kit فعال نباشد */
-    --pui-bg: #F4F1EC;
-    --pui-surface: #FCFBF8;
-    --pui-surface-2: #F8F4EE;
-    --pui-surface-3: #EFEAE2;
-    --pui-text: #292D2A;
+    --pui-bg: #F7F1E8;
+    --pui-surface: #FFFDF8;
+    --pui-surface-2: #FBF6EE;
+    --pui-surface-3: #F1E7D8;
+    --pui-text: #26332F;
     --pui-text-soft: #4A504B;
-    --pui-text-muted: #5C615D;
-    --pui-border: #DCD5C9;
-    --pui-border-soft: #E8E2D8;
-    --pui-primary: #344A42;
-    --pui-on-primary: #F6F3EC;
-    --pui-accent: #6E9182;
-    --pui-accent-soft: #E4ECE7;
+    --pui-text-muted: #5F6E67;
+    --pui-border: #E3D5C3;
+    --pui-border-soft: #EDE2D2;
+    --pui-primary: #123C33;
+    --pui-on-primary: #F7F1E8;
+    --pui-accent: #C6A15B;
+    --pui-accent-soft: #E7EFEA;
     --pui-danger: #96362A;
     --pui-danger-soft: #F7E9E5;
     --pui-success: #366346;
@@ -55,8 +55,8 @@
     place-items: center;
     padding: clamp(16px, 4vw, 48px);
     background:
-        radial-gradient(900px 420px at 85% -10%, rgba(110, 145, 130, .18), transparent 62%),
-        radial-gradient(700px 380px at 5% 105%, rgba(52, 74, 66, .10), transparent 60%),
+        radial-gradient(900px 420px at 85% -10%, rgba(198, 161, 91, .18), transparent 62%),
+        radial-gradient(700px 380px at 5% 105%, rgba(18, 60, 51, .10), transparent 60%),
         var(--pui-bg);
     color: var(--pui-text);
     font-family: var(--pui-font);
@@ -86,7 +86,7 @@
     padding: clamp(24px, 4vw, 44px);
     background:
         radial-gradient(480px 260px at 110% 110%, rgba(143, 174, 155, .28), transparent 65%),
-        linear-gradient(160deg, #344A42 0%, #26382F 60%, #1F2D26 100%);
+        linear-gradient(160deg, #123C33 0%, #0B2B24 60%, #0B2B24 100%);
     color: var(--pui-bg);
     align-content: center;
     gap: var(--pui-s4);

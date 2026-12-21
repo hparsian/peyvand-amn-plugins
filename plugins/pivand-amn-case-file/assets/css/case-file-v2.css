@@ -8,17 +8,17 @@
  */
 
 .pas-cf-wrap {
-    --cf-bg: #F4F1EC;
-    --cf-surface: #FCFBF8;
+    --cf-bg: #F7F1E8;
+    --cf-surface: #FFFDF8;
     --cf-surface-2: #F5F1EA;
-    --cf-line: #E8E2D8;
-    --cf-line-strong: #DCD5C9;
-    --cf-ink: #292D2A;
-    --cf-muted: #5C615D;
+    --cf-line: #EDE2D2;
+    --cf-line-strong: #E3D5C3;
+    --cf-ink: #26332F;
+    --cf-muted: #5F6E67;
     --cf-soft: #7A7F79;
-    --cf-primary: #344A42;
-    --cf-primary-hover: #26382F;
-    --cf-accent: #6E9182;
+    --cf-primary: #123C33;
+    --cf-primary-hover: #0B2B24;
+    --cf-accent: #C6A15B;
     --cf-good: #3F6B4F;
     --cf-good-bg: #E6EFE8;
     --cf-warn: #8A5A18;
@@ -127,7 +127,7 @@
 .pas-cf-wrap table.widefat tfoot th,
 .pas-cf-wrap table.widefat tfoot td {
     border-block-end: 0;
-    color: var(--cf-muted, #5C615D);
+    color: var(--cf-muted, #5F6E67);
 }
 
 /* ── فرم‌ها ─────────────────────────────────────────────── */
@@ -142,7 +142,7 @@
 .pas-cf-wrap textarea {
     border: 1px solid #C8BFB0;
     border-radius: 9px 3px 9px 9px;
-    background: #FCFBF8;
+    background: #FFFDF8;
     color: var(--cf-ink);
     padding: 8px 11px;
     font-family: inherit;
@@ -172,7 +172,7 @@
     padding: 4px 14px;
     border: 1px solid #C8BFB0;
     border-radius: 9px 3px 9px 9px;
-    background: #FCFBF8;
+    background: #FFFDF8;
     color: var(--cf-ink);
     font-family: inherit;
     font-size: .8125rem;
@@ -193,13 +193,13 @@
 .pas-cf-wrap .button-primary {
     background: var(--cf-primary);
     border-color: var(--cf-primary);
-    color: #F6F3EC;
+    color: #F7F1E8;
 }
 
 .pas-cf-wrap .button-primary:hover {
     background: var(--cf-primary-hover);
     border-color: var(--cf-primary-hover);
-    color: #F6F3EC;
+    color: #F7F1E8;
 }
 
 .pas-cf-wrap .button-link-delete,

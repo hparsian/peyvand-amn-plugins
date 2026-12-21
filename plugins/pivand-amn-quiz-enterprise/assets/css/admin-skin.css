@@ -7,18 +7,18 @@
    ============================================================ */
 
 .psy-admin {
-    --pivand-primary:        #344A42;
-    --pivand-primary-dark:   #26382F;
-    --pivand-primary-light:  #6E9182;
-    --pivand-primary-bg:     #E4ECE7;
+    --pivand-primary:        #123C33;
+    --pivand-primary-dark:   #0B2B24;
+    --pivand-primary-light:  #C6A15B;
+    --pivand-primary-bg:     #E7EFEA;
     --pivand-primary-mid:    #D1E0D7;
-    --pivand-ink:            #292D2A;
-    --pivand-ink-mid:        #585F5A;
+    --pivand-ink:            #26332F;
+    --pivand-ink-mid:        #5F6E67;
     --pivand-ink-soft:       #7D837D;
-    --pivand-border:         #DCD5C9;
-    --pivand-border-soft:    #E8E2D8;
-    --pivand-surface:        #F8F4EE;
-    --pivand-white:          #FCFBF8;
+    --pivand-border:         #E3D5C3;
+    --pivand-border-soft:    #EDE2D2;
+    --pivand-surface:        #FBF6EE;
+    --pivand-white:          #FFFDF8;
     --pivand-danger:         #B44332;
     --pivand-danger-bg:      #FCEEEB;
     --pivand-warning:        #9A631A;
@@ -28,44 +28,44 @@
     --pivand-shadow-sm:      0 1px 3px rgba(41, 45, 42, .05);
     --pivand-shadow:         0 8px 24px rgba(41, 45, 42, .08), 0 1px 3px rgba(41, 45, 42, .05);
 
-    --psy-teal:        #344A42;
-    --psy-teal-light:  #6E9182;
-    --psy-teal-bg:     #E4ECE7;
+    --psy-teal:        #123C33;
+    --psy-teal-light:  #C6A15B;
+    --psy-teal-bg:     #E7EFEA;
     --psy-teal-mid:    #D1E0D7;
     --psy-rose:        #B44332;
     --psy-rose-bg:     #FCEEEB;
     --psy-amber:       #9A631A;
     --psy-amber-bg:    #FCF3E3;
-    --psy-text:        #292D2A;
-    --psy-text-mid:    #585F5A;
+    --psy-text:        #26332F;
+    --psy-text-mid:    #5F6E67;
     --psy-text-soft:   #7D837D;
-    --psy-border:      #DCD5C9;
-    --psy-surface:     #F8F4EE;
-    --psy-white:       #FCFBF8;
+    --psy-border:      #E3D5C3;
+    --psy-surface:     #FBF6EE;
+    --psy-white:       #FFFDF8;
 }
 
 .psy-admin h1 {
-    color: #292D2A !important;
+    color: #26332F !important;
 }
 
 .psy-admin h1 + a.page-title-action {
-    background: #344A42;
+    background: #123C33;
     color: #FBF9F5 !important;
     border-radius: 8px !important;
-    box-shadow: 0 2px 6px rgba(52, 74, 66, .16);
+    box-shadow: 0 2px 6px rgba(18, 60, 51, .16);
     white-space: nowrap;
 }
 
 .psy-admin h1 + a.page-title-action:hover {
-    background: #26382F;
-    box-shadow: 0 4px 12px rgba(52, 74, 66, .22);
+    background: #0B2B24;
+    box-shadow: 0 4px 12px rgba(18, 60, 51, .22);
     color: #FBF9F5 !important;
 }
 
 /* تب‌های افقی: آیتم فعال سبز جنگلی روی زمینه کتان ملایم */
 .psy-admin .psy-pill-nav {
-    background: #EFEAE2;
-    border: 1px solid #DCD5C9;
+    background: #F1E7D8;
+    border: 1px solid #E3D5C3;
     border-radius: 10px;
 }
 
@@ -76,37 +76,37 @@
 
 .psy-admin .psy-pill-nav a:hover,
 .psy-admin .psy-pill-nav button:hover {
-    color: #292D2A;
-    background: rgba(52, 74, 66, .08);
+    color: #26332F;
+    background: rgba(18, 60, 51, .08);
 }
 
 .psy-admin .psy-pill-nav a.current,
 .psy-admin .psy-pill-nav button.current,
 .psy-admin .psy-pill-nav a.active,
 .psy-admin .psy-pill-nav button.active {
-    background: #344A42;
+    background: #123C33;
     color: #FBF9F5 !important;
     box-shadow: none;
 }
 
 /* کارت‌های آماری: حاشیه ۱ پیکسل تمیز بدون نوار ضخیم */
 .psy-admin .psy-stat-card {
-    border: 1px solid #DCD5C9;
-    background: #FCFBF8;
+    border: 1px solid #E3D5C3;
+    background: #FFFDF8;
 }
 
 .psy-admin .psy-stat-val {
-    color: #344A42;
+    color: #123C33;
     font-variant-numeric: tabular-nums;
 }
 
 .psy-admin .psy-table thead th {
-    background: #F8F4EE;
-    color: #585F5A;
+    background: #FBF6EE;
+    color: #5F6E67;
 }
 
 .psy-admin .psy-table tbody tr:hover td {
-    background: #F8F4EE !important;
+    background: #FBF6EE !important;
 }
 
 .psy-admin .psy-badge-done {
@@ -132,20 +132,20 @@
 }
 
 .psy-admin .button.button-primary {
-    background: #344A42 !important;
-    border-color: #344A42 !important;
+    background: #123C33 !important;
+    border-color: #123C33 !important;
     color: #FBF9F5 !important;
     box-shadow: none;
 }
 
 .psy-admin .button.button-primary:hover {
-    background: #26382F !important;
-    border-color: #26382F !important;
+    background: #0B2B24 !important;
+    border-color: #0B2B24 !important;
 }
 
 .psy-admin .psy-form-card {
-    border-color: #DCD5C9;
-    background: #FCFBF8;
+    border-color: #E3D5C3;
+    background: #FFFDF8;
 }
 
 .psy-admin .psy-success-box {

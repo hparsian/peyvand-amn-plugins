@@ -8,21 +8,21 @@
    admin.css از این نسخه همه‌جای رنگ را از var(--pivand-*) می‌خواند؛
    کافی است همان متغیرها را در ریشهٔ همین صفحه بازتعریف کنیم. */
 .pas-cf-wrap {
-    --pivand-primary:        #344A42;
-    --pivand-primary-dark:   #26382F;
-    --pivand-primary-light:  #6E9182;
-    --pivand-primary-bg:     #E4ECE7;
+    --pivand-primary:        #123C33;
+    --pivand-primary-dark:   #0B2B24;
+    --pivand-primary-light:  #C6A15B;
+    --pivand-primary-bg:     #E7EFEA;
     --pivand-primary-mid:    #8FAE9B;
-    --pivand-accent:         #6E9182;
-    --pivand-accent-bg:      #E4ECE7;
+    --pivand-accent:         #C6A15B;
+    --pivand-accent-bg:      #E7EFEA;
 
-    --pivand-ink:            #292D2A;
+    --pivand-ink:            #26332F;
     --pivand-ink-mid:        #4A504B;
-    --pivand-ink-soft:       #5C615D;
-    --pivand-border:         #DCD5C9;
-    --pivand-border-soft:    #E8E2D8;
-    --pivand-surface:        #F8F4EE;
-    --pivand-white:          #FCFBF8;
+    --pivand-ink-soft:       #5F6E67;
+    --pivand-border:         #E3D5C3;
+    --pivand-border-soft:    #EDE2D2;
+    --pivand-surface:        #FBF6EE;
+    --pivand-white:          #FFFDF8;
 
     --pivand-success:        #366346;
     --pivand-success-bg:     #E6EFE8;
@@ -30,7 +30,7 @@
     --pivand-warning-bg:     #F7EFDF;
     --pivand-danger:         #96362A;
     --pivand-danger-bg:      #F7E9E5;
-    --pivand-info:           #3A5A6E;
+    --pivand-info:           #406172;
     --pivand-info-bg:        #EAF0F4;
 
     --pivand-radius-lg:      18px;
@@ -49,20 +49,20 @@
 .pas-cf-wrap h1 + a.page-title-action {
     background: var(--pivand-primary);
     border: 1px solid var(--pivand-primary);
-    color: #F6F3EC;
+    color: #F7F1E8;
     box-shadow: var(--pivand-shadow-sm);
 }
 
 .pas-cf-wrap h1 + a.page-title-action:hover {
     background: var(--pivand-primary-dark);
-    color: #F6F3EC;
+    color: #F7F1E8;
     box-shadow: var(--pivand-shadow);
 }
 
 .pas-cf-wrap .button.button-primary {
     background: var(--pivand-primary);
     border-color: var(--pivand-primary);
-    color: #F6F3EC;
+    color: #F7F1E8;
     box-shadow: var(--pivand-shadow-sm);
 }
 
@@ -70,7 +70,7 @@
 .pas-cf-wrap .button.button-primary:focus {
     background: var(--pivand-primary-dark);
     border-color: var(--pivand-primary-dark);
-    color: #F6F3EC;
+    color: #F7F1E8;
 }
 
 .pas-cf-wrap .button:not(.button-primary) {

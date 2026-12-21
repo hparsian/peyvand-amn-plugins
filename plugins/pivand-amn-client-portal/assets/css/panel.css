@@ -26,18 +26,17 @@
 
     /* fallbackهای زیر فقط وقتی واقعاً اعمال می‌شوند که افزونه‌ی «پیوند
        امن — هسته مشترک» غیرفعال باشد (پس --pivand-primary و بقیه اصلاً
-       تعریف نشده‌اند). طبق هسته‌ی مشترک v1.3.5 (تغییر رنگ برند از تیل به
-       آبی روشن، به‌درخواست صریح کارفرما)، این مقادیر را هم‌سو با همان
-       رنگ آبی به‌روزرسانی کردیم تا حتی در نبودِ core، پنل با آخرین رنگ
-       رسمی برند (نه رنگ قدیمیِ تیل) fallback بزند. */
-    --zdp-teal:        var(--pivand-primary, #2563eb);
-    --zdp-teal-dark:   var(--pivand-primary-dark, #1d4ed8);
-    --zdp-teal-light:  var(--pivand-primary-light, #60a5fa);
-    --zdp-teal-mid:    var(--pivand-primary-mid, #93c5fd);
-    --zdp-teal-bg:     var(--pivand-primary-bg, #eff6ff);
-    --zdp-indigo:      var(--pivand-info, #6366f1);
-    --zdp-rose:        var(--pivand-danger, #e11d48);
-    --zdp-amber:       var(--pivand-warning, #d97706);
+       تعریف نشده‌اند). این مقادیر با پالت «Luxury Calm»
+       سایت و توکن‌های کیت رابط کاربری هم‌ترازند تا حتی در نبودِ core،
+       پنل با همان رنگ رسمی برند fallback بزند. */
+    --zdp-teal:        var(--pivand-primary, #123C33);
+    --zdp-teal-dark:   var(--pivand-primary-dark, #0B2B24);
+    --zdp-teal-light:  var(--pivand-primary-light, #C6A15B);
+    --zdp-teal-mid:    var(--pivand-primary-mid, #A9824A);
+    --zdp-teal-bg:     var(--pivand-primary-bg, #E7EFEA);
+    --zdp-indigo:      var(--pivand-info, #406172);
+    --zdp-rose:        var(--pivand-danger, #96362A);
+    --zdp-amber:       var(--pivand-warning, #855615);
     --zdp-green:       var(--pivand-success, #16a34a);
     --zdp-red:         var(--pivand-danger, #dc2626);
     --zdp-ink:         var(--pivand-ink, #1e293b);
@@ -108,14 +107,14 @@ body.zdp-panel-blank {
     .zdp-testimonials-section,
     .zdp-booking-widget,
     body.zdp-panel-blank {
-        --zdp-teal:        #2563eb;
-        --zdp-teal-dark:   #1d4ed8;
-        --zdp-teal-light:  #60a5fa;
-        --zdp-teal-mid:    #93c5fd;
-        --zdp-teal-bg:     #eff6ff;
-        --zdp-indigo:      #6366f1;
-        --zdp-rose:        #e11d48;
-        --zdp-amber:       #d97706;
+        --zdp-teal:        #123C33;
+        --zdp-teal-dark:   #0B2B24;
+        --zdp-teal-light:  #C6A15B;
+        --zdp-teal-mid:    #A9824A;
+        --zdp-teal-bg:     #E7EFEA;
+        --zdp-indigo:      #406172;
+        --zdp-rose:        #96362A;
+        --zdp-amber:       #855615;
         --zdp-green:       #16a34a;
         --zdp-red:         #dc2626;
         --zdp-ink:         #1e293b;
@@ -133,7 +132,7 @@ body.zdp-panel-blank {
    (حدس اشتباه که --pivand-primary روی این سایت قرمز است). با بررسی خودِ
    افزونه‌ی «پیوند امن — هسته مشترک» (نسخه‌ی ۱.۳.۵) مشخص شد --pivand-primary
    هرگز قرمز نبوده: طبق تغییرات ۱.۳.۵.CHANGELOG، طبق درخواست صریح کارفرما
-   از تیل (#0f766e) به آبی روشن (#2563eb) تغییر کرده. هاردکدکردن تیل اینجا
+   به پالت «Luxury Calm» (سبز عمیق #123C33) تغییر کرده. هاردکدکردن رنگ قدیمی اینجا
    عملاً همان تغییر برند رسمی/عمدی را خنثی می‌کرد. حذف شد — رنگ‌ها دوباره
    از var(--pivand-primary, ...) در بلوک :root بالا می‌آیند، همان‌طور که
    طراحیِ اصلی (نگاه کن به توضیح بالای فایل) از ابتدا در نظر داشت. */
@@ -2022,7 +2021,7 @@ body.zdp-panel-blank {
 /* --------------------------------------------------------------------
    بازطراحیِ کامل جدول گرید نوبت‌دهی (نسخه‌ی ۲):
    ۱) رنگ‌بندیِ برند: قبلاً این جدول از یک پالت بنفش/آبی/صورتیِ کاملاً
-      جدا (#312e81 / #4338ca / #eef2ff / #eff6ff و...) استفاده می‌کرد که
+      جدا (#312e81 / #4338ca / #eef2ff / #E7EFEA و...) استفاده می‌کرد که
       هیچ ربطی به هویت رنگی پنل نداشت. طبق نظر کارفرما («همون آبی پنل
       خوبه»)، هدر ستون‌ها/ستون ساعت/فیلترهای سریع الان همان سبزآبی/تیل
       پنل را دارند — ولی **عمداً به‌صورت مقدار صریح (#0f766e و...)، نه
@@ -2449,7 +2448,7 @@ td.zdp-bw-empty-row {
 .zdp-login-stage {
     background:
         radial-gradient(760px 380px at 88% -8%, rgba(99, 102, 241, 0.16), transparent 62%),
-        radial-gradient(700px 380px at 6% 112%, rgba(37, 99, 235, 0.13), transparent 62%),
+        radial-gradient(700px 380px at 6% 112%, rgba(18, 60, 51, 0.13), transparent 62%),
         linear-gradient(180deg, #f8faff, #eef2fb);
     border-radius: 28px;
     padding: 36px 16px;
@@ -2492,7 +2491,7 @@ td.zdp-bw-empty-row {
 .zdp-login input[type="text"]:focus {
     outline: none;
     border-color: var(--zdp-teal-light);
-    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.14);
+    box-shadow: 0 0 0 4px rgba(18, 60, 51, 0.14);
 }
 .zdp-login .zdp-btn-primary,
 .zdp-panel .zdp-btn-primary {
@@ -2503,11 +2502,11 @@ td.zdp-bw-empty-row {
     font-size: 15px;
     color: #fff;
     background: linear-gradient(135deg, var(--zdp-teal-light), var(--zdp-teal));
-    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.26);
+    box-shadow: 0 8px 20px rgba(18, 60, 51, 0.26);
     transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
 }
 .zdp-login .zdp-btn-primary:hover:not(:disabled),
-.zdp-panel .zdp-btn-primary:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.04); box-shadow: 0 12px 26px rgba(37, 99, 235, 0.3); }
+.zdp-panel .zdp-btn-primary:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.04); box-shadow: 0 12px 26px rgba(18, 60, 51, 0.3); }
 .zdp-login .zdp-btn-primary:disabled { opacity: 0.7; box-shadow: none; }
 .zdp-otp-box { border-radius: 14px; }
 
@@ -2521,7 +2520,7 @@ td.zdp-bw-empty-row {
 .zdp-tabs { border: 1px solid var(--zdp-border-soft); }
 .zdp-tab { font-weight: 600; }
 .zdp-tab.active {
-    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.28);
+    box-shadow: 0 6px 16px rgba(18, 60, 51, 0.28);
     box-shadow: 0 6px 16px color-mix(in srgb, var(--zdp-teal) 32%, transparent);
 }
 .zdp-card { border-radius: var(--zdp-radius); background: var(--zdp-white); border: 1px solid var(--zdp-border); box-shadow: var(--zdp-shadow-sm); }

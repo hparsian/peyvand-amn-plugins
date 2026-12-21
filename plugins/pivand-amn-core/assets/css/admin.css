@@ -5,23 +5,23 @@
 
 .pas-core-admin {
     font-family: var(--pivand-font-fa, 'Vazirmatn', Tahoma, sans-serif);
-    color: var(--pivand-ink, #292D2A);
+    color: var(--pivand-ink, #26332F);
 }
 
 .pas-core-admin h1 {
     font-weight: 700;
-    color: var(--pivand-ink, #292D2A);
+    color: var(--pivand-ink, #26332F);
 }
 
 .pas-core-admin h2 {
     font-weight: 700;
     margin-top: 2em;
-    color: var(--pivand-primary, #344A42);
+    color: var(--pivand-primary, #123C33);
 }
 
 .pas-core-admin table.widefat {
-    background: var(--pivand-white, #FCFBF8);
-    border: 1px solid var(--pivand-border, #DCD5C9);
+    background: var(--pivand-white, #FFFDF8);
+    border: 1px solid var(--pivand-border, #E3D5C3);
     border-radius: 14px;
     overflow: hidden;
     box-shadow: var(--pivand-shadow-sm, 0 1px 2px rgba(41, 45, 42, .04));
@@ -30,15 +30,15 @@
 }
 
 .pas-core-admin table.widefat thead th {
-    background: #F8F4EE;
-    color: var(--pivand-ink-mid, #5C615D);
+    background: #FBF6EE;
+    color: var(--pivand-ink-mid, #5F6E67);
     font-size: 12px;
     font-weight: 600;
-    border-bottom: 1px solid var(--pivand-border-soft, #E8E2D8);
+    border-bottom: 1px solid var(--pivand-border-soft, #EDE2D2);
 }
 
 .pas-core-admin table.widefat.striped tbody tr:nth-child(odd) {
-    background: #F8F4EE;
+    background: #FBF6EE;
 }
 
 .pas-core-admin table.widefat tbody tr {
@@ -46,20 +46,20 @@
 }
 
 .pas-core-admin table.widefat tbody tr:hover {
-    background: var(--pivand-primary-bg, #E4ECE7);
+    background: var(--pivand-primary-bg, #E7EFEA);
 }
 
 .pas-core-admin table.widefat td,
 .pas-core-admin table.widefat th {
     padding: 12px 14px;
-    color: var(--pivand-ink, #292D2A);
+    color: var(--pivand-ink, #26332F);
 }
 
 .pas-core-admin .notice {
     border-radius: 10px;
-    border: 1px solid var(--pivand-border, #DCD5C9);
+    border: 1px solid var(--pivand-border, #E3D5C3);
     box-shadow: none;
-    background: var(--pivand-white, #FCFBF8);
+    background: var(--pivand-white, #FFFDF8);
 }
 
 .pas-core-admin .pas-contract-sig {
