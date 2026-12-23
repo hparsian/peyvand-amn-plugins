@@ -1,6 +1,6 @@
 {
-  "status": "draft_transcription_not_for_clinical_use",
-  "source": "تکنیک‌های افزایش صمیمیت در زوج درمانی، صفحات ۵۰ تا ۵۸",
+  "status": "verified_against_printed_book_physical_c_missing",
+  "source": "تکنیک‌های افزایش صمیمیت در زوج درمانی، صفحات ۴۸ تا ۶۱ (متن سؤالات ۵۰ تا ۵۸)",
   "scale": {
     "min": 1,
     "max": 10
@@ -246,5 +246,5 @@
     "social",
     "physical"
   ],
-  "scoring_status": "pending clarification of figure 3-1 and physical item mapping"
+  "scoring_status": "figure_3_1_verified_physical_c_item_missing_from_printed_form"
 }

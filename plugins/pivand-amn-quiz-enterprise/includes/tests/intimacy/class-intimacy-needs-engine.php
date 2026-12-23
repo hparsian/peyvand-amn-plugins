@@ -4,14 +4,14 @@ namespace PsychAssessments\Tests\Intimacy;
 /**
  * Strict scoring engine for the Spousal Intimacy Needs Survey.
  *
- * Verified from figure 3-1 (pp. 59–60) in the working review:
+ * Verified from the printed book, figure 3-1 (pp. 59–60) and p. 58:
  *   Need intensity:            N = A × B
  *   Raw satisfaction score:    S = C × B
+ *   Receptivity percentage:    R = (S ÷ N) × 100 = (C ÷ A) × 100
+ *   Reciprocity percentage:    T = (E ÷ D) × 100
  *
- * NOT yet scientifically confirmed (kept as NULL, never guessed):
- *   - conversion of raw satisfaction to a receptivity percentage
- *   - reciprocity satisfaction formula (role of D/E)
- *   - C item of the physical domain (four items in the printed form)
+ * Still missing from the printed form (kept as NULL, never guessed):
+ *   - C item of the physical domain (pp. 54 has only 4 items: A, B, D, E)
  *
  * The engine never clamps invalid answers, never divides by zero, and never
  * invents a combined "relationship health" total.
@@ -20,7 +20,7 @@ final class Engine {
 
     const TEST_ID         = 'intimacy_needs';
     const TEST_VERSION    = '1.0.0';
-    const SCORING_VERSION = '0.1.0-draft';
+    const SCORING_VERSION = '1.0.0';
     const MAX_DAILY_MINUTES = 1440;
 
     /** @return array<string,array<string,mixed>> documented formula registry */
@@ -42,23 +42,23 @@ final class Engine {
             ],
             'receptivity_satisfaction' => [
                 'symbol' => 'R',
-                'formula' => null,
-                'status' => 'pending_scientific_confirmation',
-                'source' => 'نیازمند تطبیق با شکل ۳-۱ اصلی',
-                'range'  => null,
+                'formula' => '(S ÷ N) × 100 = (C × B) ÷ (A × B) × 100 = (C ÷ A) × 100',
+                'status' => 'verified_from_figure_3_1',
+                'source' => 'صفحات ۵۹–۶۰، شکل ۳-۱ (شاخص رضایت) و صفحه ۵۸',
+                'range'  => '۰ تا ۱۰۰۰٪ برای هر حوزه؛ حوزه جسمی نامشخص (C نامعلوم)',
             ],
             'reciprocity_satisfaction' => [
                 'symbol' => 'T',
-                'formula' => null,
-                'status' => 'pending_scientific_confirmation',
-                'source' => 'نیازمند تطبیق با شکل ۳-۱ اصلی',
-                'range'  => null,
+                'formula' => '(E ÷ D) × 100',
+                'status' => 'verified_from_figure_3_1',
+                'source' => 'صفحات ۵۹–۶۰، شکل ۳-۱ (انتظار رضایت تقابلی) و صفحه ۵۸',
+                'range'  => '۰ تا ۱۰۰۰٪ برای هر حوزه',
             ],
             'physical_item_c' => [
                 'symbol' => 'C(physical)',
                 'formula' => null,
-                'status' => 'pending_scientific_confirmation',
-                'source' => 'فرم چاپی حوزه جسمی چهار سؤال دارد؛ نگاشت سؤال سوم تأیید نشده است',
+                'status' => 'missing_item_in_printed_form',
+                'source' => 'صفحه ۵۴ و شکل ۳-۱ (صفحه ۶۰) بخش VIII: فرم چاپی حوزه جسمی چهار سؤال دارد (۲۱ تا ۲۴)؛ سؤال نقش C در کتاب وجود ندارد',
                 'range'  => null,
             ],
         ];
@@ -257,9 +257,21 @@ final class Engine {
             if ( $row[ $key ] === null ) {
                 return null;
             }
-            $sum += $row[ $key ];
+            $sum += (int) $row[ $key ];
         }
         return $sum;
+    }
+
+    /** Sum percentage scores; null when any domain score is missing. */
+    private static function percent_total_or_null( array $rows, string $key ): ?float {
+        $sum = 0.0;
+        foreach ( $rows as $row ) {
+            if ( $row[ $key ] === null ) {
+                return null;
+            }
+            $sum += (float) $row[ $key ];
+        }
+        return round( $sum, 1 );
     }
 
     /**
@@ -298,14 +310,22 @@ final class Engine {
             $e = $qe !== null ? ( $normalized[ $qe ] ?? null ) : null;
 
             $need = ( $a !== null && $b !== null ) ? ( $a * $b ) : null;
-            // S = C × B — only when C exists (physical C is unknown → null).
+            // S = C × B — only when C exists (physical C is missing → null).
             $raw_satisfaction = ( $c !== null && $b !== null ) ? ( $c * $b ) : null;
+            // R = (S ÷ N) × 100 = (C ÷ A) × 100 (figure 3-1 index row).
+            $receptivity = ( $raw_satisfaction !== null && $need !== null && $need > 0 )
+                ? round( ( $raw_satisfaction / $need ) * 100, 1 )
+                : null;
+            // T = (E ÷ D) × 100 (figure 3-1 reciprocity row).
+            $reciprocity = ( $d !== null && $e !== null && $d > 0 )
+                ? round( ( $e / $d ) * 100, 1 )
+                : null;
 
             $domains[ $domain ] = [
                 'need'             => $need,
                 'raw_satisfaction' => $raw_satisfaction,
-                'receptivity'      => null, // pending scientific confirmation
-                'reciprocity'      => null, // pending scientific confirmation
+                'receptivity'      => $receptivity,
+                'reciprocity'      => $reciprocity,
                 'items'            => [
                     'A' => $qa, 'B' => $qb, 'C' => $qc, 'D' => $qd, 'E' => $qe,
                 ],
@@ -327,15 +347,17 @@ final class Engine {
 
         $totals = [
             'need'        => self::total_or_null( $domains, 'need' ),
-            'receptivity' => null, // pending scientific confirmation
-            'reciprocity' => null, // pending scientific confirmation
+            // Sum of the eight domain percentages; null while physical C is missing.
+            'receptivity' => self::percent_total_or_null( $domains, 'receptivity' ),
+            // All eight domains have D and E, so this total is always available for a full answer set.
+            'reciprocity' => self::percent_total_or_null( $domains, 'reciprocity' ),
         ];
 
         return [
             'test_id'             => self::TEST_ID,
             'test_version'        => self::TEST_VERSION,
             'scoring_version'     => self::SCORING_VERSION,
-            'scoring_status'      => self::is_clinically_ready() ? 'verified' : 'pending_scientific_confirmation',
+            'scoring_status'      => self::is_clinically_ready() ? 'verified' : 'verified_except_physical_c',
             'clinical_use_allowed'=> self::is_clinically_ready(),
             'total'               => null, // no combined health score is invented
             'domains'             => $domains,

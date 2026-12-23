@@ -81,7 +81,7 @@ final class Report {
 CSS;
     }
 
-    private static function bar( ?int $value, int $max, string $class_name ): string {
+    private static function bar( ?float $value, int $max, string $class_name ): string {
         if ( $value === null || $max <= 0 ) {
             return '<div class="psy-intimacy-track" style="width:100%;height:10px;background:#e5e7eb;border-radius:3px;margin-top:3px" aria-hidden="true"></div>';
         }
@@ -102,8 +102,8 @@ CSS;
 
         $defs = [
             'need'        => [ 'title' => '۱) شدت نیاز به صمیمیت در هشت حوزه', 'max' => 100, 'unit' => 'از ۱۰۰ (A×B)', 'formula_note' => 'فرمول: N = A × B (شکل ۳-۱)' ],
-            'receptivity' => [ 'title' => '۲) رضایت از پذیرندگی در هشت حوزه', 'max' => 100, 'unit' => 'درصد', 'formula_note' => 'فرمول درصد هنوز تأیید علمی نشده است؛ مقادیر نامشخص نمایش داده می‌شوند.' ],
-            'reciprocity' => [ 'title' => '۳) رضایت از تقابل در هشت حوزه', 'max' => 100, 'unit' => 'درصد', 'formula_note' => 'فرمول هنوز تأیید علمی نشده است؛ مقادیر نامشخص نمایش داده می‌شوند.' ],
+            'receptivity' => [ 'title' => '۲) رضایت از پذیرندگی در هشت حوزه', 'max' => 100, 'unit' => 'درصد — (C×B)÷(A×B)×100', 'formula_note' => 'فرمول از شکل ۳-۱؛ حوزه جسمی نامشخص است (سؤال C در فرم چاپی وجود ندارد). نوار تا ۱۰۰٪ پر می‌شود و عدد می‌تواند بیش از ۱۰۰٪ باشد.' ],
+            'reciprocity' => [ 'title' => '۳) رضایت از تقابل در هشت حوزه', 'max' => 100, 'unit' => 'درصد — (E÷D)×100', 'formula_note' => 'فرمول از شکل ۳-۱. نوار تا ۱۰۰٪ پر می‌شود و عدد می‌تواند بیش از ۱۰۰٪ باشد.' ],
         ];
 
         foreach ( $defs as $key => $def ) {
@@ -129,7 +129,7 @@ CSS;
                     $html .= '<td data-value="' . ( $v === null ? '' : self::esc( $v ) ) . '">'
                         . ( $v === null
                             ? '<span class="psy-intimacy-null">نامشخص</span>'
-                            : self::esc( $v ) . ' ' . self::bar( (int) $v, (int) $def['max'], $cls ) )
+                            : self::esc( $v ) . ' ' . self::bar( (float) $v, (int) $def['max'], $cls ) )
                         . '</td>';
                 }
                 $diff = $row['difference'];
@@ -236,7 +236,7 @@ CSS;
         $html .= '<div class="meta">مراجع اول: ' . self::esc( $name1 ) . ' | مراجع دوم: ' . self::esc( $name2 ) . '</div>';
         $html .= '<div class="meta">نسخه آزمون: ' . self::esc( Engine::TEST_VERSION ) . ' | نسخه نمره‌گذاری: ' . self::esc( $first['scoring_version'] ?? Engine::SCORING_VERSION ) . ' | منبع: صفحات ۴۸ تا ۶۱</div>';
         $html .= '</div>';
-        $html .= '<div class="psy-intimacy-banner">⚠️ پیش‌نویس پژوهشی/فنی — فرمول‌های رضایت از پذیرندگی و رضایت از تقابل هنوز تأیید علمی نشده‌اند (مقادیر نامشخص). این گزارش برای استفاده‌ی بالینی فعال نیست.</div>';
+        $html .= '<div class="psy-intimacy-banner">⚠️ یادآوری علمی — فرمول‌های شدت نیاز، رضایت خام، رضایت از پذیرندگی و رضایت از تقابل از شکل ۳-۱ (صفحات ۵۹–۶۰) اعمال شده‌اند. سؤال نقش C در فرم چاپی حوزه‌ی جسمی وجود ندارد؛ رضایت خام و رضایت از پذیرندگی این حوزه و مجموع رضایت از پذیرندگی «نامشخص» است.</div>';
 
         $html .= self::couple_panels( $couple );
 
@@ -277,7 +277,7 @@ CSS;
         $html .= '<div class="meta">نام مراجع: ' . self::esc( $client ) . ( $phone !== '' ? ' | شماره تماس: ' . self::esc( $phone ) : '' ) . '</div>';
         $html .= '<div class="meta">تاریخ تکمیل: ' . self::esc( $date ) . ' | نسخه آزمون: ' . self::esc( $result['test_version'] ?? Engine::TEST_VERSION ) . ' | نسخه نمره‌گذاری: ' . self::esc( $result['scoring_version'] ?? Engine::SCORING_VERSION ) . '</div>';
         $html .= '</div>';
-        $html .= '<div class="psy-intimacy-banner">⚠️ پیش‌نویس پژوهشی/فنی — فرمول‌های رضایت از پذیرندگی و رضایت از تقابل و نگاشت سؤال سوم حوزه جسمی هنوز تأیید علمی نشده‌اند. مقادیر نامشخص به‌صورت «نامشخص» نمایش داده می‌شوند و نباید صفر تفسیر شوند. این گزارش برای استفاده‌ی بالینی فعال نیست.</div>';
+        $html .= '<div class="psy-intimacy-banner">⚠️ یادآوری علمی — فرمول‌های شدت نیاز، رضایت خام، رضایت از پذیرندگی و رضایت از تقابل از شکل ۳-۱ (صفحات ۵۹–۶۰) اعمال شده‌اند. سؤال نقش C در فرم چاپی حوزه‌ی جسمی وجود ندارد؛ رضایت خام و رضایت از پذیرندگی این حوزه و مجموع رضایت از پذیرندگی «نامشخص» است و نباید صفر تفسیر شود.</div>';
 
         // Summary cards.
         $cards = [
@@ -305,10 +305,10 @@ CSS;
         }
         $html .= '</tbody></table></section>';
 
-        // Charts 2 & 3 — receptivity and reciprocity (null until confirmed).
+        // Charts 2 & 3 — receptivity and reciprocity percentages (figure 3-1).
         foreach ( [
-            'receptivity' => [ '۲) رضایت از پذیرندگی در هشت حوزه', 'فرمول درصد رضایت از پذیرندگی هنوز تأیید علمی نشده است.' ],
-            'reciprocity' => [ '۳) رضایت از تقابل در هشت حوزه', 'فرمول رضایت از تقابل هنوز تأیید علمی نشده است.' ],
+            'receptivity' => [ '۲) رضایت از پذیرندگی در هشت حوزه', 'فرمول: (C×B)÷(A×B)×100 (شکل ۳-۱)؛ حوزه جسمی نامشخص است (سؤال C در فرم چاپی وجود ندارد). نوار تا ۱۰۰٪ پر می‌شود و عدد می‌تواند بیش از ۱۰۰٪ باشد.' ],
+            'reciprocity' => [ '۳) رضایت از تقابل در هشت حوزه', 'فرمول: (E÷D)×100 (شکل ۳-۱). نوار تا ۱۰۰٪ پر می‌شود و عدد می‌تواند بیش از ۱۰۰٪ باشد.' ],
         ] as $key => $def ) {
             $html .= '<section class="psy-intimacy-panel" data-panel="' . self::esc( $key ) . '"><h3>' . self::esc( $def[0] ) . '</h3>';
             $html .= '<p class="scale">' . self::esc( $def[1] ) . '</p>';
@@ -317,7 +317,7 @@ CSS;
                 $value = $domains[ $domain ][ $key ] ?? null;
                 $label = QuestionBank::domain_labels()[ $domain ] ?? $domain;
                 $html .= '<tr><th scope="row">' . self::esc( $label ) . '</th><td>'
-                    . ( $value === null ? '<span class="psy-intimacy-null">نامشخص</span>' : self::esc( $value ) . ' ' . self::bar( (int) $value, 100, 'single' ) )
+                    . ( $value === null ? '<span class="psy-intimacy-null">نامشخص</span>' : self::esc( $value ) . '٪ ' . self::bar( (float) $value, 100, 'single' ) )
                     . '</td></tr>';
             }
             $html .= '</tbody></table></section>';
@@ -342,7 +342,7 @@ CSS;
 
         // Raw satisfaction table (verified raw score only).
         $html .= '<section class="psy-intimacy-panel" data-panel="raw-satisfaction"><h3>نمره خام رضایت (S = C × B)</h3>';
-        $html .= '<p class="scale">این نمره فقط نمره خام شکل ۳-۱ است و درصد رضایت محسوب نمی‌شود؛ حوزه جسمی به دلیل نامشخص بودن C محاسبه نمی‌شود.</p>';
+        $html .= '<p class="scale">این نمره، نمره خام رابطه‌ی (۲) در شکل ۳-۱ است و درصد رضایت محسوب نمی‌شود؛ حوزه‌ی جسمی به دلیل نبود سؤال نقش C محاسبه نمی‌شود.</p>';
         $html .= '<table class="psy-intimacy-table"><thead><tr><th>حوزه</th><th>شدت نیاز (A×B)</th><th>نمره خام رضایت (C×B)</th></tr></thead><tbody>';
         foreach ( QuestionBank::domain_order() as $domain ) {
             $need = $domains[ $domain ]['need'] ?? null;
@@ -361,7 +361,7 @@ CSS;
             $html .= '<ul>';
             $html .= '<li>شدت نیاز: ' . self::val( $a['need'] ) . '</li>';
             $html .= '<li>نمره خام رضایت: ' . self::val( $a['raw_satisfaction'] ) . '</li>';
-            $html .= '<li>رضایت از پذیرندگی: ' . self::val( $a['receptivity'] ) . ' — رضایت از تقابل: ' . self::val( $a['reciprocity'] ) . '</li>';
+            $html .= '<li>رضایت از پذیرندگی: ' . self::val( $a['receptivity'] ) . ( $a['receptivity'] !== null ? '٪' : '' ) . ' — رضایت از تقابل: ' . self::val( $a['reciprocity'] ) . ( $a['reciprocity'] !== null ? '٪' : '' ) . '</li>';
             $html .= '</ul>';
             $html .= '<p>' . self::esc( $a['comparison_fa'] ) . '</p>';
             if ( ! empty( $a['strengths'] ) ) {
@@ -405,7 +405,7 @@ CSS;
         $html .= '</ul></section>';
 
         $html .= '<div class="psy-intimacy-refs">منبع ابزار: «تکنیک‌های افزایش صمیمیت در زوج‌درمانی»، صفحات ۴۸ تا ۶۱ (صفحات ۴۸–۴۹ دستورالعمل اجرا، ۵۰–۵۷ حوزه‌ها و سؤالات، ۵۸ صمیمیت زمانی، ۵۹–۶۰ شکل ۳-۱، ۶۱ شکل ۳-۲). '
-            . 'متن سؤالات و مجوز استفاده‌ی دیجیتال باید پیش از انتشار با نسخه چاپی تطبیق داده شود.</div>';
+            . 'متن سؤالات با صفحات ۵۰–۵۷ تطبیق داده شد؛ سؤال نقش C در حوزه‌ی جسمی در فرم چاپی وجود ندارد. مجوز استفاده‌ی دیجیتال پیش از انتشار باید ثبت شود.</div>';
         $html .= '</article>';
         return $html;
     }
@@ -416,8 +416,11 @@ CSS;
     public static function summary_text( array $result ): string {
         $need = $result['totals']['need'] ?? null;
         $time = $result['time'] ?? [];
+        $rec = $result['totals']['receptivity'] ?? null;
+        $rcp = $result['totals']['reciprocity'] ?? null;
         return 'شدت نیاز (مجموع ۸ حوزه): ' . ( $need === null ? 'نامشخص' : $need )
-            . ' | رضایت از پذیرندگی: نامشخص | رضایت از تقابل: نامشخص'
+            . ' | رضایت از پذیرندگی: ' . ( $rec === null ? 'نامشخص' : $rec . '٪' )
+            . ' | رضایت از تقابل: ' . ( $rcp === null ? 'نامشخص' : $rcp . '٪' )
             . ' | صمیمیت زمانی: حداقل ' . ( isset( $time['minimum_minutes'] ) && $time['minimum_minutes'] !== null ? $time['minimum_minutes'] . ' دقیقه' : 'نامشخص' )
             . '، مطلوب ' . ( isset( $time['desired_minutes'] ) && $time['desired_minutes'] !== null ? $time['desired_minutes'] . ' دقیقه' : 'نامشخص' );
     }

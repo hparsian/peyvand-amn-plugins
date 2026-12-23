@@ -43,8 +43,8 @@ foreach ( glob( PSY_DIR . 'includes/tests/*.php' ) as $_test_file ) {
 }
 unset( $_test_file );
 
-// آزمون نیازهای صمیمیت فقط با فعال‌کردن صریح پرچم ویژگی ثبت می‌شود
-// (پیش‌فرض خاموش؛ استفاده بالینی تا تأیید کلید علمی مسدود است).
+// آزمون نیازهای صمیمیت به‌صورت پیش‌فرض ثبت می‌شود؛ برای خاموش‌کردن، گزینه‌ی
+// psy_enable_intimacy_needs_assessment را '0' کن یا فیلتر هم‌نام را false برگردان.
 add_action( 'init', [ '\\PsychAssessments\\Tests\\IntimacyNeeds', 'maybe_register' ], 5 );
 
 // ── Plugin layers ──────────────────────────────────────────────────────────

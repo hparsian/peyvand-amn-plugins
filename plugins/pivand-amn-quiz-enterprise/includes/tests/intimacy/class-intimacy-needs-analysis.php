@@ -7,9 +7,9 @@ namespace PsychAssessments\Tests\Intimacy;
  * Rules:
  * - No diagnostic labels, norms, or invented cut-offs.
  * - No combined "relationship health" score.
- * - Only verified scores (need A×B, raw satisfaction C×B) are compared.
- * - Receptivity and reciprocity stay uninterpreted while their formulas are
- *   pending scientific confirmation.
+ * - Scoring follows figure 3-1 (pp. 59–60): N=A×B, S=C×B,
+ *   receptivity=(C÷A)×100, reciprocity=(E÷D)×100.
+ * - Physical C item is missing from the printed form; its receptivity stays null.
  * - Scores are never compared between different people as "normal/abnormal".
  */
 final class Analysis {
@@ -84,26 +84,39 @@ final class Analysis {
             $areas = [];
             $comparison = '';
 
-            if ( $need === null && $raw_sat === null ) {
+            if ( $need === null && $raw_sat === null && $receptivity === null && $reciprocity === null ) {
                 $comparison = 'نمره‌ی این حوزه به دلیل پاسخ ناقص یا نامعتبر محاسبه نشده است.';
-            } elseif ( $need !== null && $raw_sat === null ) {
-                $comparison = 'شدت نیاز خام (A×B) محاسبه شده، اما نمره خام رضایت در دسترس نیست (نگاشت سؤال سوم حوزه جسمی هنوز تأیید علمی نشده است).';
-                $areas[] = 'بررسی تکمیل‌بودن و صحت پاسخ‌های این حوزه در جلسه مشاوره';
             } else {
-                if ( $raw_sat >= $need ) {
-                    $comparison = 'نمره خام رضایت (C×B) برابر یا بیشتر از نمره خام شدت نیاز (A×B) است. این مقایسه توصیفی است؛ تبدیل به درصد هنوز تأیید نشده است.';
-                    $strengths[] = 'رضایت خام گزارش‌شده در این حوزه برابر یا بالاتر از شدت نیاز خام است و می‌تواند نقطه‌ی قوت ارتباطی باشد.';
-                } else {
-                    $comparison = 'نمره خام شدت نیاز (A×B) بالاتر از نمره خام رضایت (C×B) است. این مقایسه توصیفی است؛ تبدیل به درصد هنوز تأیید نشده است.';
-                    $areas[] = 'شدت نیاز گزارش‌شده بالاتر از رضایت خام است؛ حوزه‌ای برای بررسی نیازهای پاسخ‌داده‌نشده.';
+                $parts = [];
+                if ( $need !== null ) {
+                    $parts[] = 'شدت نیاز (A×B): ' . $need;
                 }
-            }
+                if ( $raw_sat !== null ) {
+                    $parts[] = 'نمره خام رضایت (C×B): ' . $raw_sat;
+                }
+                if ( $receptivity !== null ) {
+                    $parts[] = 'رضایت از پذیرندگی ((C×B)÷(A×B)×100): ' . number_format( (float) $receptivity, 1 ) . '٪';
+                }
+                if ( $reciprocity !== null ) {
+                    $parts[] = 'رضایت از تقابل ((E÷D)×100): ' . number_format( (float) $reciprocity, 1 ) . '٪';
+                }
+                $comparison = implode( '؛ ', $parts ) . '. مقادیر توصیفی‌اند و نقطه‌ی برش جمعیتی ندارند.';
 
-            if ( $receptivity === null ) {
-                $areas[] = 'رضایت از پذیرندگی: فرمول نهایی هنوز تأیید علمی نشده و تفسیر نمی‌شود.';
-            }
-            if ( $reciprocity === null ) {
-                $areas[] = 'رضایت از تقابل: فرمول نهایی هنوز تأیید علمی نشده و تفسیر نمی‌شود.';
+                if ( $receptivity === null ) {
+                    $areas[] = 'رضایت از پذیرندگی این حوزه محاسبه نمی‌شود: سؤال نقش C در فرم چاپی حوزه جسمی وجود ندارد.';
+                } elseif ( $receptivity >= 100 ) {
+                    $strengths[] = 'رضایت از پذیرندگی گزارش‌شده برابر یا بیشتر از شدت نیاز است (' . number_format( (float) $receptivity, 1 ) . '٪).';
+                } else {
+                    $areas[] = 'رضایت از پذیرندگی کمتر از ۱۰۰٪ است؛ پذیرش گزارش‌شده از همسر کمتر از شدت نیاز است (' . number_format( (float) $receptivity, 1 ) . '٪).';
+                }
+
+                if ( $reciprocity === null ) {
+                    $areas[] = 'رضایت از تقابل این حوزه به دلیل پاسخ ناقص محاسبه نمی‌شود.';
+                } elseif ( $reciprocity >= 100 ) {
+                    $strengths[] = 'رضایت از تقابل گزارش‌شده برابر یا بیشتر از اهمیت گزارش‌شده است (' . number_format( (float) $reciprocity, 1 ) . '٪).';
+                } else {
+                    $areas[] = 'رضایت از تقابل کمتر از ۱۰۰٪ است؛ پاسخ‌دهی همسر کمتر از اهمیت گزارش‌شده‌ی این حوزه است (' . number_format( (float) $reciprocity, 1 ) . '٪).';
+                }
             }
 
             $per_domain[ $domain ] = [
@@ -138,7 +151,7 @@ final class Analysis {
             'domains'               => $per_domain,
             'highest_need_domains'  => $highest,
             'highest_need_labels'   => array_map( static fn( $d ) => self::fa_label( $d ), $highest ),
-            'raw_satisfaction_note' => 'مقایسه‌ی شدت نیاز و رضایت خام فقط توصیفی است؛ رضایت از پذیرندگی و رضایت از تقابل تا تأیید فرمول‌ها به‌صورت نامشخص (null) نگه داشته می‌شوند.',
+            'raw_satisfaction_note' => 'رضایت از پذیرندگی از (C×B)÷(A×B)×100 و رضایت از تقابل از (E÷D)×100 محاسبه می‌شود (شکل ۳-۱). حوزه‌ی جسمی در فرم چاپی فقط چهار سؤال دارد؛ سؤال نقش C وجود ندارد، بنابراین رضایت خام و رضایت از پذیرندگی این حوزه و مجموع رضایت از پذیرندگی «نامشخص» می‌ماند.',
             'time_analysis'         => $time_analysis,
             'notes'                 => [
                 'تفاوت نمرات به‌تنهایی نشانه‌ی اختلال یا ناسازگاری نیست.',
@@ -203,7 +216,7 @@ final class Analysis {
                     'label'      => $labels[ $domain ] ?? $domain,
                     'first'      => $x,
                     'second'     => $y,
-                    'difference' => ( $x !== null && $y !== null ) ? ( (int) $x - (int) $y ) : null,
+                    'difference' => ( $x !== null && $y !== null ) ? round( (float) $x - (float) $y, 1 ) : null,
                 ];
             }
         }
@@ -230,7 +243,7 @@ final class Analysis {
             if ( $row['first'] === null || $row['second'] === null ) {
                 continue;
             }
-            $abs = abs( (int) $row['difference'] );
+            $abs = abs( (float) $row['difference'] );
             if ( $abs === 0 ) {
                 $similar[] = $row['label'];
             } else {
@@ -292,17 +305,21 @@ final class Analysis {
             'receptivity' => [
                 'first'  => $first['totals']['receptivity'] ?? null,
                 'second' => $second['totals']['receptivity'] ?? null,
-                'difference' => null,
+                'difference' => ( isset( $first['totals']['receptivity'], $second['totals']['receptivity'] ) && $first['totals']['receptivity'] !== null && $second['totals']['receptivity'] !== null )
+                    ? round( (float) $first['totals']['receptivity'] - (float) $second['totals']['receptivity'], 1 )
+                    : null,
             ],
             'reciprocity' => [
                 'first'  => $first['totals']['reciprocity'] ?? null,
                 'second' => $second['totals']['reciprocity'] ?? null,
-                'difference' => null,
+                'difference' => ( isset( $first['totals']['reciprocity'], $second['totals']['reciprocity'] ) && $first['totals']['reciprocity'] !== null && $second['totals']['reciprocity'] !== null )
+                    ? round( (float) $first['totals']['reciprocity'] - (float) $second['totals']['reciprocity'], 1 )
+                    : null,
             ],
         ];
 
         return [
-            'status'              => 'draft_not_for_clinical_use',
+            'status'              => 'verified_except_physical_c',
             'names'               => [ $name1, $name2 ],
             'charts'              => $charts,
             'time'                => $time,
@@ -312,7 +329,7 @@ final class Analysis {
             'differences'         => $different,
             'priorities'          => $priorities,
             'advisor_note'        => $advisor_note,
-            'interpretation_fa'   => 'اختلاف نمره‌ها توصیفی است و به معنای ناسازگاری یا مقصر بودن یکی از همسران نیست. مقایسه‌ی رضایت از پذیرندگی و تقابل تا تأیید فرمول‌ها نامشخص است.',
+            'interpretation_fa'   => 'اختلاف نمره‌ها توصیفی است و به معنای ناسازگاری یا مقصر بودن یکی از همسران نیست. رضایت از پذیرندگی و رضایت از تقابل بر پایه‌ی شکل ۳-۱ محاسبه شده‌اند؛ رضایت از پذیرندگی حوزه‌ی جسمی به دلیل نبود سؤال C در فرم چاپی نامشخص است.',
             'notes'               => [
                 'مقایسه فقط با اتصال صریح پرونده‌ی زوجین و توسط درمانگر مجاز انجام می‌شود.',
                 'پاسخ‌های خصوصی هیچ همسر برای همسر دیگر نمایش داده نمی‌شود.',

@@ -13,10 +13,11 @@ if ( ! defined( 'ABSPATH' ) ) exit;
  *
  * Scientific source: «تکنیک‌های افزایش صمیمیت در زوج‌درمانی»، صفحات ۴۸ تا ۶۱.
  *
- * Registration is disabled by default and stays behind the feature flag
- * `psy_enable_intimacy_needs_assessment` (filter or option, value '1').
- * The scoring key for receptivity/reciprocity and the physical C item is still
- * pending scientific confirmation, so clinical use stays blocked.
+ * Registered by default. It can be turned off with the option
+ * `psy_enable_intimacy_needs_assessment` = '0' or the filter returning false.
+ * Scoring follows the book's figure 3-1 (pp. 59–60). The physical C item is
+ * missing from the printed form, so physical raw satisfaction and receptivity
+ * stay null ("نامشخص").
  */
 class IntimacyNeeds extends \PsychAssessments\Core\BaseTest {
 
@@ -31,7 +32,7 @@ class IntimacyNeeds extends \PsychAssessments\Core\BaseTest {
     }
 
     public function get_description(): string {
-        return 'ابزار ۴۲ سؤالی صمیمیت زوجین در هشت حوزه و سه مؤلفه مستقل (شدت نیاز، رضایت از پذیرندگی، رضایت از تقابل) به‌همراه بخش مستقل صمیمیت زمانی. منبع: صفحات ۴۸ تا ۶۱. وضعیت: پیش‌نویس — غیرفعال برای استفاده بالینی تا تأیید کلید نمره‌گذاری.';
+        return 'ابزار ۴۲ سؤالی صمیمیت زوجین در هشت حوزه و سه مؤلفه مستقل (شدت نیاز، رضایت از پذیرندگی، رضایت از تقابل) به‌همراه بخش مستقل صمیمیت زمانی. منبع: صفحات ۴۸ تا ۶۱. فرمول‌ها از شکل ۳-۱ (صفحات ۵۹–۶۰) اعمال شده‌اند؛ حوزه‌ی جسمی سؤال نقش C ندارد و رضایت خام و رضایت از پذیرندگی آن و مجموع رضایت از پذیرندگی «نامشخص» می‌ماند.';
     }
 
     public function get_version(): string {
@@ -88,14 +89,15 @@ class IntimacyNeeds extends \PsychAssessments\Core\BaseTest {
         return QuestionBank::sections();
     }
 
-    /** True when the feature flag is explicitly enabled. */
+    /** Enabled by default; disable with option '0' or by returning false from the filter. */
     public static function is_enabled(): bool {
-        $flag = false;
+        $flag = null;
         if ( function_exists( 'apply_filters' ) ) {
-            $flag = apply_filters( self::FEATURE_FLAG, false );
+            $flag = apply_filters( self::FEATURE_FLAG, null );
         }
-        if ( ! $flag && function_exists( 'get_option' ) ) {
-            $flag = get_option( self::FEATURE_FLAG, '0' ) === '1';
+        if ( $flag === null && function_exists( 'get_option' ) ) {
+            $option = get_option( self::FEATURE_FLAG, '1' );
+            $flag   = ! in_array( $option, [ '0', 0, false, 'false' ], true );
         }
         return (bool) $flag;
     }
@@ -109,7 +111,7 @@ class IntimacyNeeds extends \PsychAssessments\Core\BaseTest {
         }
     }
 
-    /** Register only when the feature flag is on. */
+    /** Register when enabled (default on). */
     public static function maybe_register(): void {
         if ( ! self::is_enabled() ) {
             return;
@@ -137,7 +139,7 @@ class IntimacyNeeds extends \PsychAssessments\Core\BaseTest {
     }
 
     public function get_clinical_notice(): string {
-        return '⚠️ این پرسشنامه در وضعیت پیش‌نویس علمی است. نمره‌گذاری رضایت از پذیرندگی، رضایت از تقابل و حوزه جسمی هنوز تکمیل نشده و نتیجه برای تصمیم‌گیری بالینی فعال نیست.';
+        return '⚠️ حوزه‌ی جسمی در فرم چاپی فقط چهار سؤال دارد و سؤال نقش C در آن وجود ندارد؛ رضایت خام و رضایت از پذیرندگی این حوزه و مجموع رضایت از پذیرندگی به‌صورت «نامشخص» نمایش داده می‌شود. سایر نمره‌ها بر پایه‌ی شکل ۳-۱ محاسبه می‌شوند.';
     }
 
     /** Strict validation — never clamps invalid answers. */

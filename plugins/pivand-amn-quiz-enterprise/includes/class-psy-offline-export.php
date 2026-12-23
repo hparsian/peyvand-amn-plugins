@@ -371,9 +371,13 @@ function markDuration(qnum) {
   const mEl = document.getElementById('durm_' + qnum);
   const err = document.getElementById('durerr_' + qnum);
   const nextBtn = document.getElementById('next_' + qnum);
-  const hs = (hEl && hEl.value !== '' ? hEl.value : '0').trim();
-  const ms = (mEl && mEl.value !== '' ? mEl.value : '0').trim();
-  const valid = /^[0-9]+$/.test(hs) && /^[0-9]+$/.test(ms)
+  const hsRaw = (hEl ? hEl.value : '').trim();
+  const msRaw = (mEl ? mEl.value : '').trim();
+  const hs = hsRaw === '' ? '0' : hsRaw;
+  const ms = msRaw === '' ? '0' : msRaw;
+  // BUG: هر دو خالی یعنی پاسخ‌نداده؛ باید دکمه بعدی غیرفعال بماند
+  const valid = (hsRaw !== '' || msRaw !== '')
+    && /^[0-9]+$/.test(hs) && /^[0-9]+$/.test(ms)
     && parseInt(hs, 10) >= 0 && parseInt(hs, 10) <= 24
     && parseInt(ms, 10) >= 0 && parseInt(ms, 10) <= 59
     && (parseInt(hs, 10) * 60 + parseInt(ms, 10)) <= 1440;

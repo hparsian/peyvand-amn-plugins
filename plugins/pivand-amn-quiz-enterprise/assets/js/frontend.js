@@ -234,10 +234,15 @@
 
     function readDuration($card) {
         var qnum = parseInt($card.data('qnum'), 10);
-        var hs = String($card.find('.psy-duration-hours').val() || '').replace(/[۰-۹٠-٩]/g, function(c){ return String('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(c) % 10); }).trim();
-        var ms = String($card.find('.psy-duration-minutes').val() || '').replace(/[۰-۹٠-٩]/g, function(c){ return String('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(c) % 10); }).trim();
-        if ( hs === '' ) hs = '0';
-        if ( ms === '' ) ms = '0';
+        var hsRaw = String($card.find('.psy-duration-hours').val() || '').replace(/[۰-۹٠-٩]/g, function(c){ return String('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(c) % 10); }).trim();
+        var msRaw = String($card.find('.psy-duration-minutes').val() || '').replace(/[۰-۹٠-٩]/g, function(c){ return String('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(c) % 10); }).trim();
+        // BUG: هر دو خالی به معنی پاسخ‌نداده است، نه صفر دقیقه
+        if ( hsRaw === '' && msRaw === '' ) {
+            delete answers[qnum];
+            return false;
+        }
+        var hs = hsRaw === '' ? '0' : hsRaw;
+        var ms = msRaw === '' ? '0' : msRaw;
         if ( ! /^[0-9]+$/.test(hs) || ! /^[0-9]+$/.test(ms) ) {
             delete answers[qnum];
             return false;

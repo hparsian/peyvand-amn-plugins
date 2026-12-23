@@ -5,8 +5,8 @@ namespace PsychAssessments\Tests\Intimacy;
  * Question bank for the Spousal Intimacy Needs Survey (42 items).
  *
  * Source: «تکنیک‌های افزایش صمیمیت در زوج‌درمانی»، صفحات ۵۰ تا ۵۸.
- * The transcription is loaded from includes/tests/data/intimacy-needs.draft.json.
- * It MUST be verified against the printed book before clinical use.
+ * The transcription has been checked against the printed book pages 50–58.
+ * Physical domain: printed form has only four items 21–24, so C is null.
  */
 final class QuestionBank {
 
@@ -89,17 +89,18 @@ final class QuestionBank {
         $likert = [
             'min'    => 1,
             'max'    => 10,
+            // Source (pp. 50–55): numeric 1..10 with only the endpoints labelled.
             'labels' => [
                 1  => 'هیچ',
-                2  => 'خیلی کم',
-                3  => 'کم',
-                4  => 'نسبتاً کم',
-                5  => 'متوسط',
-                6  => 'نسبتاً زیاد',
-                7  => 'زیاد',
-                8  => 'خیلی زیاد',
-                9  => 'بسیار زیاد',
-                10 => 'بیشترین حد ممکن',
+                2  => '',
+                3  => '',
+                4  => '',
+                5  => '',
+                6  => '',
+                7  => '',
+                8  => '',
+                9  => '',
+                10 => 'بسیار زیاد',
             ],
         ];
         $boolean = [
