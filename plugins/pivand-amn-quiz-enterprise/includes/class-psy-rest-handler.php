@@ -113,6 +113,7 @@ class Psy_Quiz_Rest_Handler {
             'description' => $test->get_description(),
             'scale'       => $test->get_scale(),
             'questions'   => $test->get_questions(),
+            'question_types' => method_exists( $test, 'get_question_types' ) ? $test->get_question_types() : [],
             'client_name' => $inv->client_name,
         ], 200 );
     }
@@ -148,12 +149,41 @@ class Psy_Quiz_Rest_Handler {
             return new WP_REST_Response( [ 'error' => 'آزمون یافت نشد.' ], 404 );
         }
 
+        // آزمون‌های دارای نوع سؤال (boolean/duration): اعتبارسنجی سخت‌گیرانه بدون clamp
+        $typed_test = method_exists( $test, 'get_question_types' );
+        if ( $typed_test ) {
+            // داده حساس نباید بدون زیرساخت رمزنگاری به‌صورت متن ساده ذخیره شود
+            if ( method_exists( $test, 'requires_encryption_at_rest' ) && $test->requires_encryption_at_rest()
+                && ! ( class_exists( 'Pas_Core_Crypto' ) && Pas_Core_Crypto::is_configured() ) ) {
+                $wpdb->update(
+                    $wpdb->prefix . 'psy_invitations',
+                    [ 'status' => 'unused' ],
+                    [ 'id' => $inv->id, 'status' => 'processing' ]
+                );
+                return new WP_REST_Response( [ 'error' => 'زیرساخت رمزنگاری تنظیم نشده است؛ ثبت پاسخ‌های این آزمون فعلاً ممکن نیست. لطفاً با درمانگر خود تماس بگیرید.' ], 503 );
+            }
+        }
+
         // پاکسازی پاسخ‌ها — فقط qid های عددی مثبت را قبول می‌کنیم
         $clean_answers = [];
-        foreach ( $answers as $qid => $val ) {
-            $int_qid = intval($qid);
-            if ( $int_qid > 0 ) {
-                $clean_answers[ $int_qid ] = intval( $val );
+        if ( $typed_test ) {
+            $validation = $test->validate_answers( (array) $params['answers'] );
+            if ( empty( $validation['valid'] ) ) {
+                $wpdb->update(
+                    $wpdb->prefix . 'psy_invitations',
+                    [ 'status' => 'unused' ],
+                    [ 'id' => $inv->id, 'status' => 'processing' ]
+                );
+                $first_error = reset( $validation['errors'] );
+                return new WP_REST_Response( [ 'error' => (string) $first_error ], 400 );
+            }
+            $clean_answers = $validation['normalized'];
+        } else {
+            foreach ( $answers as $qid => $val ) {
+                $int_qid = intval($qid);
+                if ( $int_qid > 0 ) {
+                    $clean_answers[ $int_qid ] = intval( $val );
+                }
             }
         }
 
@@ -181,15 +211,17 @@ class Psy_Quiz_Rest_Handler {
 
         // بررسی بازه مقادیر پاسخ‌ها — باید در محدوده scale آزمون باشند
         // آزمون‌هایی که get_question_scales() دارند مقیاس per-question دارند
-        $global_scale      = $test->get_scale();
-        $q_scales          = method_exists( $test, 'get_question_scales' ) ? $test->get_question_scales() : [];
-        foreach ( $clean_answers as $qid => $val ) {
-            $qs      = $q_scales[$qid] ?? $global_scale;
-            $s_min   = isset($qs['min']) ? intval($qs['min']) : 0;
-            $s_max   = isset($qs['max']) ? intval($qs['max']) : PHP_INT_MAX;
-            // مقادیر خارج از بازه به حد مجاز clamp می‌شوند (در Scoring هم این کار انجام می‌شود،
-            // اما اینجا اعمال می‌کنیم تا داده‌های پاکیزه‌تری در DB داشته باشیم)
-            $clean_answers[$qid] = max( $s_min, min( $s_max, $val ) );
+        if ( ! $typed_test ) {
+            $global_scale      = $test->get_scale();
+            $q_scales          = method_exists( $test, 'get_question_scales' ) ? $test->get_question_scales() : [];
+            foreach ( $clean_answers as $qid => $val ) {
+                $qs      = $q_scales[$qid] ?? $global_scale;
+                $s_min   = isset($qs['min']) ? intval($qs['min']) : 0;
+                $s_max   = isset($qs['max']) ? intval($qs['max']) : PHP_INT_MAX;
+                // مقادیر خارج از بازه به حد مجاز clamp می‌شوند (در Scoring هم این کار انجام می‌شود،
+                // اما اینجا اعمال می‌کنیم تا داده‌های پاکیزه‌تری در DB داشته باشیم)
+                $clean_answers[$qid] = max( $s_min, min( $s_max, $val ) );
+            }
         }
 
         // محاسبه نتایج — با try/catch تا در صورت خطا، claim برگردانده شود
@@ -304,6 +336,23 @@ class Psy_Quiz_Rest_Handler {
             return new WP_REST_Response( [ 'error' => 'حجم پاسخ‌ها بیش از حد مجاز است.' ], 413 );
         }
 
+        // پیش‌نویس آزمون‌های حساس دارای نوع سؤال فقط رمزنگاری‌شده ذخیره می‌شود
+        $draft_quiz_id = (string) $wpdb->get_var( $wpdb->prepare(
+            "SELECT quiz_id FROM {$wpdb->prefix}psy_invitations WHERE access_token = %s LIMIT 1",
+            $token
+        ) );
+        $draft_test = $draft_quiz_id ? \PsychAssessments\Core\Registry::get( $draft_quiz_id ) : null;
+        $draft_needs_enc = $draft_test
+            && method_exists( $draft_test, 'get_question_types' )
+            && method_exists( $draft_test, 'requires_encryption_at_rest' )
+            && $draft_test->requires_encryption_at_rest();
+        if ( $draft_needs_enc ) {
+            if ( ! ( class_exists( 'Pas_Core_Crypto' ) && Pas_Core_Crypto::is_configured() ) ) {
+                return new WP_REST_Response( [ 'error' => 'ذخیره موقت این آزمون به دلیل نبود رمزنگاری ممکن نیست.' ], 403 );
+            }
+            $answers_json = Pas_Core_Crypto::wrap_encrypted( $answers_json );
+        }
+
         // UPSERT — اگر draft قبلی وجود داشت update می‌شود
         $wpdb->query( $wpdb->prepare(
             "INSERT INTO {$wpdb->prefix}psy_drafts (token, answers, last_qnum, saved_at)
@@ -339,9 +388,23 @@ class Psy_Quiz_Rest_Handler {
             return new WP_REST_Response( [ 'found' => false ], 200 );
         }
 
+        // پیش‌نویس آزمون‌های حساس ممکن است رمزنگاری‌شده باشد
+        $draft_quiz_id = (string) $wpdb->get_var( $wpdb->prepare(
+            "SELECT quiz_id FROM {$wpdb->prefix}psy_invitations WHERE access_token = %s LIMIT 1",
+            $token
+        ) );
+        $draft_test = $draft_quiz_id ? \PsychAssessments\Core\Registry::get( $draft_quiz_id ) : null;
+        $draft_enc = $draft_test
+            && method_exists( $draft_test, 'get_question_types' )
+            && method_exists( $draft_test, 'requires_encryption_at_rest' )
+            && $draft_test->requires_encryption_at_rest();
+        $draft_answers = $draft_enc
+            ? pa_decrypt_json( (string) $draft->answers )
+            : ( json_decode( $draft->answers, true ) ?: [] );
+
         return new WP_REST_Response( [
             'found'     => true,
-            'answers'   => json_decode( $draft->answers, true ) ?: [],
+            'answers'   => $draft_answers,
             'last_qnum' => (int) $draft->last_qnum,
         ], 200 );
     }
@@ -352,6 +415,31 @@ class Psy_Quiz_Rest_Handler {
         $to = sanitize_email( get_option( 'psy_quiz_therapist_email', '' ) );
         if ( empty( $to ) ) {
             psy_log( 'warning', 'rest_handler', 'therapist email not set — skipping report email' );
+            return;
+        }
+
+        // آزمون‌های حساس که ارسال پاسخ/نمره در ایمیل را مجاز نمی‌دانند:
+        // فقط اطلاع‌رسانی تکمیل آزمون با لینک گزارش ارسال می‌شود.
+        if ( method_exists( $test, 'send_answers_by_email' ) && ! $test->send_answers_by_email() ) {
+            $client_name = (string) $inv->client_name;
+            $quiz_name   = (string) $test->get_name();
+            $site_name   = trim( (string) preg_replace( '/[\r\n]+/', ' ', wp_strip_all_tags( (string) get_bloginfo( 'name' ) ) ) );
+            $report_url  = esc_url( admin_url( 'admin.php?page=psy-quiz-reports&attempt=' . $attempt_id ) );
+            $safe_from_name = preg_replace( '/[^\p{L}\p{N}\s\-_.@]/u', '', $site_name );
+            $html = '<div dir="rtl" style="font-family:Tahoma,sans-serif;line-height:1.9">'
+                . '<p>آزمون <strong>' . esc_html( $quiz_name ) . '</strong> برای مراجع <strong>' . esc_html( $client_name ) . '</strong> تکمیل شد.</p>'
+                . '<p>برای حفظ محرمانگی، پاسخ‌ها و نمرات این آزمون در ایمیل ارسال نشدند.</p>'
+                . '<p><a href="' . $report_url . '">مشاهده گزارش در پنل مدیریت</a></p>'
+                . '</div>';
+            $headers = [
+                'Content-Type: text/html; charset=UTF-8',
+                'From: ' . $safe_from_name . ' <' . sanitize_email( get_option( 'admin_email' ) ) . '>',
+            ];
+            $subject = trim( (string) preg_replace( '/[\r\n]+/', ' ', sprintf( '[%s] تکمیل آزمون %s — %s', $site_name, $quiz_name, $client_name ) ) );
+            $sent = wp_mail( $to, $subject, $html, $headers );
+            if ( ! $sent ) {
+                psy_log( 'warning', 'rest_handler', 'wp_mail failed', [ 'attempt_id' => $attempt_id, 'to' => $to ] );
+            }
             return;
         }
 

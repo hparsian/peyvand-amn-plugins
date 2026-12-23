@@ -1130,6 +1130,58 @@ final class Pas_CF_Case_File
             $last    = $all[count($all) - 1];
 
             if (empty($scored)) {
+                // آزمون‌های چندمؤلفه‌ای (مثل نیازهای صمیمیت): هر مؤلفه مستقل نمایش داده می‌شود.
+                // شدت نیاز بالا به‌تنهایی به معنای بهبود یا بدتر شدن رابطه نیست؛ بنابراین
+                // delta فقط برای مؤلفه‌ی دارای دو نمره‌ی معتبر محاسبه می‌شود.
+                $component_trend = null;
+                $comp_rows = array_values(array_filter($all, static function ($attempt) {
+                    return isset($attempt['components']) && is_array($attempt['components']);
+                }));
+                if (!empty($comp_rows)) {
+                    $metric = static function (string $key) use ($comp_rows) {
+                        $vals = [];
+                        foreach ($comp_rows as $i => $r) {
+                            if (array_key_exists($key, $r['components']) && $r['components'][$key] !== null) {
+                                $vals[] = ['value' => $r['components'][$key], 'at' => (string) ($r['completed_at'] ?? ''), 'index' => $i];
+                            }
+                        }
+                        if (empty($vals)) {
+                            return ['first' => null, 'last' => null, 'delta' => null, 'first_at' => '', 'last_at' => ''];
+                        }
+                        $first = $vals[0];
+                        $lastv = $vals[count($vals) - 1];
+                        return [
+                            'first'    => $first['value'],
+                            'last'     => $lastv['value'],
+                            'delta'    => count($vals) > 1 ? (float) $lastv['value'] - (float) $first['value'] : null,
+                            'first_at' => $first['at'],
+                            'last_at'  => $lastv['at'],
+                        ];
+                    };
+                    $time_metric = static function (string $key) use ($comp_rows) {
+                        $vals = [];
+                        foreach ($comp_rows as $r) {
+                            $t = $r['components']['time'] ?? null;
+                            if (is_array($t) && isset($t[$key]) && $t[$key] !== null) {
+                                $vals[] = (int) $t[$key];
+                            }
+                        }
+                        return empty($vals) ? ['first' => null, 'last' => null] : ['first' => $vals[0], 'last' => $vals[count($vals) - 1]];
+                    };
+                    $last_comp_row = $comp_rows[count($comp_rows) - 1];
+                    $component_trend = [
+                        'need'        => $metric('need'),
+                        'receptivity' => $metric('receptivity'),
+                        'reciprocity' => $metric('reciprocity'),
+                        'time'        => [
+                            'minimum'   => $time_metric('minimum_minutes'),
+                            'desired'   => $time_metric('desired_minutes'),
+                            'satisfied' => $last_comp_row['components']['time']['satisfied'] ?? null,
+                        ],
+                        'scoring_versions'     => array_values(array_unique(array_filter(array_map(static fn($r) => $r['components']['scoring_version'] ?? null, $comp_rows)))),
+                        'clinical_use_allowed' => (bool) array_reduce($comp_rows, static fn($c, $r) => $c && !empty($r['components']['clinical_use_allowed']), true),
+                    ];
+                }
                 $trend[] = [
                     'quiz_id' => $quiz_id,
                     'label'   => $group['label'],
@@ -1138,6 +1190,7 @@ final class Pas_CF_Case_File
                     'delta'   => null,
                     'count'   => count($all),
                     'url'     => (string) ($last['url'] ?? ''),
+                    'components' => $component_trend,
                 ];
                 continue;
             }

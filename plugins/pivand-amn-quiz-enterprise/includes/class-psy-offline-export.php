@@ -29,10 +29,12 @@ class Psy_Quiz_Offline_Export {
         $questions = $test->get_questions();
         $scale     = $test->get_scale();
         $q_scales  = method_exists( $test, 'get_question_scales' ) ? $test->get_question_scales() : [];
+        $q_types   = method_exists( $test, 'get_question_types' ) ? $test->get_question_types() : [];
+        $sections  = method_exists( $test, 'get_sections' ) ? $test->get_sections() : [];
         $q_count   = count( $questions );
         $email     = self::therapist_email();
 
-        $html = self::build_html( $client_name, $quiz_id, $q_count, $questions, $scale, $q_scales, $email );
+        $html = self::build_html( $client_name, $quiz_id, $q_count, $questions, $scale, $q_scales, $email, $q_types, $sections );
 
         $safe_client = sanitize_title( $client_name );
         $safe_quiz   = sanitize_key( $quiz_id );
@@ -52,8 +54,18 @@ class Psy_Quiz_Offline_Export {
         array  $questions,
         array  $scale,
         array  $q_scales,
-        string $email
+        string $email,
+        array  $q_types = [],
+        array  $sections = []
     ): string {
+
+        // برچسب مرحله/حوزه هر سوال (آزمون‌های دارای بخش)
+        $section_label_by_q = [];
+        foreach ( $sections as $sec ) {
+            foreach ( (array) ( $sec['questions'] ?? [] ) as $sq ) {
+                $section_label_by_q[ (int) $sq ] = (string) ( $sec['label'] ?? '' );
+            }
+        }
 
         // ── ساخت HTML سوالات ─────────────────────────────────────
         $questions_html = '';
@@ -61,20 +73,30 @@ class Psy_Quiz_Offline_Export {
             $qnum_i    = (int) $qnum;
             $qtext_str = is_array( $qtext ) ? (string) ( $qtext['text'] ?? $qtext['q'] ?? '' ) : (string) $qtext;
             $qs        = $q_scales[$qnum] ?? $scale;
+            $qtype     = $q_types[$qnum] ?? 'likert';
             $options   = '';
-            foreach ( $qs['labels'] as $val => $lbl ) {
-                $val_safe = htmlspecialchars( (string) $val, ENT_QUOTES, 'UTF-8' );
-                $options .= '<label class="opt-label">
-                    <input type="radio" name="q_' . $qnum_i . '" value="' . $val_safe . '" onchange="markAnswered(' . $qnum_i . ')">
-                    <span class="opt-box">
-                        <span class="opt-val">' . $val_safe . '</span>
-                        <span class="opt-lbl">' . htmlspecialchars( (string) $lbl, ENT_QUOTES, 'UTF-8' ) . '</span>
-                    </span>
-                </label>';
+            if ( $qtype === 'duration' ) {
+                $options = '<div class="dur-row" dir="rtl">'
+                    . '<label>ساعت <input type="number" class="dur-h" id="durh_' . $qnum_i . '" min="0" max="24" step="1" inputmode="numeric" oninput="markDuration(' . $qnum_i . ')"></label>'
+                    . '<label>دقیقه <input type="number" class="dur-m" id="durm_' . $qnum_i . '" min="0" max="59" step="1" inputmode="numeric" oninput="markDuration(' . $qnum_i . ')"></label>'
+                    . '<div class="dur-err" id="durerr_' . $qnum_i . '" hidden>ساعت ۰ تا ۲۴ و دقیقه ۰ تا ۵۹ وارد کنید (حداکثر ۲۴ ساعت).</div>'
+                    . '</div>';
+            } else {
+                foreach ( $qs['labels'] as $val => $lbl ) {
+                    $val_safe = htmlspecialchars( (string) $val, ENT_QUOTES, 'UTF-8' );
+                    $options .= '<label class="opt-label">
+                        <input type="radio" name="q_' . $qnum_i . '" value="' . $val_safe . '" onchange="markAnswered(' . $qnum_i . ')">
+                        <span class="opt-box">
+                            <span class="opt-val">' . ( $qtype === 'boolean' ? htmlspecialchars( (string) $lbl, ENT_QUOTES, 'UTF-8' ) : $val_safe ) . '</span>'
+                            . ( $qtype === 'boolean' ? '' : '<span class="opt-lbl">' . htmlspecialchars( (string) $lbl, ENT_QUOTES, 'UTF-8' ) . '</span>' )
+                        . '</span>
+                    </label>';
+                }
             }
+            $sec_label = $section_label_by_q[ $qnum_i ] ?? '';
             $questions_html .= '
-            <div class="q-card" id="qcard_' . $qnum_i . '" data-qnum="' . $qnum_i . '" hidden>
-                <div class="q-num">سوال ' . $qnum_i . ' از ' . $q_count . '</div>
+            <div class="q-card" id="qcard_' . $qnum_i . '" data-qnum="' . $qnum_i . '" data-qtype="' . htmlspecialchars( $qtype, ENT_QUOTES, 'UTF-8' ) . '" hidden>
+                <div class="q-num">سوال ' . $qnum_i . ' از ' . $q_count . ( $sec_label !== '' ? ' — ' . htmlspecialchars( $sec_label, ENT_QUOTES, 'UTF-8' ) : '' ) . '</div>
                 <div class="progress-bar"><div class="progress-fill" id="prog_' . $qnum_i . '"></div></div>
                 <div class="q-text">' . htmlspecialchars( $qtext_str, ENT_QUOTES, 'UTF-8' ) . '</div>
                 <div class="opts">' . $options . '</div>
@@ -100,6 +122,7 @@ class Psy_Quiz_Offline_Export {
         // بنابراین باید خروجی متد را از قبل در یک متغیر ساده بریزیم.
         $js_global_scale = self::json_scale( $scale );
         $js_q_scales     = self::json_qscales( $q_scales, $scale );
+        $js_q_types      = function_exists( 'wp_json_encode' ) ? wp_json_encode( array_map( 'strval', $q_types ) ) : json_encode( array_map( 'strval', $q_types ) );
 
         return <<<HTML
 <!DOCTYPE html>
@@ -293,6 +316,7 @@ const EMAIL_TO    = {$js_email};
 
 const globalScale = {$js_global_scale};
 const qScales     = {$js_q_scales};
+const qTypes      = {$js_q_types};
 
 let answered = {};
 let currentQ = 1;
@@ -342,6 +366,27 @@ function markAnswered(qnum) {
   }
 }
 
+function markDuration(qnum) {
+  const hEl = document.getElementById('durh_' + qnum);
+  const mEl = document.getElementById('durm_' + qnum);
+  const err = document.getElementById('durerr_' + qnum);
+  const nextBtn = document.getElementById('next_' + qnum);
+  const hs = (hEl && hEl.value !== '' ? hEl.value : '0').trim();
+  const ms = (mEl && mEl.value !== '' ? mEl.value : '0').trim();
+  const valid = /^[0-9]+$/.test(hs) && /^[0-9]+$/.test(ms)
+    && parseInt(hs, 10) >= 0 && parseInt(hs, 10) <= 24
+    && parseInt(ms, 10) >= 0 && parseInt(ms, 10) <= 59
+    && (parseInt(hs, 10) * 60 + parseInt(ms, 10)) <= 1440;
+  if (err) err.hidden = valid;
+  if (valid) {
+    answered[qnum] = parseInt(hs, 10) + ' ساعت و ' + parseInt(ms, 10) + ' دقیقه';
+    if (nextBtn) nextBtn.disabled = false;
+  } else {
+    delete answered[qnum];
+    if (nextBtn) nextBtn.disabled = true;
+  }
+}
+
 function submitAnswers() {
   // بررسی همه سوالات پاسخ داده شده
   for (let i = 1; i <= Q_COUNT; i++) {
@@ -368,8 +413,12 @@ function buildAnswersText() {
   body += `پاسخ‌ها (شماره سوال: مقدار):\n`;
 
   for (let i = 1; i <= Q_COUNT; i++) {
+    const val = answered[i];
+    if (qTypes[i] === 'duration') {
+      body += `سوال \${i}: \${val}\n`;
+      continue;
+    }
     const scale = qScales[i] || globalScale;
-    const val   = answered[i];
     const label = scale[val] !== undefined ? scale[val] : val;
     body += `سوال \${i}: \${val} — \${label}\n`;
   }

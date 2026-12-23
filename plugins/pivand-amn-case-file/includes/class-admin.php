@@ -997,7 +997,25 @@ final class Pas_CF_Admin
                                     <li class="pas-cf-assessment-item">
                                         <strong><?php echo esc_html((string) $item['label']); ?></strong>
                                         <?php if ($item['first'] === null) : ?>
-                                            <span class="description"><?php echo esc_html((string) $item['count']); ?> نوبت ثبت شده (نمره‌ی عددی برای مقایسه ندارد)</span>
+                                            <?php if (!empty($item['components']) && is_array($item['components'])) :
+                                                $ct = $item['components'];
+                                                $fmt = static function ($v) { return $v === null ? 'نامشخص' : (string) $v; };
+                                                ?>
+                                                <div class="description"><?php echo esc_html((string) $item['count']); ?> نوبت ثبت شده — سه مؤلفه مستقل:</div>
+                                                <ul class="pas-cf-assessment-components">
+                                                    <li>شدت نیاز (A×B): از <strong><?php echo esc_html($fmt($ct['need']['first'] ?? null)); ?></strong> به <strong><?php echo esc_html($fmt($ct['need']['last'] ?? null)); ?></strong><?php if (($ct['need']['delta'] ?? null) !== null) : ?> (<?php echo $ct['need']['delta'] > 0 ? '+' : ''; ?><?php echo esc_html((string) $ct['need']['delta']); ?>)<?php endif; ?> <span class="description">— شدت نیاز بالا به‌تنهایی به معنای بهبود یا بدتر شدن رابطه نیست.</span></li>
+                                                    <li>رضایت از پذیرندگی: <?php echo esc_html($fmt($ct['receptivity']['last'] ?? null)); ?><?php if (($ct['receptivity']['last'] ?? null) === null) : ?> <span class="description">(فرمول تأیید نشده)</span><?php endif; ?></li>
+                                                    <li>رضایت از تقابل: <?php echo esc_html($fmt($ct['reciprocity']['last'] ?? null)); ?><?php if (($ct['reciprocity']['last'] ?? null) === null) : ?> <span class="description">(فرمول تأیید نشده)</span><?php endif; ?></li>
+                                                    <li>صمیمیت زمانی (مستقل): حداقل <?php echo esc_html($fmt($ct['time']['minimum']['last'] ?? null)); ?> دقیقه، مطلوب <?php echo esc_html($fmt($ct['time']['desired']['last'] ?? null)); ?> دقیقه، زمان فعلی کافی: <?php echo ($ct['time']['satisfied'] ?? null) === null ? 'نامشخص' : (($ct['time']['satisfied']) ? 'بله' : 'خیر'); ?></li>
+                                                </ul>
+                                                <?php if (!empty($ct['clinical_use_allowed']) && $ct['clinical_use_allowed']) : ?>
+                                                    <span class="description">نسخه نمره‌گذاری: <?php echo esc_html(implode('، ', (array) ($ct['scoring_versions'] ?? []))); ?></span>
+                                                <?php else : ?>
+                                                    <span class="description">وضعیت نمره‌گذاری: پیش‌نویس — غیرقابل استفاده بالینی. نسخه: <?php echo esc_html(implode('، ', (array) ($ct['scoring_versions'] ?? []))); ?></span>
+                                                <?php endif; ?>
+                                            <?php else : ?>
+                                                <span class="description"><?php echo esc_html((string) $item['count']); ?> نوبت ثبت شده (نمره‌ی عددی برای مقایسه ندارد)</span>
+                                            <?php endif; ?>
                                         <?php elseif ($delta === null) : ?>
                                             <span>نمره: <?php echo esc_html((string) $item['first']); ?>
                                                 <?php if ($item['first_at'] !== '') : ?>(<?php echo esc_html(Pas_CF_Jalali::to_jalali_datetime_string((string) $item['first_at'])); ?>)<?php endif; ?>

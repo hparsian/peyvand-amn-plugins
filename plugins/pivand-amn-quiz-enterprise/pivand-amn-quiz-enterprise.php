@@ -30,12 +30,22 @@ require_once PSY_DIR . 'includes/core/class-psy-scoring.php';
 require_once PSY_DIR . 'includes/core/class-psy-report-html.php';
 require_once PSY_DIR . 'includes/core/class-psy-registry.php';
 
+// ── Intimacy Needs Survey (isolated scorer/report; feature-flagged) ───────
+require_once PSY_DIR . 'includes/tests/intimacy/class-intimacy-needs-question-bank.php';
+require_once PSY_DIR . 'includes/tests/intimacy/class-intimacy-needs-engine.php';
+require_once PSY_DIR . 'includes/tests/intimacy/class-intimacy-needs-analysis.php';
+require_once PSY_DIR . 'includes/tests/intimacy/class-intimacy-needs-report.php';
+
 // ── Tests ──────────────────────────────────────────────────────────────────
 // هر فایل یک کلاس — glob ساده کافی است.
 foreach ( glob( PSY_DIR . 'includes/tests/*.php' ) as $_test_file ) {
     require_once $_test_file;
 }
 unset( $_test_file );
+
+// آزمون نیازهای صمیمیت فقط با فعال‌کردن صریح پرچم ویژگی ثبت می‌شود
+// (پیش‌فرض خاموش؛ استفاده بالینی تا تأیید کلید علمی مسدود است).
+add_action( 'init', [ '\\PsychAssessments\\Tests\\IntimacyNeeds', 'maybe_register' ], 5 );
 
 // ── Plugin layers ──────────────────────────────────────────────────────────
 // logger اول لود می‌شود — psy_log() توسط rest-handler، pdf-export و manual-entry استفاده می‌شود

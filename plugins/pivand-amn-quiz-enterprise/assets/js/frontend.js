@@ -82,7 +82,15 @@
                     answers     = {};
                     var rawAns  = draft.answers;
                     $.each( rawAns, function(k, v) {
-                        answers[ parseInt(k, 10) ] = parseInt(v, 10);
+                        var key = parseInt(k, 10);
+                        if ( v !== null && typeof v === 'object' ) {
+                            answers[key] = {
+                                hours: parseInt(v.hours, 10),
+                                minutes: parseInt(v.minutes, 10)
+                            };
+                        } else {
+                            answers[key] = parseInt(v, 10);
+                        }
                     });
                     maxReached  = draft.last_qnum;
 
@@ -119,6 +127,18 @@
             answers[qnum] = parseInt($(this).val(), 10);
             $(this).closest('.psy-question-card').find('.psy-btn-next, .psy-btn-submit').prop('disabled', false);
             scheduleSave(); // auto-save با تأخیر
+        });
+
+        // ورودی زمان (ساعت/دقیقه) — فقط برای آزمون‌هایی که سوال duration دارند
+        wrap.on('input change', '.psy-duration-hours, .psy-duration-minutes', function () {
+            var $card = $(this).closest('.psy-question-card');
+            var qnum  = parseInt($card.data('qnum'), 10);
+            var valid = readDuration($card);
+            $card.find('.psy-duration-error').prop('hidden', valid || ! hasDurationInput($card));
+            $card.find('.psy-btn-next, .psy-btn-submit').prop('disabled', ! valid);
+            if ( valid ) {
+                scheduleSave();
+            }
         });
 
         wrap.on('click', '.psy-btn-next', function () {
@@ -178,7 +198,17 @@
         }, 260);
 
         // بازیابی پاسخ قبلی — BUG-10: مقایسه عددی برای مقدار ۰
-        if (answers[num] !== undefined) {
+        if ( nextCard.data('qtype') === 'duration' ) {
+            nextCard.find('.psy-duration-hours, .psy-duration-minutes').val('');
+            nextCard.find('.psy-duration-error').prop('hidden', true);
+            var d = answers[num];
+            if ( d !== undefined && d !== null && typeof d === 'object' ) {
+                nextCard.find('.psy-duration-hours').val(parseInt(d.hours, 10));
+                nextCard.find('.psy-duration-minutes').val(parseInt(d.minutes, 10));
+            }
+            var durValid = readDuration(nextCard);
+            nextCard.find('.psy-btn-next, .psy-btn-submit').prop('disabled', ! durValid);
+        } else if (answers[num] !== undefined) {
             nextCard.find('input[type="radio"]').filter(function () {
                 return parseFloat($(this).val()) === parseFloat(answers[num]);
             }).prop('checked', true);
@@ -195,6 +225,32 @@
         $('#psy-q-current').text(num);
     }
 
+    // ── خواندن و اعتبارسنجی ورودی زمان ────────────────────────────────────
+    function hasDurationInput($card) {
+        var h = $card.find('.psy-duration-hours').val();
+        var m = $card.find('.psy-duration-minutes').val();
+        return (h !== '' && h !== undefined) || (m !== '' && m !== undefined);
+    }
+
+    function readDuration($card) {
+        var qnum = parseInt($card.data('qnum'), 10);
+        var hs = String($card.find('.psy-duration-hours').val() || '').replace(/[۰-۹٠-٩]/g, function(c){ return String('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(c) % 10); }).trim();
+        var ms = String($card.find('.psy-duration-minutes').val() || '').replace(/[۰-۹٠-٩]/g, function(c){ return String('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(c) % 10); }).trim();
+        if ( hs === '' ) hs = '0';
+        if ( ms === '' ) ms = '0';
+        if ( ! /^[0-9]+$/.test(hs) || ! /^[0-9]+$/.test(ms) ) {
+            delete answers[qnum];
+            return false;
+        }
+        var h = parseInt(hs, 10), m = parseInt(ms, 10);
+        if ( isNaN(h) || isNaN(m) || h < 0 || h > 24 || m < 0 || m > 59 || (h * 60 + m) > 1440 ) {
+            delete answers[qnum];
+            return false;
+        }
+        answers[qnum] = { hours: h, minutes: m };
+        return true;
+    }
+
     // ── ثبت آزمون ─────────────────────────────────────────────────────────
     function submitQuiz() {
         if (submitted) return;
@@ -206,7 +262,16 @@
         });
         allKeys.sort(function(a,b){return a-b;});
 
-        var unanswered = allKeys.filter(function(k){ return answers[k] === undefined; });
+        var unanswered = allKeys.filter(function(k){
+            var card = wrap.find('.psy-question-card[data-qnum="' + k + '"]');
+            if ( card.data('qtype') === 'duration' ) {
+                var v = answers[k];
+                if ( ! v || typeof v !== 'object' ) return true;
+                var h = parseInt(v.hours, 10), m = parseInt(v.minutes, 10);
+                return isNaN(h) || isNaN(m) || h < 0 || h > 24 || m < 0 || m > 59 || (h * 60 + m) > 1440;
+            }
+            return answers[k] === undefined;
+        });
         if (unanswered.length > 0) {
             showToast('سوال‌های بدون پاسخ: ' + unanswered.join('، '));
             direction = -1;

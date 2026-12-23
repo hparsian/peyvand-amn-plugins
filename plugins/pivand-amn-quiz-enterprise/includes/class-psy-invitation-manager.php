@@ -208,10 +208,30 @@ class Psy_Quiz_Invitation_Manager {
                 }
             }
 
+            // قرارداد افزایشی: آزمون‌های چندمؤلفه‌ای (مثل نیازهای صمیمیت) علاوه بر total
+            // (که null می‌ماند) مجموعه‌ی مؤلفه‌های مستقل را هم برمی‌گردانند. مصرف‌کننده‌های
+            // قدیمی که فقط total را می‌خوانند بدون تغییر کار می‌کنند.
+            $components = null;
+            if ( is_array( $data ) && isset( $data['domains'] ) && isset( $data['totals'] ) && is_array( $data['totals'] ) ) {
+                $components = array(
+                    'need'        => $data['totals']['need'] ?? null,
+                    'receptivity' => $data['totals']['receptivity'] ?? null,
+                    'reciprocity' => $data['totals']['reciprocity'] ?? null,
+                    'time'        => is_array( $data['time'] ?? null ) ? array(
+                        'satisfied'       => $data['time']['satisfied'] ?? null,
+                        'minimum_minutes' => $data['time']['minimum_minutes'] ?? null,
+                        'desired_minutes' => $data['time']['desired_minutes'] ?? null,
+                    ) : null,
+                    'scoring_version'      => $data['scoring_version'] ?? null,
+                    'clinical_use_allowed' => $data['clinical_use_allowed'] ?? false,
+                );
+            }
+
             $out[] = array(
                 'quiz_id'      => (string) $row->quiz_id,
                 'label'        => $name,
                 'total'        => $score,
+                'components'   => $components,
                 'completed_at' => (string) $row->completed_at,
                 'url'          => admin_url( 'admin.php?page=psy-quiz-reports&attempt=' . (int) $row->attempt_id ),
                 'attempt_id'   => (int) $row->attempt_id,

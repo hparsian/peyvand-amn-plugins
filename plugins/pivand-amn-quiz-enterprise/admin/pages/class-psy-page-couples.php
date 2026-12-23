@@ -18,6 +18,7 @@ class Psy_Page_Couples {
         }
 
         self::handle_delete_couple();
+        self::handle_save_note();
         self::$early_result = self::handle_new_couple();
     }
 
@@ -40,16 +41,20 @@ class Psy_Page_Couples {
 
         global $wpdb;
 
-        // بررسی وجود هر دو attempt با quiz_id = love_story
-        $ok1 = $wpdb->get_var( $wpdb->prepare(
-            "SELECT COUNT(*) FROM {$wpdb->prefix}psy_attempts WHERE id = %d AND quiz_id = 'love_story'", $att1_id
+        // بررسی وجود هر دو attempt و متعلق بودن به یک آزمون قابل مقایسه
+        // (قصه عشق یا نیازهای صمیمیت — آزمون‌های دیگر پذیرفته نمی‌شوند)
+        $row1 = $wpdb->get_row( $wpdb->prepare(
+            "SELECT quiz_id FROM {$wpdb->prefix}psy_attempts WHERE id = %d", $att1_id
         ) );
-        $ok2 = $wpdb->get_var( $wpdb->prepare(
-            "SELECT COUNT(*) FROM {$wpdb->prefix}psy_attempts WHERE id = %d AND quiz_id = 'love_story'", $att2_id
+        $row2 = $wpdb->get_row( $wpdb->prepare(
+            "SELECT quiz_id FROM {$wpdb->prefix}psy_attempts WHERE id = %d", $att2_id
         ) );
+        $allowed_quiz_ids = [ 'love_story', 'intimacy_needs' ];
 
-        if ( ! $ok1 || ! $ok2 ) {
-            return [ 'error' => 'یک یا هر دو attempt انتخاب‌شده معتبر نیستند یا از آزمون قصه عشق نمی‌باشند.' ];
+        if ( ! $row1 || ! $row2
+            || ! in_array( (string) $row1->quiz_id, $allowed_quiz_ids, true )
+            || (string) $row1->quiz_id !== (string) $row2->quiz_id ) {
+            return [ 'error' => 'دو مورد انتخاب‌شده باید از یک آزمون قابل مقایسه (قصه عشق یا نیازهای صمیمیت) باشند.' ];
         }
 
         // بررسی تکراری نبودن
@@ -121,16 +126,16 @@ class Psy_Page_Couples {
 
         global $wpdb;
 
-        // لیست attempt های LoveStory تکمیل‌شده — برای dropdown
+        // لیست attempt های قابل مقایسه (قصه عشق + نیازهای صمیمیت) — برای dropdown
         // باگ #A2: هرچند quiz_id ثابت است، $wpdb->prepare() استاندارد WP را رعایت می‌کند
         $love_attempts = $wpdb->get_results( $wpdb->prepare(
-            "SELECT a.id, a.completed_at, i.client_name, i.client_phone
+            "SELECT a.id, a.quiz_id, a.completed_at, i.client_name, i.client_phone
              FROM {$wpdb->prefix}psy_attempts a
              JOIN {$wpdb->prefix}psy_invitations i ON i.id = a.invitation_id
-             WHERE a.quiz_id = %s
+             WHERE a.quiz_id IN (%s, %s)
              ORDER BY a.id DESC
              LIMIT 500",
-            'love_story'
+            'love_story', 'intimacy_needs'
         ) );
 
         // لیست زوج‌های ثبت‌شده
@@ -152,7 +157,7 @@ class Psy_Page_Couples {
         );
         ?>
         <div class="wrap psy-admin" dir="rtl">
-            <h1 class="wp-heading-inline">💑 مقایسه زوجین — آزمون قصه عشق</h1>
+            <h1 class="wp-heading-inline">💑 مقایسه زوجین — قصه عشق و نیازهای صمیمیت</h1>
             <hr class="wp-header-end">
 
             <?php if ( isset($result['error']) ): ?>
@@ -164,7 +169,7 @@ class Psy_Page_Couples {
             <?php endif; ?>
 
             <?php if ( empty($love_attempts) ): ?>
-            <div class="notice notice-warning"><p>⚠️ هنوز هیچ آزمون قصه عشق تکمیل‌شده‌ای ثبت نشده است. ابتدا برای مراجعین لینک ارسال کنید.</p></div>
+            <div class="notice notice-warning"><p>⚠️ هنوز هیچ آزمون قابل مقایسه‌ای (قصه عشق یا نیازهای صمیمیت) تکمیل نشده است. ابتدا برای مراجعین لینک ارسال کنید.</p></div>
             <?php else: ?>
 
             <?php // ── فرم ثبت زوج جدید ───────────────────────────────────── ?>
@@ -183,7 +188,8 @@ class Psy_Page_Couples {
                                 <select name="attempt1_id" id="attempt1_id" required class="psy-min-w-340">
                                     <option value="">— انتخاب مراجع —</option>
                                     <?php foreach ( $love_attempts as $a ): ?>
-                                    <option value="<?php echo esc_attr($a->id); ?>">
+                                    <option value="<?php echo esc_attr($a->id); ?>" data-quiz="<?php echo esc_attr($a->quiz_id); ?>">
+                                        [<?php echo $a->quiz_id === 'intimacy_needs' ? 'نیازهای صمیمیت' : 'قصه عشق'; ?>]
                                         <?php echo esc_html($a->client_name); ?>
                                         <?php if ($a->client_phone): ?>(<?php echo esc_html($a->client_phone); ?>)<?php endif; ?>
                                         — <?php echo esc_html( pa_to_jalali($a->completed_at, 'Y/m/d') ); ?>
@@ -199,7 +205,8 @@ class Psy_Page_Couples {
                                 <select name="attempt2_id" id="attempt2_id" required class="psy-min-w-340">
                                     <option value="">— انتخاب مراجع —</option>
                                     <?php foreach ( $love_attempts as $a ): ?>
-                                    <option value="<?php echo esc_attr($a->id); ?>">
+                                    <option value="<?php echo esc_attr($a->id); ?>" data-quiz="<?php echo esc_attr($a->quiz_id); ?>">
+                                        [<?php echo $a->quiz_id === 'intimacy_needs' ? 'نیازهای صمیمیت' : 'قصه عشق'; ?>]
                                         <?php echo esc_html($a->client_name); ?>
                                         <?php if ($a->client_phone): ?>(<?php echo esc_html($a->client_phone); ?>)<?php endif; ?>
                                         — <?php echo esc_html( pa_to_jalali($a->completed_at, 'Y/m/d') ); ?>
@@ -220,9 +227,14 @@ class Psy_Page_Couples {
                     var s2 = document.getElementById('attempt2_id');
                     var btn = document.getElementById('psy-couple-submit');
                     function check() {
-                        if ( s1.value && s2.value && s1.value === s2.value ) {
+                        var o1 = s1.options[s1.selectedIndex], o2 = s2.options[s2.selectedIndex];
+                        var q1 = o1 ? o1.getAttribute('data-quiz') : '';
+                        var q2 = o2 ? o2.getAttribute('data-quiz') : '';
+                        var samePerson = s1.value && s2.value && s1.value === s2.value;
+                        var diffQuiz = s1.value && s2.value && q1 && q2 && q1 !== q2;
+                        if ( samePerson || diffQuiz ) {
                             btn.disabled = true;
-                            btn.title = 'مراجع اول و دوم نمی‌توانند یکسان باشند';
+                            btn.title = samePerson ? 'مراجع اول و دوم نمی‌توانند یکسان باشند' : 'دو مورد باید از یک آزمون باشند';
                             s1.classList.add('psy-select-invalid');
                             s2.classList.add('psy-select-invalid');
                         } else {
@@ -295,6 +307,27 @@ class Psy_Page_Couples {
     }
 
     /**
+     * ذخیره یادداشت اختصاصی مشاور برای یک زوج (فقط ادمین با nonce).
+     */
+    private static function handle_save_note(): void {
+        if ( ! isset( $_POST['psy_couple_note_nonce'], $_POST['couple_id'] ) ) return;
+        if ( ! current_user_can( 'manage_options' ) ) return;
+        $couple_id = absint( $_POST['couple_id'] );
+        if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['psy_couple_note_nonce'] ) ), 'psy_couple_note_' . $couple_id ) ) {
+            wp_die( 'خطای امنیتی.', 403 );
+        }
+        $note = sanitize_textarea_field( wp_unslash( $_POST['psy_advisor_note'] ?? '' ) );
+        update_option( 'psy_couple_note_' . $couple_id, $note, false );
+        wp_safe_redirect( add_query_arg( [
+            'page'      => 'psy-quiz-couples',
+            'action'    => 'compare',
+            'couple_id' => $couple_id,
+            'done'      => 'note_saved',
+        ], admin_url( 'admin.php' ) ) );
+        exit;
+    }
+
+    /**
      * صفحه مقایسه side-by-side دو مراجع
      */
     private static function render_couple_compare( int $couple_id ): void {
@@ -315,13 +348,13 @@ class Psy_Page_Couples {
 
         // بارگذاری داده‌های دو attempt
         $att1 = $wpdb->get_row( $wpdb->prepare(
-            "SELECT a.result_data, a.completed_at, i.client_name, i.client_phone
+            "SELECT a.quiz_id, a.result_data, a.completed_at, i.client_name, i.client_phone
              FROM {$wpdb->prefix}psy_attempts a
              JOIN {$wpdb->prefix}psy_invitations i ON i.id = a.invitation_id
              WHERE a.id = %d", $couple->attempt1_id
         ) );
         $att2 = $wpdb->get_row( $wpdb->prepare(
-            "SELECT a.result_data, a.completed_at, i.client_name, i.client_phone
+            "SELECT a.quiz_id, a.result_data, a.completed_at, i.client_name, i.client_phone
              FROM {$wpdb->prefix}psy_attempts a
              JOIN {$wpdb->prefix}psy_invitations i ON i.id = a.invitation_id
              WHERE a.id = %d", $couple->attempt2_id
@@ -341,6 +374,43 @@ class Psy_Page_Couples {
         // (بی‌کرش چون نتیجه‌اش با ?? [] پوشش داده می‌شد، اما داده‌ها بی‌صدا خالی می‌ماندند).
         $scores1 = pa_decrypt_json( $att1->result_data );
         $scores2 = pa_decrypt_json( $att2->result_data );
+
+        // ── مسیر مستقل و توسعه‌پذیر: آزمون نیازهای صمیمیت ─────────────────
+        // مقایسه فقط با همین رکورد صریح زوج و در صفحه‌ی مجاز درمانگر انجام می‌شود.
+        if ( (string) ( $att1->quiz_id ?? '' ) === 'intimacy_needs' && class_exists( '\\PsychAssessments\\Tests\\IntimacyNeeds' ) ) {
+            $note = (string) get_option( 'psy_couple_note_' . $couple_id, '' );
+            $back_url = add_query_arg( [ 'page' => 'psy-quiz-couples' ], admin_url( 'admin.php' ) );
+            $this_url = add_query_arg( [ 'page' => 'psy-quiz-couples', 'action' => 'compare', 'couple_id' => $couple_id ], admin_url( 'admin.php' ) );
+            ?>
+            <div class="wrap psy-admin" dir="rtl">
+                <h1>💑 مقایسه نیازهای صمیمیت: <?php echo esc_html( $couple->label ); ?></h1>
+                <a href="<?php echo esc_url( $back_url ); ?>" class="button psy-mb-20">← بازگشت به لیست</a>
+                <button type="button" class="button psy-mb-20" onclick="window.print()">🖨️ چاپ / ذخیره PDF</button>
+                <?php if ( ( isset( $_GET['done'] ) && $_GET['done'] === 'note_saved' ) ): ?>
+                <div class="notice notice-success is-dismissible"><p>✅ یادداشت مشاور ذخیره شد.</p></div>
+                <?php endif; ?>
+                <?php
+                echo \PsychAssessments\Tests\IntimacyNeeds::render_comparison(
+                    is_array( $scores1 ) ? $scores1 : [],
+                    is_array( $scores2 ) ? $scores2 : [],
+                    (string) $att1->client_name,
+                    (string) $att2->client_name,
+                    $note
+                );
+                ?>
+                <div class="psy-panel psy-panel-pad psy-mt-24">
+                    <h3 class="psy-panel-title">📝 یادداشت اختصاصی مشاور</h3>
+                    <form method="post" action="<?php echo esc_url( $this_url ); ?>">
+                        <?php wp_nonce_field( 'psy_couple_note_' . $couple_id, 'psy_couple_note_nonce' ); ?>
+                        <input type="hidden" name="couple_id" value="<?php echo esc_attr( $couple_id ); ?>">
+                        <textarea name="psy_advisor_note" rows="5" class="large-text" placeholder="یادداشت فقط برای درمانگر؛ در گزارش زوجی نمایش داده می‌شود."><?php echo esc_textarea( $note ); ?></textarea>
+                        <p><button type="submit" class="button button-primary">ذخیره یادداشت</button></p>
+                    </form>
+                </div>
+            </div>
+            <?php
+            return;
+        }
 
         $schema1 = $scores1['schema_scores'] ?? [];
         $schema2 = $scores2['schema_scores'] ?? [];

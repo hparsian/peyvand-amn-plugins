@@ -1392,3 +1392,17 @@ body.psy-exam-standalone-body {
 .psy-report-refs--soft { background: #f7fafc; color: #718096; line-height: 1.9; }
 /* کمکی عمومی */
 .psy-is-hidden { display: none; }
+
+/* ── Intimacy Needs Survey additions (incremental, scoped classes) ───────── */
+.psy-stage-list { margin: 8px 0 14px; display: grid; gap: 6px; text-align: right; }
+.psy-stage-list-item { font-size: 13px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px 10px; }
+.psy-section-intro { border-right: 3px solid #0f766e; background: #f0fdfa; border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; text-align: right; }
+.psy-section-label { font-weight: 700; font-size: 13px; color: #0f766e; }
+.psy-section-text { font-size: 12px; color: #334155; line-height: 1.9; margin-top: 4px; }
+.psy-clinical-notice { background: #fffbeb; border: 1px solid #f59e0b; color: #92400e; border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; font-size: 12px; line-height: 1.9; text-align: right; }
+.psy-duration { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: center; text-align: right; }
+.psy-duration-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #334155; }
+.psy-duration-field input { width: 110px; min-height: 44px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; font-size: 16px; text-align: center; }
+.psy-duration-field input:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }
+.psy-duration-error { flex-basis: 100%; color: #b91c1c; font-size: 12px; text-align: center; }
+@media (max-width: 480px) { .psy-duration-field input { width: 92px; } }

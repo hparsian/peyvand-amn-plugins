@@ -69,7 +69,26 @@ class Psy_Quiz_Manual_Entry {
                 continue;
             }
 
-            // خط پاسخ: "سوال 5: 2 — زیاد"  یا  "سوال 5: 2"
+                        // خط پاسخ زمان: "سوال 41: 2 ساعت و 30 دقیقه" یا "سوال 41: 02:30"
+            if ( preg_match( '/سوال\s+(\d+)\s*:\s*(\d{1,2})\s*:\s*(\d{1,2})\b/u', $line, $m ) ) {
+                $result['answers'][ intval($m[1]) ] = intval($m[2]) . ':' . intval($m[3]);
+                continue;
+            }
+            if ( preg_match( '/سوال\s+(\d+)\s*:\s*(\d{1,2})\s*ساعت(?:\s*و\s*(\d{1,2})\s*دقیقه)?/u', $line, $m ) ) {
+                $result['answers'][ intval($m[1]) ] = array(
+                    'hours'   => intval($m[2]),
+                    'minutes' => isset($m[3]) ? intval($m[3]) : 0,
+                );
+                continue;
+            }
+
+            // خط پاسخ بله/خیر: "سوال 40: بله" یا "سوال 40: خیر"
+            if ( preg_match( '/سوال\s+(\d+)\s*:\s*(بله|خیر|بلی|نه)\b/u', $line, $m ) ) {
+                $result['answers'][ intval($m[1]) ] = $m[2];
+                continue;
+            }
+
+            // خط پاسخ: "سوال 5: 2 — زیاد"  یا "سوال 5: 2"
             if ( preg_match( '/سوال\s+(\d+)\s*:\s*(\d+)/u', $line, $m ) ) {
                 $result['answers'][ intval($m[1]) ] = intval($m[2]);
                 continue;
@@ -121,13 +140,28 @@ class Psy_Quiz_Manual_Entry {
             ];
         }
 
-        // clamp مقادیر در بازه مجاز
-        $global_scale = $test->get_scale();
-        $q_scales     = method_exists( $test, 'get_question_scales' ) ? $test->get_question_scales() : [];
-        $clean        = [];
-        foreach ( $answers as $qid => $val ) {
-            $qs         = $q_scales[$qid] ?? $global_scale;
-            $clean[$qid] = max( intval($qs['min'] ?? 0), min( intval($qs['max'] ?? PHP_INT_MAX), intval($val) ) );
+        // آزمون‌های دارای نوع سؤال (boolean/duration): اعتبارسنجی سخت‌گیرانه، بدون clamp
+        $typed_test = method_exists( $test, 'get_question_types' );
+        if ( $typed_test ) {
+            if ( method_exists( $test, 'requires_encryption_at_rest' ) && $test->requires_encryption_at_rest()
+                && ! ( class_exists( 'Pas_Core_Crypto' ) && Pas_Core_Crypto::is_configured() ) ) {
+                return [ 'error' => 'زیرساخت رمزنگاری تنظیم نشده است؛ ثبت این آزمون حساس بدون رمزنگاری مجاز نیست.' ];
+            }
+            $validation = $test->validate_answers( $answers );
+            if ( empty( $validation['valid'] ) ) {
+                $messages = array_slice( array_values( $validation['errors'] ), 0, 3 );
+                return [ 'error' => 'پاسخ نامعتبر یا ناقص است: ' . implode( ' | ', $messages ) ];
+            }
+            $clean = $validation['normalized'];
+        } else {
+            // clamp مقادیر در بازه مجاز
+            $global_scale = $test->get_scale();
+            $q_scales     = method_exists( $test, 'get_question_scales' ) ? $test->get_question_scales() : [];
+            $clean        = [];
+            foreach ( $answers as $qid => $val ) {
+                $qs         = $q_scales[$qid] ?? $global_scale;
+                $clean[$qid] = max( intval($qs['min'] ?? 0), min( intval($qs['max'] ?? PHP_INT_MAX), intval($val) ) );
+            }
         }
 
         // محاسبه نتایج
@@ -160,6 +194,13 @@ class Psy_Quiz_Manual_Entry {
         // تا هر دو مسیر ورودی، سطح حفاظت یکسانی داشته باشند.
         $answers_json = wp_json_encode( $clean );
         $result_json  = wp_json_encode( $result_data );
+        $needs_encryption = $typed_test
+            && method_exists( $test, 'requires_encryption_at_rest' )
+            && $test->requires_encryption_at_rest();
+        if ( $needs_encryption && ! ( class_exists( 'Pas_Core_Crypto' ) && Pas_Core_Crypto::is_configured() ) ) {
+            $wpdb->delete( $wpdb->prefix . 'psy_invitations', [ 'id' => $inv_id ], [ '%d' ] );
+            return [ 'error' => 'زیرساخت رمزنگاری تنظیم نشده است؛ ثبت این آزمون حساس بدون رمزنگاری مجاز نیست.' ];
+        }
         if ( class_exists( 'Pas_Core_Crypto' ) && Pas_Core_Crypto::is_configured() ) {
             $answers_json = Pas_Core_Crypto::wrap_encrypted( $answers_json );
             $result_json  = Pas_Core_Crypto::wrap_encrypted( $result_json );

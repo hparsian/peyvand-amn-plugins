@@ -78,6 +78,15 @@ class Psy_Quiz_Frontend {
         $questions       = $test->get_questions();
         $scale           = $test->get_scale();
         $question_scales = method_exists( $test, 'get_question_scales' ) ? $test->get_question_scales() : [];
+        $q_types         = method_exists( $test, 'get_question_types' ) ? $test->get_question_types() : [];
+        $sections        = method_exists( $test, 'get_sections' ) ? $test->get_sections() : [];
+        $section_by_q    = [];
+        foreach ( $sections as $sec ) {
+            foreach ( (array) ( $sec['questions'] ?? [] ) as $sq ) {
+                $section_by_q[ (int) $sq ] = $sec;
+            }
+        }
+        $clinical_notice = method_exists( $test, 'get_clinical_notice' ) ? (string) $test->get_clinical_notice() : '';
         $q_count         = count( $questions );
         // FIX: آخرین کلید واقعی آرایه — برای آزمون‌هایی که شماره‌گذاری gap دارند
         $q_keys          = array_keys( $questions );
@@ -106,6 +115,14 @@ class Psy_Quiz_Frontend {
                         لطفاً به هر سوال با دقت و صادقانه پاسخ دهید.<br>
                         پاسخ درست یا غلطی وجود ندارد.
                     </p>
+                    <?php if ( ! empty( $sections ) ): ?>
+                    <div class="psy-scale-title psy-anim-5">مراحل پرسشنامه:</div>
+                    <div class="psy-stage-list psy-anim-5">
+                        <?php foreach ( $sections as $i => $sec ): ?>
+                        <div class="psy-stage-list-item">مرحله <?php echo esc_html( (int) ( $i + 1 ) ); ?>: <?php echo esc_html( (string) ( $sec['label'] ?? '' ) ); ?></div>
+                        <?php endforeach; ?>
+                    </div>
+                    <?php else: ?>
                     <div class="psy-scale-title psy-anim-5">راهنمای پاسخ‌دهی:</div>
                     <div class="psy-scale-preview psy-anim-5">
                         <?php foreach ( $scale['labels'] as $val => $lbl ): ?>
@@ -115,6 +132,10 @@ class Psy_Quiz_Frontend {
                         </div>
                         <?php endforeach; ?>
                     </div>
+                    <?php endif; ?>
+                    <?php if ( ! empty( $q_types ) ): ?>
+                    <p class="psy-note psy-anim-5">سؤالات ۱ تا ۳۹ با مقیاس ۱ (هیچ) تا ۱۰ (بسیار زیاد)، سؤال ۴۰ با بله/خیر و سؤالات ۴۱ و ۴۲ با ساعت و دقیقه پاسخ داده می‌شوند.</p>
+                    <?php endif; ?>
                     <div class="psy-anim-6">
                         <button id="psy-btn-start" class="psy-btn psy-btn-primary">شروع ←</button>
                     </div>
@@ -123,26 +144,59 @@ class Psy_Quiz_Frontend {
 
             <!-- صفحه سوالات -->
             <div id="psy-screen-quiz" class="psy-screen">
+                <?php if ( $clinical_notice !== '' ): ?>
+                <div class="psy-clinical-notice" role="note"><?php echo esc_html( $clinical_notice ); ?></div>
+                <?php endif; ?>
                 <div id="psy-question-area">
                     <?php foreach ( $questions as $qnum => $qdata ): ?>
-                    <?php $qtext = is_array( $qdata ) ? ( $qdata['text'] ?? $qdata['q'] ?? "سوال $qnum" ) : $qdata; ?>
-                    <div class="psy-question-card psy-is-hidden" data-qnum="<?php echo esc_attr((int)$qnum); ?>">
-                        <div class="psy-question-num">سوال <?php echo esc_html((int)$qnum); ?></div>
+                    <?php
+                    $qnum_i = (int) $qnum;
+                    $qtext  = is_array( $qdata ) ? ( $qdata['text'] ?? $qdata['q'] ?? "سوال $qnum" ) : $qdata;
+                    $qtype  = $q_types[ $qnum ] ?? 'likert';
+                    $sec    = $section_by_q[ $qnum_i ] ?? null;
+                    $is_section_start = $sec && (int) ( $sec['questions'][0] ?? 0 ) === $qnum_i;
+                    ?>
+                    <div class="psy-question-card psy-is-hidden" data-qnum="<?php echo esc_attr($qnum_i); ?>" data-qtype="<?php echo esc_attr($qtype); ?>">
+                        <?php if ( $sec ): ?>
+                        <div class="psy-section-intro<?php echo $is_section_start ? ' psy-section-intro--start' : ''; ?>">
+                            <div class="psy-section-label"><?php echo esc_html( (string) ( $sec['label'] ?? '' ) ); ?></div>
+                            <?php if ( $is_section_start && ! empty( $sec['intro'] ) ): ?>
+                            <div class="psy-section-text"><?php echo esc_html( (string) $sec['intro'] ); ?></div>
+                            <?php endif; ?>
+                        </div>
+                        <?php endif; ?>
+                        <div class="psy-question-num">سوال <?php echo esc_html($qnum_i); ?></div>
                         <div class="psy-question-text"><?php echo esc_html( $qtext ); ?></div>
+                        <?php if ( $qtype === 'duration' ): ?>
+                        <div class="psy-options psy-duration" data-qnum="<?php echo esc_attr($qnum_i); ?>">
+                            <label class="psy-duration-field">
+                                <span>ساعت</span>
+                                <input type="number" class="psy-duration-hours" min="0" max="24" step="1" inputmode="numeric" autocomplete="off" aria-label="ساعت برای سوال <?php echo esc_attr($qnum_i); ?>">
+                            </label>
+                            <label class="psy-duration-field">
+                                <span>دقیقه</span>
+                                <input type="number" class="psy-duration-minutes" min="0" max="59" step="1" inputmode="numeric" autocomplete="off" aria-label="دقیقه برای سوال <?php echo esc_attr($qnum_i); ?>">
+                            </label>
+                            <div class="psy-duration-error" role="alert" hidden>لطفاً ساعت (۰ تا ۲۴) و دقیقه (۰ تا ۵۹) را درست وارد کنید؛ مجموع نمی‌تواند بیشتر از ۲۴ ساعت باشد.</div>
+                        </div>
+                        <?php else: ?>
                         <div class="psy-options">
                             <?php
                             $q_scale = isset( $question_scales[ $qnum ] ) ? $question_scales[ $qnum ] : $scale;
                             foreach ( $q_scale['labels'] as $val => $lbl ):
                             ?>
                             <label class="psy-option">
-                                <input type="radio" name="q_<?php echo esc_attr((int)$qnum); ?>" value="<?php echo esc_attr((int)$val); ?>">
+                                <input type="radio" name="q_<?php echo esc_attr($qnum_i); ?>" value="<?php echo esc_attr((int)$val); ?>">
                                 <span class="psy-option-box">
-                                    <span class="psy-option-val"><?php echo esc_html((int)$val); ?></span>
+                                    <span class="psy-option-val"><?php echo $qtype === 'boolean' ? esc_html( (string) $lbl ) : esc_html((int)$val); ?></span>
+                                    <?php if ( $qtype !== 'boolean' ): ?>
                                     <span class="psy-option-lbl"><?php echo esc_html($lbl); ?></span>
+                                    <?php endif; ?>
                                 </span>
                             </label>
                             <?php endforeach; ?>
                         </div>
+                        <?php endif; ?>
                         <div class="psy-nav">
                             <?php if ( $qnum > $q_first ): ?>
                             <button class="psy-btn psy-btn-prev" data-qnum="<?php echo esc_attr((int)$qnum); ?>">← قبلی</button>
@@ -308,6 +362,11 @@ add_action( 'template_redirect', function () {
     }
     if ( function_exists( 'nocache_headers' ) ) {
         nocache_headers();
+    }
+    // گزارش‌ها و صفحات آزمون حاوی داده‌ی حساس هستند و نباید ایندکس شوند.
+    if ( ! headers_sent() ) {
+        header( 'X-Robots-Tag: noindex, nofollow, noarchive' );
+        header( 'Referrer-Policy: no-referrer' );
     }
 
     $token = isset( $_GET['token'] ) ? sanitize_text_field( wp_unslash( $_GET['token'] ) ) : '';
