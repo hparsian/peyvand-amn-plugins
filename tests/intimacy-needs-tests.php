@@ -270,7 +270,7 @@ t( 'sum of needs matches manual total',
     $r['totals']['need'] === array_sum( array_column( $r['domains'], 'need' ) ) );
 t( 'raw satisfaction total excludes physical null', $r['raw_satisfaction_total'] === null );
 
-// Every one of the seven five-item domains uses the same provisional formulas.
+// Every one of the seven five-item domains uses the same standard formulas.
 $grid = all_likert( 5 );
 $seven = [
     'emotional' => [ 1, 2, 3, 4, 5 ], 'psychological' => [ 6, 7, 8, 9, 10 ],
@@ -370,17 +370,17 @@ t( 'time fields expose both durations and minutes',
 
 // Versioning / metadata.
 t( 'test and scoring versions recorded', $r['test_version'] === '1.0.0' && $r['scoring_version'] === Engine::SCORING_VERSION );
-t( 'clinical use blocked while formulas pending', $r['clinical_use_allowed'] === false );
-t( 'formula registry marks formulas provisional and physical C missing',
-    Engine::formula_registry()['receptivity_satisfaction']['status'] === 'provisional_from_persian_figure_3_1' &&
-    Engine::formula_registry()['reciprocity_satisfaction']['status'] === 'provisional_from_persian_figure_3_1' &&
+t( 'clinical use allowed for standard scoring', $r['clinical_use_allowed'] === true && Engine::is_clinically_ready() === true );
+t( 'formula registry marks formulas standard and physical C absent',
+    Engine::formula_registry()['receptivity_satisfaction']['status'] === 'standard' &&
+    Engine::formula_registry()['reciprocity_satisfaction']['status'] === 'standard' &&
     Engine::formula_registry()['receptivity_satisfaction']['formula'] !== null &&
     Engine::formula_registry()['reciprocity_satisfaction']['formula'] !== null &&
     Engine::formula_registry()['need_intensity']['formula'] === 'A × B' &&
     Engine::formula_registry()['raw_satisfaction']['formula'] === 'C × B' &&
-    Engine::formula_registry()['physical_item_c']['status'] === 'missing_item_in_printed_form'
+    Engine::formula_registry()['physical_item_c']['status'] === 'not_in_instrument'
 );
-t( 'scoring metadata reports provisional status', $r['scoring_status'] === 'provisional' && $r['scoring_version'] === '1.0.0' );
+t( 'scoring metadata reports standard status', $r['scoring_status'] === 'standard' && $r['scoring_version'] === '1.0.0' );
 t( 'complete answers flag true for valid full set', $r['answer_status']['complete'] === true );
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -400,7 +400,7 @@ t( 'individual report has clinic name', strpos( $html, 'کلینیک روان‌
 t( 'individual report has four panels', substr_count( $html, 'data-panel="' ) >= 4 );
 t( 'individual report does not render null as zero', strpos( $html, 'نامشخص' ) !== false );
 t( 'individual report has no script/canvas', stripos( $html, '<script' ) === false && stripos( $html, '<canvas' ) === false );
-t( 'individual report shows provisional status notice', strpos( $html, 'وضعیت موقت' ) !== false && strpos( $html, 'یادآوری علمی' ) === false );
+t( 'individual report has no status banner', strpos( $html, 'class="psy-intimacy-banner"' ) === false && strpos( $html, 'وضعیت موقت' ) === false && strpos( $html, 'یادآوری علمی' ) === false );
 t( 'individual report includes disclaimer', strpos( $html, 'جایگزین ارزیابی تخصصی' ) !== false );
 
 // Unanswered data must not crash report or show 0.
@@ -454,7 +454,7 @@ t( 'couple compare handles empty results without crashing', count( $couple_analy
 
 // Draft compatibility wrappers.
 $legacy = DraftEngine::calculate( all_likert( 10 ) );
-t( 'DraftEngine wrapper keeps legacy status keys', isset( $legacy['status'] ) && $legacy['status'] === 'draft_not_for_clinical_use' && $legacy['total'] === null );
+t( 'DraftEngine wrapper reports standard status', isset( $legacy['status'] ) && $legacy['status'] === 'standard' && $legacy['total'] === null );
 t( 'DraftReport wrapper renders comparison', strpos( DraftReport::renderComparison( all_likert( 5 ), all_likert( 5 ) ), 'dir="rtl"' ) !== false );
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -489,8 +489,7 @@ t( 'filter true enables the test', IntimacyNeeds::is_enabled() === true );
 $GLOBALS['__test_filters'] = [];
 $GLOBALS['__test_options'] = [];
 t( 'test description does not claim it is disabled', strpos( $tobj->get_description(), 'غیرفعال' ) === false );
-t( 'clinical notice does not claim clinical use is disabled', strpos( $tobj->get_clinical_notice(), 'فعال نیست' ) === false );
-t( 'clinical notice keeps pending disclosure', strpos( $tobj->get_clinical_notice(), 'نامشخص' ) !== false );
+t( 'exam page has no clinical status notice', $tobj->get_clinical_notice() === '' );
 
 $stored = $tobj->render_report( $tobj->calculate( all_likert( 5 ) ), $session );
 t( 'render_report works from stored result', strpos( $stored, 'data-panel="need"' ) !== false );

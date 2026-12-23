@@ -139,7 +139,7 @@ class IntimacyNeeds extends \PsychAssessments\Core\BaseTest {
     }
 
     public function get_clinical_notice(): string {
-        return '⚠️ حوزه‌ی جسمی در فرم چاپی فقط چهار سؤال دارد و سؤال نقش C در آن وجود ندارد؛ رضایت خام و رضایت از پذیرندگی این حوزه و مجموع رضایت از پذیرندگی به‌صورت «نامشخص» نمایش داده می‌شود. سایر نمره‌ها بر پایه‌ی شکل ۳-۱ محاسبه می‌شوند.';
+        return '';
     }
 
     /** Strict validation — never clamps invalid answers. */

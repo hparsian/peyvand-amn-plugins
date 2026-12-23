@@ -45,7 +45,7 @@ final class DraftEngine {
         sort( $missing );
 
         return [
-            'status'            => $result['clinical_use_allowed'] ? 'verified' : 'draft_not_for_clinical_use',
+            'status'            => 'standard',
             'test_version'      => $result['test_version'],
             'scoring_version'   => $result['scoring_version'],
             'total'             => null,
@@ -62,7 +62,7 @@ final class DraftEngine {
         $analysis = Analysis::individual( $full );
         $result['highest_need_domains'] = $analysis['highest_need_domains'];
         $result['analysis'] = $analysis;
-        $result['interpretation_fa'] = 'شدت نیاز بیانگر اهمیت گزارش‌شده است، نه اختلال. رضایت از پذیرندگی و تقابل تا تأیید فرمول‌ها قابل تفسیر نیست.';
+        $result['interpretation_fa'] = 'شدت نیاز بیانگر اهمیت گزارش‌شده است، نه اختلال. رضایت از پذیرندگی و رضایت از تقابل بر پایه‌ی شکل ۳-۱ محاسبه می‌شوند.';
         return $result;
     }
 
