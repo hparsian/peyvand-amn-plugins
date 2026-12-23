@@ -1,5 +1,5 @@
 {
-  "status": "verified_against_printed_book_physical_c_missing",
+  "status": "provisional_persian_form_pending_english_source_check",
   "source": "تکنیک‌های افزایش صمیمیت در زوج درمانی، صفحات ۴۸ تا ۶۱ (متن سؤالات ۵۰ تا ۵۸)",
   "scale": {
     "min": 1,
@@ -246,5 +246,5 @@
     "social",
     "physical"
   ],
-  "scoring_status": "figure_3_1_verified_physical_c_item_missing_from_printed_form"
+  "scoring_status": "provisional_figure_3_1_persian_physical_c_missing"
 }

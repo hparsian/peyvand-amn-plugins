@@ -270,7 +270,7 @@ t( 'sum of needs matches manual total',
     $r['totals']['need'] === array_sum( array_column( $r['domains'], 'need' ) ) );
 t( 'raw satisfaction total excludes physical null', $r['raw_satisfaction_total'] === null );
 
-// Every one of the seven five-item domains uses the same verified formulas.
+// Every one of the seven five-item domains uses the same provisional formulas.
 $grid = all_likert( 5 );
 $seven = [
     'emotional' => [ 1, 2, 3, 4, 5 ], 'psychological' => [ 6, 7, 8, 9, 10 ],
@@ -371,16 +371,16 @@ t( 'time fields expose both durations and minutes',
 // Versioning / metadata.
 t( 'test and scoring versions recorded', $r['test_version'] === '1.0.0' && $r['scoring_version'] === Engine::SCORING_VERSION );
 t( 'clinical use blocked while formulas pending', $r['clinical_use_allowed'] === false );
-t( 'formula registry verifies book formulas and marks physical C missing',
-    Engine::formula_registry()['receptivity_satisfaction']['status'] === 'verified_from_figure_3_1' &&
-    Engine::formula_registry()['reciprocity_satisfaction']['status'] === 'verified_from_figure_3_1' &&
+t( 'formula registry marks formulas provisional and physical C missing',
+    Engine::formula_registry()['receptivity_satisfaction']['status'] === 'provisional_from_persian_figure_3_1' &&
+    Engine::formula_registry()['reciprocity_satisfaction']['status'] === 'provisional_from_persian_figure_3_1' &&
     Engine::formula_registry()['receptivity_satisfaction']['formula'] !== null &&
     Engine::formula_registry()['reciprocity_satisfaction']['formula'] !== null &&
     Engine::formula_registry()['need_intensity']['formula'] === 'A × B' &&
     Engine::formula_registry()['raw_satisfaction']['formula'] === 'C × B' &&
     Engine::formula_registry()['physical_item_c']['status'] === 'missing_item_in_printed_form'
 );
-t( 'scoring metadata reports verified except physical C', $r['scoring_status'] === 'verified_except_physical_c' && $r['scoring_version'] === '1.0.0' );
+t( 'scoring metadata reports provisional status', $r['scoring_status'] === 'provisional' && $r['scoring_version'] === '1.0.0' );
 t( 'complete answers flag true for valid full set', $r['answer_status']['complete'] === true );
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -400,7 +400,7 @@ t( 'individual report has clinic name', strpos( $html, 'کلینیک روان‌
 t( 'individual report has four panels', substr_count( $html, 'data-panel="' ) >= 4 );
 t( 'individual report does not render null as zero', strpos( $html, 'نامشخص' ) !== false );
 t( 'individual report has no script/canvas', stripos( $html, '<script' ) === false && stripos( $html, '<canvas' ) === false );
-t( 'individual report shows scientific notice', strpos( $html, 'یادآوری علمی' ) !== false );
+t( 'individual report shows provisional status notice', strpos( $html, 'وضعیت موقت' ) !== false && strpos( $html, 'یادآوری علمی' ) === false );
 t( 'individual report includes disclaimer', strpos( $html, 'جایگزین ارزیابی تخصصی' ) !== false );
 
 // Unanswered data must not crash report or show 0.

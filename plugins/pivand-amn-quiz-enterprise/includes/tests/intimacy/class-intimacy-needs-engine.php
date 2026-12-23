@@ -29,29 +29,29 @@ final class Engine {
             'need_intensity' => [
                 'symbol' => 'N',
                 'formula' => 'A × B',
-                'status' => 'verified_from_figure_3_1',
-                'source' => 'صفحات ۵۹–۶۰، شکل ۳-۱',
+                'status' => 'provisional_from_persian_figure_3_1',
+                'source' => 'صفحات ۵۹–۶۰، شکل ۳-۱ نسخه فارسی (موقت؛ متن اصلی انگلیسی هنوز تطبیق نشده)',
                 'range'  => '1..100 برای هر حوزه؛ مجموع ۸ حوزه: 8..800',
             ],
             'raw_satisfaction' => [
                 'symbol' => 'S',
                 'formula' => 'C × B',
-                'status' => 'verified_from_figure_3_1',
-                'source' => 'صفحات ۵۹–۶۰، شکل ۳-۱',
+                'status' => 'provisional_from_persian_figure_3_1',
+                'source' => 'صفحات ۵۹–۶۰، شکل ۳-۱ نسخه فارسی (موقت؛ متن اصلی انگلیسی هنوز تطبیق نشده)',
                 'range'  => '1..100 برای هفت حوزه؛ حوزه جسمی نامشخص (C نامعلوم)',
             ],
             'receptivity_satisfaction' => [
                 'symbol' => 'R',
                 'formula' => '(S ÷ N) × 100 = (C × B) ÷ (A × B) × 100 = (C ÷ A) × 100',
-                'status' => 'verified_from_figure_3_1',
-                'source' => 'صفحات ۵۹–۶۰، شکل ۳-۱ (شاخص رضایت) و صفحه ۵۸',
+                'status' => 'provisional_from_persian_figure_3_1',
+                'source' => 'صفحات ۵۹–۶۰، شکل ۳-۱ نسخه فارسی (شاخص رضایت) و صفحه ۵۸ (موقت)',
                 'range'  => '۰ تا ۱۰۰۰٪ برای هر حوزه؛ حوزه جسمی نامشخص (C نامعلوم)',
             ],
             'reciprocity_satisfaction' => [
                 'symbol' => 'T',
                 'formula' => '(E ÷ D) × 100',
-                'status' => 'verified_from_figure_3_1',
-                'source' => 'صفحات ۵۹–۶۰، شکل ۳-۱ (انتظار رضایت تقابلی) و صفحه ۵۸',
+                'status' => 'provisional_from_persian_figure_3_1',
+                'source' => 'صفحات ۵۹–۶۰، شکل ۳-۱ نسخه فارسی (انتظار رضایت تقابلی) و صفحه ۵۸ (موقت)',
                 'range'  => '۰ تا ۱۰۰۰٪ برای هر حوزه',
             ],
             'physical_item_c' => [
@@ -67,7 +67,8 @@ final class Engine {
     /** True only when every formula needed for clinical use is confirmed. */
     public static function is_clinically_ready(): bool {
         foreach ( self::formula_registry() as $formula ) {
-            if ( ( $formula['status'] ?? '' ) !== 'verified_from_figure_3_1' ) {
+            // Only a formula confirmed against the original English source may pass.
+            if ( ( $formula['status'] ?? '' ) !== 'confirmed_against_english_source' ) {
                 return false;
             }
         }
@@ -357,7 +358,7 @@ final class Engine {
             'test_id'             => self::TEST_ID,
             'test_version'        => self::TEST_VERSION,
             'scoring_version'     => self::SCORING_VERSION,
-            'scoring_status'      => self::is_clinically_ready() ? 'verified' : 'verified_except_physical_c',
+            'scoring_status'      => self::is_clinically_ready() ? 'confirmed' : 'provisional',
             'clinical_use_allowed'=> self::is_clinically_ready(),
             'total'               => null, // no combined health score is invented
             'domains'             => $domains,
