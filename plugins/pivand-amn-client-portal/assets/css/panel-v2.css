@@ -1230,3 +1230,59 @@ html[data-pui-theme="dark"] body {
 .zdp-panel-shell .zdp-panel-guide-link:hover {
     color: var(--pvn-primary, var(--zdp-teal-dark));
 }
+
+/* هماهنگی پالت Luxury Calm برای فرم ارزیابی مراجع و کارت‌های سوابق سلامت */
+.zdp-panel-shell .zdp-intake-privacy {
+    background: #FBF6EE;
+    border: 1px solid #E3D5C3;
+    border-inline-start: 3px solid #C6A15B;
+    color: #3B3629;
+}
+
+.zdp-panel-shell .zdp-intake-health {
+    padding: 15px 16px 16px;
+    border: 1px solid #E3D5C3;
+    border-radius: 16px;
+    background: #FFFDF8;
+    box-shadow: 0 2px 10px rgba(38, 51, 47, 0.035);
+}
+
+.zdp-panel-shell .zdp-intake-health legend {
+    float: inline-start;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0 0 10px;
+    margin: 0 0 12px;
+    border-block-end: 1px solid #EDE2D2;
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: #123C33;
+    line-height: 1.5;
+}
+
+.zdp-panel-shell .zdp-intake-health > .zdp-choice-group {
+    clear: both;
+}
+
+.zdp-panel-shell .zdp-intake-health textarea {
+    background: #FFFEFA;
+    border-color: #E3D5C3;
+    resize: vertical;
+}
+
+@media (max-width: 640px) {
+    /* شبکهٔ متقارن ۳ ستونه در موبایل تا ۹ ساعت خالی به‌شکل ۳×۳ بدون تک‌افتادگی نمایش داده شوند */
+    .zdp-panel-shell .zdp-bw-day-slots,
+    .zdp-panel-shell .zdp-bw-skel-day-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .zdp-panel-shell .zdp-bw-day-slot {
+        min-height: 52px;
+        border-radius: 12px;
+        font-size: 14.5px;
+        font-variant-numeric: tabular-nums;
+    }
+}
+
