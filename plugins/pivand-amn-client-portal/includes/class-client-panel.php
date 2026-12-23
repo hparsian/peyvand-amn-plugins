@@ -550,6 +550,7 @@ final class Client_Panel
                 </section>
 
                 <footer class="zdp-panel-footer">
+                    <a href="<?php echo esc_url(zdp_guide_url()); ?>" class="zdp-panel-guide-link" target="_blank" rel="noopener">راهنمای پنل</a>
                     <?php if ($support_phone !== '') : ?>
                         <a href="tel:<?php echo esc_attr(preg_replace('/[^0-9+]/', '', $support_phone)); ?>" class="zdp-panel-support-link">
                             پشتیبانی: <?php echo esc_html($support_phone); ?>
@@ -746,18 +747,16 @@ final class Client_Panel
         <ul class="zdp-quiz-list">
             <?php foreach ($quizzes as $q) : ?>
                 <?php
-                // شکل واقعی داده‌ای که psy-quiz-enterprise از طریق فیلتر
-                // psy_get_pending_quizzes_for_phone برمی‌گرداند: آرایه‌ی انجمنی
-                // با کلیدهای quiz_name/link (نه یک object با title/url). قبلاً
-                // این تب اشتباهاً دنبال $q->title و $q->url می‌گشت که همیشه
-                // خالی بود و لیست آزمون‌ها هرگز درست نمایش داده نمی‌شد.
-                $name = is_array($q) ? ($q['quiz_name'] ?? 'آزمون') : ($q->quiz_name ?? $q->title ?? 'آزمون');
+                // نام آزمون عمداً به مراجع نشان داده نمی‌شود؛ فقط این‌که یک
+                // آزمون در انتظار اوست و دکمه‌ی شروع. (نام آزمون از فیلتر
+                // psy_get_pending_quizzes_for_phone می‌آید ولی اینجا چاپ نمی‌شود.)
                 $url  = is_array($q) ? ($q['link'] ?? '') : ($q->link ?? $q->url ?? '');
                 ?>
                 <li>
                     <div class="zdp-list-item-icon" aria-hidden="true"><?php echo $this->icon('quizzes'); ?></div>
                     <div class="zdp-list-item-body">
-                        <strong><?php echo esc_html($name); ?></strong>
+                        <strong>آزمون در انتظار تکمیل</strong>
+                        <span class="zdp-list-item-meta">برای شروع، روی «شروع آزمون» بزنید.</span>
                     </div>
                     <?php if (!empty($url)) : ?>
                         <a href="<?php echo esc_url($url); ?>" class="zdp-list-item-cta">شروع آزمون</a>

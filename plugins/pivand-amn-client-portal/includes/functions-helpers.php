@@ -398,6 +398,29 @@ function zdp_panel_url(): string
 }
 
 /**
+ * آدرس صفحه‌ی «راهنمای پنل». اولویت: فیلتر zdp_panel_guide_url، سپس
+ * گزینه‌ی zdp_panel_guide_url، سپس شناسه‌ی صفحه‌ای که Installer ساخته
+ * (zdp_guide_page_id)، و در آخر /panel-guide/.
+ */
+function zdp_guide_url(): string
+{
+    $override = trim((string) get_option('zdp_panel_guide_url', ''));
+    if ($override !== '') {
+        return apply_filters('zdp_panel_guide_url', $override);
+    }
+
+    $page_id = (int) get_option('zdp_guide_page_id');
+    if ($page_id > 0 && 'page' === get_post_type($page_id) && 'publish' === get_post_status($page_id)) {
+        $permalink = get_permalink($page_id);
+        if (is_string($permalink) && $permalink !== '') {
+            return apply_filters('zdp_panel_guide_url', $permalink);
+        }
+    }
+
+    return apply_filters('zdp_panel_guide_url', home_url('/panel-guide/'));
+}
+
+/**
  * زمان فعلی به‌صورت یکدست بر مبنای UTC برای هر مقایسه‌ی زمانی داخل پلاگین.
  * تمام ستون‌های datetime هم با gmdate ذخیره می‌شوند تا هیچ‌گاه تایم‌زون سایت
  * (current_time('mysql') که local است) با UTC مقایسه نشود — این دقیقاً همان

@@ -959,3 +959,84 @@ html[data-pui-theme="dark"] body {
     color: #171D1B;
 }
 
+
+/* ═══════════════════════════════════════════════════════════
+   ۳ — تب‌های پنل بدون اسکرول افقی + لینک راهنمای پنل
+   ═══════════════════════════════════════════════════════════
+   قبلاً ردیف تب‌ها overflow-x:auto داشت و در عرض‌های کم، تب‌ها با
+   flex:0 0 auto بیرون می‌زدند و اسکرول افقی می‌خوردند؛ در ≤۳۶۰px هم
+   برچسب تب‌ها کامل مخفی می‌شد. حالا تب‌ها در موبایل/تبلت به شبکه‌ی
+   خودشکن تبدیل می‌شوند تا همه در دید باشند و برچسب‌ها خوانا بمانند. */
+.zdp-panel-shell .zdp-tabs {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    overflow-y: visible;
+}
+
+@media (max-width: 959px) {
+    .zdp-panel-shell .zdp-tabs {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+        align-items: stretch;
+        gap: 4px;
+        padding: 6px;
+        overflow: visible;
+    }
+
+    .zdp-panel-shell .zdp-tabs .zdp-tab {
+        flex: 1 1 auto;
+        flex-direction: column;
+        justify-content: center;
+        gap: 4px;
+        min-inline-size: 0;
+        min-block-size: 50px;
+        padding: 8px 4px;
+        font-size: .72rem;
+        line-height: 1.3;
+        text-align: center;
+        white-space: normal;
+    }
+
+    .zdp-panel-shell .zdp-tabs .zdp-tab .zdp-tab-icon svg {
+        inline-size: 18px;
+        block-size: 18px;
+    }
+
+    .zdp-panel-shell .zdp-tabs .zdp-tab-label {
+        display: inline;
+        max-inline-size: none;
+        font-size: inherit;
+        line-height: inherit;
+        white-space: normal;
+    }
+
+    .zdp-panel-shell .zdp-tabs .zdp-tab-badge {
+        position: absolute;
+        inset-block-start: 4px;
+        inset-inline-start: 4px;
+        margin: 0;
+    }
+}
+
+@media (max-width: 360px) {
+    .zdp-panel-shell .zdp-tabs {
+        grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+    }
+
+    .zdp-panel-shell .zdp-tabs .zdp-tab-label {
+        display: inline;
+    }
+}
+
+/* لینک «راهنمای پنل» در فوتر پنل، هم‌شکل لینک‌های دیگر فوتر */
+.zdp-panel-shell .zdp-panel-guide-link {
+    color: var(--pui-text-soft, var(--zdp-mid));
+    font-size: var(--pui-fs-sm, 13px);
+    text-decoration: none;
+    border-block-end: 1px dashed currentColor;
+    padding-block-end: 1px;
+}
+
+.zdp-panel-shell .zdp-panel-guide-link:hover {
+    color: var(--pvn-primary, var(--zdp-teal-dark));
+}

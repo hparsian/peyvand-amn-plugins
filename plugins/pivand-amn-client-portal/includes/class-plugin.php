@@ -85,6 +85,7 @@ final class Plugin
         Installer::migrate_from_legacy_plugin();
         Cron::schedule_events();
         Installer::ensure_booking_page_exists();
+        Installer::ensure_guide_page_exists();
         Installer::seed_default_sms_templates();
     }
 
@@ -123,6 +124,11 @@ final class Plugin
         add_action('wp_footer', [$this, 'print_late_style_fallback'], 1);
         add_filter('template_include', [$this, 'maybe_use_blank_template'], 999);
 
+        // متن راهنمای پنل از پایین صفحه‌ی /panel/ برداشته و به صفحه‌ی جدا
+        // منتقل شده است؛ اگر هنوز در محتوای آن صفحه مانده باشد، قبل از
+        // رندر حذف می‌شود تا مراجع آن را دوبار/در جای اشتباه نبیند.
+        add_filter('the_content', [$this, 'strip_legacy_guide_from_panel_page'], 1);
+
         // وقتی کاربر برای ثبت نظر یا هر کار دیگری روی «ورود» کلیک می‌کند،
         // به‌جای wp-login.php وردپرس، به صفحهٔ ورود پنل مراجع (که OTP دارد)
         // هدایت شود. دسترسی مستقیم به wp-login.php (مثلاً برای ادمین) دست‌نخورده می‌ماند.
@@ -143,6 +149,7 @@ final class Plugin
                 Installer::create_or_upgrade_tables();
                 Installer::migrate_from_legacy_plugin();
                 Installer::ensure_booking_page_exists();
+                Installer::ensure_guide_page_exists();
             }
         }, 20);
 
@@ -157,6 +164,7 @@ final class Plugin
             }
             set_transient('zdp_panel_page_check', 1, HOUR_IN_SECONDS);
             Installer::ensure_booking_page_exists();
+            Installer::ensure_guide_page_exists();
         }, 20);
 
         // ترمیم مستقل survey برای سایت‌هایی که پیش از رفع باگ ستون‌های
@@ -273,6 +281,38 @@ final class Plugin
         }
 
         return $default_url !== '' ? $default_url : zdp_panel_url();
+    }
+
+    /**
+     * حذف بلوک قدیمی راهنمای پنل از محتوای صفحه‌ی /panel/. متن راهنما در
+     * صفحه‌ی جدا (/panel-guide/) است؛ این فقط برای سایت‌هایی است که هنوز
+     * متن قدیمی را در محتوای صفحه‌ی پنل دارند. از عنوان «راهنمای گام‌به‌گام
+     * استفاده از پنل» تا انتهای محتوا بریده می‌شود.
+     */
+    public function strip_legacy_guide_from_panel_page(string $content): string
+    {
+        if (is_admin() || !is_page()) {
+            return $content;
+        }
+
+        $panel_page_id = (int) get_option('zdp_panel_page_id');
+        if ($panel_page_id <= 0 || !is_page($panel_page_id)) {
+            return $content;
+        }
+
+        $marker = 'راهنمای گام‌به‌گام استفاده از پنل';
+        $pos    = mb_strpos($content, $marker);
+        if ($pos === false) {
+            return $content;
+        }
+
+        // اگر عنوان داخل یک تگ (h2/h3/... ) باشد، ابتدای همان تگ را پیدا کن
+        // تا تگ نیمه‌باز باقی نماند.
+        $before  = mb_substr($content, 0, $pos);
+        $tag_pos = mb_strrpos($before, '<');
+        $cut     = $tag_pos !== false ? $tag_pos : $pos;
+
+        return rtrim(mb_substr($content, 0, $cut));
     }
 
     /**
