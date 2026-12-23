@@ -71,7 +71,7 @@ class Psy_Page_Settings {
                                 type="text"
                                 id="psy_exam_therapist_name"
                                 name="psy_exam_therapist_name"
-                                value="<?php echo esc_attr( get_option( 'psy_exam_therapist_name', 'مهناز خویینی' ) ); ?>"
+                                value="<?php echo esc_attr( get_option( 'psy_exam_therapist_name', 'مهناز خوینی' ) ); ?>"
                                 class="regular-text"
                             >
                             <p class="description">زیر لوگو، در صفحه‌ی مستقل آزمون آنلاین (همان صفحه‌ای که مراجع با لینک آزمونش باز می‌کند) نمایش داده می‌شود.</p>

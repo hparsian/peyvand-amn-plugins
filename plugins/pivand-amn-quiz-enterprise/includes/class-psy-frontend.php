@@ -277,7 +277,7 @@ class Psy_Quiz_Frontend {
             'alt'     => esc_attr( get_bloginfo( 'name' ) ),
             'onerror' => "this.style.display='none';var f=this.nextElementSibling;if(f){f.style.display='inline-flex';}",
         ] ) : '';
-        $therapist_name = trim( (string) get_option( 'psy_exam_therapist_name', 'مهناز خویینی' ) );
+        $therapist_name = trim( (string) get_option( 'psy_exam_therapist_name', 'مهناز خوینی' ) );
         ?>
         <header class="psy-exam-chrome-header">
             <a href="<?php echo esc_url( home_url( '/' ) ); ?>" class="psy-exam-logo-link">
