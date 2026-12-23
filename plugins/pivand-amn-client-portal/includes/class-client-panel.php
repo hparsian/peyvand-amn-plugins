@@ -482,7 +482,8 @@ final class Client_Panel
                 </button>
                 <button type="button" class="zdp-tab" data-tab="intake" role="tab" aria-selected="false">
                     <span class="zdp-tab-icon"><?php echo $this->icon('intake'); ?></span>
-                    <span class="zdp-tab-label">فرم ارزیابی مراجع</span>
+                    <span class="zdp-tab-label zdp-tab-label--full">فرم ارزیابی مراجع</span>
+                    <span class="zdp-tab-label zdp-tab-label--short" aria-hidden="true">ارزیابی</span>
                     <?php if (!$this->intake->has_submitted($user_id)) : ?><span class="zdp-tab-badge" aria-label="تکمیل نشده">!</span><?php endif; ?>
                 </button>
                 <button type="button" class="zdp-tab" data-tab="survey" role="tab" aria-selected="false">

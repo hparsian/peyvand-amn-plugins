@@ -1406,3 +1406,234 @@ body.psy-exam-standalone-body {
 .psy-duration-field input:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }
 .psy-duration-error { flex-basis: 100%; color: #b91c1c; font-size: 12px; text-align: center; }
 @media (max-width: 480px) { .psy-duration-field input { width: 92px; } }
+
+/* ── Compact scale grid, boolean row & single-viewport mobile quiz ─────── */
+.psy-options--scale-grid {
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    gap: 7px;
+    margin-bottom: 8px;
+}
+.psy-options--scale-grid .psy-option-box {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0;
+    min-height: 46px;
+    padding: 6px 4px;
+    text-align: center;
+}
+.psy-options--scale-grid .psy-option-val {
+    width: 100%;
+    height: auto;
+    min-height: 32px;
+    background: transparent;
+    font-size: 16px;
+}
+.psy-options--scale-grid .psy-option input:checked + .psy-option-box {
+    border-color: var(--psy-blue);
+    background: var(--psy-blue);
+}
+.psy-options--scale-grid .psy-option input:checked + .psy-option-box .psy-option-val {
+    background: transparent;
+    color: #FBF9F5;
+}
+.psy-scale-legend {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-size: 11.5px;
+    color: var(--psy-text-soft);
+    margin: 0 0 14px;
+    line-height: 1.4;
+}
+
+.psy-options--boolean {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+}
+.psy-options--boolean .psy-option-box {
+    justify-content: center;
+    min-height: 48px;
+    padding: 10px 12px;
+}
+.psy-options--boolean .psy-option-val {
+    width: auto;
+    height: auto;
+    background: transparent;
+    padding: 0 6px;
+    font-size: 15px;
+    font-weight: 700;
+}
+.psy-options--boolean .psy-option input:checked + .psy-option-box {
+    border-color: var(--psy-blue);
+    background: var(--psy-blue);
+}
+.psy-options--boolean .psy-option input:checked + .psy-option-box .psy-option-val {
+    background: transparent;
+    color: #FBF9F5;
+}
+
+@media (max-width: 640px) {
+    .psy-exam-chrome-header {
+        padding: 8px 12px 4px;
+        gap: 3px;
+    }
+    .psy-exam-logo-img {
+        max-height: 36px;
+    }
+    .psy-exam-logo-mark {
+        width: 32px;
+        height: 32px;
+    }
+    .psy-exam-logo-mark .psy-ring {
+        width: 22px;
+        height: 22px;
+        border-width: 2.5px;
+    }
+    .psy-exam-therapist-name {
+        font-size: 11px;
+        line-height: 1.4;
+        max-width: 320px;
+    }
+    .psy-exam-page-wrap {
+        padding: 2px 8px 10px;
+    }
+    #psy-exam-header {
+        padding: 9px 12px 8px;
+    }
+    #psy-progress-wrap {
+        margin-bottom: 5px;
+        height: 5px;
+    }
+    #psy-progress-text {
+        font-size: 11px;
+    }
+    .psy-screen {
+        padding: 12px 12px 14px;
+    }
+    .psy-section-intro {
+        padding: 5px 10px;
+        margin-bottom: 7px;
+    }
+    .psy-section-label {
+        font-size: 11.5px;
+    }
+    .psy-section-text {
+        font-size: 11px;
+        line-height: 1.45;
+        margin-top: 2px;
+    }
+    .psy-clinical-notice {
+        padding: 7px 10px;
+        margin-bottom: 8px;
+        font-size: 11px;
+        line-height: 1.5;
+    }
+    .psy-question-num {
+        margin-bottom: 6px;
+        padding: 2px 9px;
+        font-size: 10.5px;
+    }
+    .psy-question-text {
+        font-size: 14.5px;
+        line-height: 1.55;
+        margin-bottom: 12px;
+        padding-bottom: 10px;
+    }
+    .psy-options {
+        gap: 6px;
+        margin-bottom: 12px;
+    }
+    .psy-option-box {
+        padding: 8px 11px;
+        gap: 8px;
+    }
+    .psy-option-val {
+        width: 26px;
+        height: 26px;
+        font-size: 12.5px;
+    }
+    .psy-option-lbl {
+        font-size: 12.5px;
+        line-height: 1.35;
+    }
+    .psy-options--scale-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 6px;
+        margin-bottom: 6px;
+    }
+    .psy-options--scale-grid .psy-option-box {
+        min-height: 44px;
+        padding: 5px 3px;
+    }
+    .psy-options--scale-grid .psy-option-val {
+        width: 100%;
+        height: auto;
+        min-height: 30px;
+        font-size: 15px;
+    }
+    .psy-options--boolean {
+        gap: 8px;
+        margin-bottom: 12px;
+    }
+    .psy-options--boolean .psy-option-box {
+        min-height: 44px;
+        padding: 8px 10px;
+    }
+    .psy-options--boolean .psy-option-val {
+        width: auto;
+        height: auto;
+        font-size: 14px;
+    }
+    .psy-scale-legend {
+        font-size: 10.5px;
+        margin-bottom: 10px;
+    }
+    .psy-nav {
+        padding-top: 2px;
+        gap: 8px;
+    }
+    .psy-btn {
+        padding: 9px 16px;
+        font-size: 13px;
+        min-height: 42px;
+    }
+    .psy-exam-chrome-footer {
+        padding: 10px 12px 14px;
+        gap: 12px;
+        font-size: 11.5px;
+    }
+}
+
+@media (max-width: 360px) {
+    .psy-options--scale-grid .psy-option-box {
+        min-height: 42px;
+        padding: 4px 2px;
+    }
+    .psy-question-text {
+        font-size: 13.5px;
+        margin-bottom: 10px;
+        padding-bottom: 8px;
+    }
+}
+
+/* ── Luxury Calm tactile polish & tabular numerals ─────────────────────── */
+.psy-question-num,
+.psy-option-val,
+.psy-duration-field input {
+    font-variant-numeric: tabular-nums;
+}
+.psy-option input:focus-visible + .psy-option-box,
+.psy-btn:focus-visible {
+    outline: 2px solid var(--psy-blue-light, #C6A15B);
+    outline-offset: 2px;
+}
+.psy-options--scale-grid .psy-option:active .psy-option-box,
+.psy-options--boolean .psy-option:active .psy-option-box {
+    transform: scale(0.97);
+}
+
+

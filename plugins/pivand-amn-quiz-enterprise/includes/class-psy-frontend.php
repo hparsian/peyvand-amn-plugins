@@ -180,26 +180,47 @@ class Psy_Quiz_Frontend {
                             <div class="psy-duration-error" role="alert" hidden>لطفاً ساعت (۰ تا ۲۴) و دقیقه (۰ تا ۵۹) را درست وارد کنید؛ مجموع نمی‌تواند بیشتر از ۲۴ ساعت باشد.</div>
                         </div>
                         <?php else: ?>
-                        <div class="psy-options">
-                            <?php
-                            $q_scale = isset( $question_scales[ $qnum ] ) ? $question_scales[ $qnum ] : $scale;
-                            foreach ( $q_scale['labels'] as $val => $lbl ):
-                            ?>
+                        <?php
+                        $q_scale          = isset( $question_scales[ $qnum ] ) ? $question_scales[ $qnum ] : $scale;
+                        $q_labels         = isset( $q_scale['labels'] ) && is_array( $q_scale['labels'] ) ? $q_scale['labels'] : [];
+                        $non_empty_labels = array_filter( $q_labels, static fn( $l ) => trim( (string) $l ) !== '' );
+                        $is_numeric_grid  = $qtype !== 'boolean' && count( $q_labels ) >= 6 && count( $non_empty_labels ) <= 3;
+                        $opts_class       = 'psy-options';
+                        if ( $qtype === 'boolean' ) {
+                            $opts_class .= ' psy-options--boolean';
+                        } elseif ( $is_numeric_grid ) {
+                            $opts_class .= ' psy-options--scale-grid';
+                        }
+                        ?>
+                        <div class="<?php echo esc_attr( $opts_class ); ?>">
+                            <?php foreach ( $q_labels as $val => $lbl ): ?>
                             <label class="psy-option">
                                 <input type="radio" name="q_<?php echo esc_attr($qnum_i); ?>" value="<?php echo esc_attr((int)$val); ?>">
                                 <span class="psy-option-box">
                                     <span class="psy-option-val"><?php echo $qtype === 'boolean' ? esc_html( (string) $lbl ) : esc_html((int)$val); ?></span>
-                                    <?php if ( $qtype !== 'boolean' ): ?>
+                                    <?php if ( $qtype !== 'boolean' && ! $is_numeric_grid ): ?>
                                     <span class="psy-option-lbl"><?php echo esc_html($lbl); ?></span>
                                     <?php endif; ?>
                                 </span>
                             </label>
                             <?php endforeach; ?>
                         </div>
+                        <?php if ( $is_numeric_grid && ! empty( $non_empty_labels ) ):
+                            $legend_keys  = array_keys( $non_empty_labels );
+                            $first_key    = reset( $legend_keys );
+                            $last_key     = end( $legend_keys );
+                        ?>
+                        <div class="psy-scale-legend" aria-hidden="true">
+                            <span><?php echo esc_html( $first_key . ': ' . $non_empty_labels[ $first_key ] ); ?></span>
+                            <?php if ( $last_key !== $first_key ): ?>
+                            <span><?php echo esc_html( $last_key . ': ' . $non_empty_labels[ $last_key ] ); ?></span>
+                            <?php endif; ?>
+                        </div>
+                        <?php endif; ?>
                         <?php endif; ?>
                         <div class="psy-nav">
                             <?php if ( $qnum > $q_first ): ?>
-                            <button class="psy-btn psy-btn-prev" data-qnum="<?php echo esc_attr((int)$qnum); ?>">← قبلی</button>
+                            <button class="psy-btn psy-btn-prev" data-qnum="<?php echo esc_attr((int)$qnum); ?>">→ قبلی</button>
                             <?php else: ?>
                             <span></span>
                             <?php endif; ?>
@@ -277,7 +298,7 @@ class Psy_Quiz_Frontend {
             'alt'     => esc_attr( get_bloginfo( 'name' ) ),
             'onerror' => "this.style.display='none';var f=this.nextElementSibling;if(f){f.style.display='inline-flex';}",
         ] ) : '';
-        $therapist_name = trim( (string) get_option( 'psy_exam_therapist_name', 'مهناز خوینی' ) );
+        $therapist_name = trim( (string) get_option( 'psy_exam_therapist_name', 'مهناز خوینی، زوج‌درمانگر کلینیک روانشناسی پیوند امن' ) );
         ?>
         <header class="psy-exam-chrome-header">
             <a href="<?php echo esc_url( home_url( '/' ) ); ?>" class="psy-exam-logo-link">

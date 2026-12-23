@@ -1,6 +1,8 @@
 <?php
 namespace PsychAssessments\Tests\Intimacy;
 
+if ( ! defined( 'ABSPATH' ) ) exit;
+
 require_once __DIR__ . '/class-intimacy-needs-question-bank.php';
 require_once __DIR__ . '/class-intimacy-needs-engine.php';
 require_once __DIR__ . '/class-intimacy-needs-analysis.php';

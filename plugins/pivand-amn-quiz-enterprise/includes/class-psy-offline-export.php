@@ -101,7 +101,7 @@ class Psy_Quiz_Offline_Export {
                 <div class="q-text">' . htmlspecialchars( $qtext_str, ENT_QUOTES, 'UTF-8' ) . '</div>
                 <div class="opts">' . $options . '</div>
                 <div class="q-nav">
-                    ' . ( $qnum_i > 1 ? '<button class="btn btn-prev" onclick="goTo(' . ($qnum_i-1) . ')">← قبلی</button>' : '<span></span>' ) . '
+                    ' . ( $qnum_i > 1 ? '<button class="btn btn-prev" onclick="goTo(' . ($qnum_i-1) . ')">→ قبلی</button>' : '<span></span>' ) . '
                     ' . ( $qnum_i < $q_count
                         ? '<button class="btn btn-next" id="next_' . $qnum_i . '" onclick="goTo(' . ($qnum_i+1) . ')" disabled>بعدی ←</button>'
                         : '<button class="btn btn-submit" id="next_' . $qnum_i . '" onclick="submitAnswers()" disabled>ثبت و ارسال ✓</button>'

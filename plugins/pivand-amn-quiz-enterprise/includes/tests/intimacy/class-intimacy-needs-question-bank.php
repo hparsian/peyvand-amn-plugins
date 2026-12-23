@@ -1,6 +1,8 @@
 <?php
 namespace PsychAssessments\Tests\Intimacy;
 
+if ( ! defined( 'ABSPATH' ) ) exit;
+
 /**
  * Question bank for the Spousal Intimacy Needs Survey (42 items).
  *

@@ -31,10 +31,16 @@ if (!defined('ABSPATH')) {
 </head>
 <body <?php body_class('zdp-panel-blank'); ?> style="background:#ffffff;">
 <?php
+ob_start();
 while (have_posts()) :
     the_post();
     the_content();
 endwhile;
+$zdp_blank_content = (string) ob_get_clean();
+if (class_exists('\ZoojDarman\ClientPortal\Plugin')) {
+    $zdp_blank_content = \ZoojDarman\ClientPortal\Plugin::strip_guide_html($zdp_blank_content);
+}
+echo $zdp_blank_content;
 ?>
 <?php wp_footer(); ?>
 </body>

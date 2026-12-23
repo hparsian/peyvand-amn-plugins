@@ -123,11 +123,13 @@ final class Plugin
         add_action('wp_head', [$this, 'print_color_scheme_meta'], 1);
         add_action('wp_footer', [$this, 'print_late_style_fallback'], 1);
         add_filter('template_include', [$this, 'maybe_use_blank_template'], 999);
+        add_action('template_redirect', [$this, 'maybe_serve_guide_page_on_404'], 5);
 
         // متن راهنمای پنل از پایین صفحه‌ی /panel/ برداشته و به صفحه‌ی جدا
         // منتقل شده است؛ اگر هنوز در محتوای آن صفحه مانده باشد، قبل از
         // رندر حذف می‌شود تا مراجع آن را دوبار/در جای اشتباه نبیند.
         add_filter('the_content', [$this, 'strip_legacy_guide_from_panel_page'], 1);
+        add_filter('the_content', [$this, 'strip_legacy_guide_from_panel_page'], 999);
 
         // وقتی کاربر برای ثبت نظر یا هر کار دیگری روی «ورود» کلیک می‌کند،
         // به‌جای wp-login.php وردپرس، به صفحهٔ ورود پنل مراجع (که OTP دارد)
@@ -158,7 +160,14 @@ final class Plugin
         // را عوض کند) نمی‌مانیم. این چک هر بار اجرا می‌شود، اما با یک
         // transient یک‌ساعته محدود شده تا روی هر page-view یک کوئری اضافه
         // به دیتابیس زده نشود.
-        add_action('plugins_loaded', function (): void {
+        add_action('init', function (): void {
+            if (get_option('zdp_installed_version') !== ZDP_VERSION) {
+                Installer::ensure_booking_page_exists();
+                Installer::ensure_guide_page_exists();
+                update_option('zdp_installed_version', ZDP_VERSION);
+                delete_transient('zdp_panel_page_check');
+                return;
+            }
             if (get_transient('zdp_panel_page_check')) {
                 return;
             }
@@ -284,35 +293,121 @@ final class Plugin
     }
 
     /**
-     * حذف بلوک قدیمی راهنمای پنل از محتوای صفحه‌ی /panel/. متن راهنما در
-     * صفحه‌ی جدا (/panel-guide/) است؛ این فقط برای سایت‌هایی است که هنوز
-     * متن قدیمی را در محتوای صفحه‌ی پنل دارند. از عنوان «راهنمای گام‌به‌گام
-     * استفاده از پنل» تا انتهای محتوا بریده می‌شود.
+     * تشخیص اینکه صفحهٔ جاری همان صفحهٔ مستقل «راهنمای پنل» است یا خیر؛
+     * متن راهنما فقط در این صفحه باید نمایش داده شود.
+     */
+    public static function is_guide_page(): bool
+    {
+        $guide_page_id = (int) get_option('zdp_guide_page_id');
+        if ($guide_page_id > 0 && is_page($guide_page_id)) {
+            return true;
+        }
+
+        if (is_page('panel-guide')) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * پشتیبان ضد-۴۰۴ برای /panel-guide/: اگر بلافاصله پس از آپدیت افزونه
+     * صفحه هنوز ساخته نشده یا قوانین بازنویسی (rewrite rules) کهنه باشند،
+     * صفحه ساخته/منتشر و قوانین تازه می‌شوند و محتوا همان‌جا با وضعیت ۲۰۰
+     * نمایش داده می‌شود تا مراجع هیچ‌وقت صفحهٔ ۴۰۴ نبیند.
+     */
+    public function maybe_serve_guide_page_on_404(): void
+    {
+        if (is_admin() || !is_404()) {
+            return;
+        }
+
+        $req_uri  = isset($_SERVER['REQUEST_URI']) ? (string) wp_unslash($_SERVER['REQUEST_URI']) : '';
+        $req_path = trim((string) wp_parse_url($req_uri, PHP_URL_PATH), '/');
+        if ($req_path !== 'panel-guide' && !str_ends_with($req_path, '/panel-guide')) {
+            return;
+        }
+
+        Installer::ensure_guide_page_exists();
+        if (!get_transient('zdp_guide_rewrite_flushed') && function_exists('flush_rewrite_rules')) {
+            set_transient('zdp_guide_rewrite_flushed', 1, 10 * MINUTE_IN_SECONDS);
+            flush_rewrite_rules(false);
+        }
+        $guide_id = (int) get_option('zdp_guide_page_id');
+        $page     = $guide_id > 0 ? get_post($guide_id) : null;
+        $content  = ($page && $page->post_status === 'publish')
+            ? apply_filters('the_content', (string) $page->post_content)
+            : Installer::guide_page_content();
+
+        global $wp_query;
+        if ($wp_query) {
+            $wp_query->is_404 = false;
+        }
+        status_header(200);
+        get_header();
+        echo '<main class="zdp-guide-fallback" dir="rtl" style="max-width:820px;margin:16px auto;padding:0 12px;">';
+        echo $content; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- content is generated/filtered HTML
+        echo '</main>';
+        get_footer();
+        exit;
+    }
+
+    /**
+     * حذف بلوک قدیمی راهنمای پنل از خروجی HTML صفحهٔ پنل مراجعان.
+     * انواع مختلف نیم‌فاصله (U+200C، &zwnj;، &#8204;) و فاصلهٔ معمولی
+     * را پوشش می‌دهد و از ابتدای تگ سرتیتر/بخش مربوطه تا انتها را برش می‌زند.
+     */
+    public static function strip_guide_html(string $content): string
+    {
+        if ($content === '' || self::is_guide_page()) {
+            return $content;
+        }
+
+        $pattern = '/<(?:h[1-6]|div|section|article)\b[^>]*>[^<]*راهنمای\s+گام(?:\x{200C}|&zwnj;|&#8204;|&#x200c;|\s)*به(?:\x{200C}|&zwnj;|&#8204;|&#x200c;|\s)*گام\s+استفاده\s+از\s+پنل/iu';
+        if (preg_match($pattern, $content, $matches, PREG_OFFSET_CAPTURE)) {
+            $cut = (int) $matches[0][1];
+            return rtrim(substr($content, 0, $cut));
+        }
+
+        // پشتیبان: اگر ساختار تگ متفاوت بود (مثلاً داخل یک span/strong یا متنی)
+        $fallback = '/راهنمای\s+گام(?:\x{200C}|&zwnj;|&#8204;|&#x200c;|\s)*به(?:\x{200C}|&zwnj;|&#8204;|&#x200c;|\s)*گام\s+استفاده\s+از\s+پنل/iu';
+        if (preg_match($fallback, $content, $matches, PREG_OFFSET_CAPTURE)) {
+            $pos     = (int) $matches[0][1];
+            $before  = substr($content, 0, $pos);
+            $tag_pos = strrpos($before, '<');
+            $cut     = $tag_pos !== false ? $tag_pos : $pos;
+
+            return rtrim(substr($content, 0, $cut));
+        }
+
+        return $content;
+    }
+
+    /**
+     * حذف بلوک قدیمی راهنمای پنل از محتوای صفحه‌ی پنل. متن راهنما فقط در
+     * صفحه‌ی جدا (/panel-guide/) نمایش داده می‌شود. این فیلتر هم با
+     * شناسه‌ی ثابت zdp_panel_page_id و هم با وجود شورت‌کد/کانتینر پنل
+     * فعال می‌شود تا حتی اگر پنل در صفحه‌ی دیگری یا با صفحه‌ساز درج شده
+     * باشد، متن راهنما پایین پنل نمایش داده نشود.
      */
     public function strip_legacy_guide_from_panel_page(string $content): string
     {
-        if (is_admin() || !is_page()) {
+        if (is_admin() || !is_page() || self::is_guide_page()) {
             return $content;
         }
 
         $panel_page_id = (int) get_option('zdp_panel_page_id');
-        if ($panel_page_id <= 0 || !is_page($panel_page_id)) {
+        $post          = get_post();
+        $is_panel      = ($panel_page_id > 0 && is_page($panel_page_id))
+            || has_shortcode($content, 'zdp_client_panel')
+            || strpos($content, 'zdp-panel-app') !== false
+            || ($post && $this->post_has_shortcode($post, ['zdp_client_panel']));
+
+        if (!$is_panel) {
             return $content;
         }
 
-        $marker = 'راهنمای گام‌به‌گام استفاده از پنل';
-        $pos    = mb_strpos($content, $marker);
-        if ($pos === false) {
-            return $content;
-        }
-
-        // اگر عنوان داخل یک تگ (h2/h3/... ) باشد، ابتدای همان تگ را پیدا کن
-        // تا تگ نیمه‌باز باقی نماند.
-        $before  = mb_substr($content, 0, $pos);
-        $tag_pos = mb_strrpos($before, '<');
-        $cut     = $tag_pos !== false ? $tag_pos : $pos;
-
-        return rtrim(mb_substr($content, 0, $cut));
+        return self::strip_guide_html($content);
     }
 
     /**

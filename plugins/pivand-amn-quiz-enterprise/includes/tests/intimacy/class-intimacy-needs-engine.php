@@ -1,6 +1,8 @@
 <?php
 namespace PsychAssessments\Tests\Intimacy;
 
+if ( ! defined( 'ABSPATH' ) ) exit;
+
 /**
  * Strict scoring engine for the Spousal Intimacy Needs Survey.
  *

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: پیوند امن — آزمون‌های روان‌سنجی
  * Description: پلتفرم جامع آزمون‌های روان‌سنجی با سیستم توکن مراجع، گزارش تخصصی و ارسال واتساپ.
- * Version: 3.9.6
+ * Version: 3.9.7
  * Requires at least: 6.6
  * Tested up to: 7.1
  * Requires PHP: 8.1
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 define( 'PSY_DIR',        plugin_dir_path( __FILE__ ) );
 define( 'PSY_URL',        plugin_dir_url( __FILE__ ) );
-define( 'PSY_VERSION',    '3.9.6' );
+define( 'PSY_VERSION',    '3.9.7' );
 define( 'PSY_DB_VERSION', '3.10' );  // 3.8: BUG-22 — نرمال‌سازی client_phone موقع ثبت + migration یک‌بار برای رکوردهای قدیمی
                                      // 3.9: اضافه‌شدن ستون client_email — ورود جایگزین با ایمیل برای مراجعینی که شماره ایرانی ندارند
 
@@ -282,14 +282,8 @@ add_action( 'admin_init', function () {
     register_setting( 'psy_quiz_settings', 'psy_exam_therapist_name', [
         'type'              => 'string',
         'sanitize_callback' => 'sanitize_text_field',
-        'default'           => 'مهناز خوینی',
+        'default'           => 'مهناز خوینی، زوج‌درمانگر کلینیک روانشناسی پیوند امن',
     ] );
-    // اصلاح املا: مقدار قدیمیِ ذخیره‌شده در دیتابیس «خویینی» بود و در سربرگ
-    // صفحه آزمون با نام درست سایت («خوینی») یکی نبود. این فیلتر مقدار قدیمی را
-    // بی‌آنکه به دیتابیس دست بزند، به املاي درست برمی‌گرداند.
-    add_filter( 'option_psy_exam_therapist_name', function ( $value ) {
-        return trim( (string) $value ) === 'مهناز خویینی' ? 'مهناز خوینی' : $value;
-    } );
     // همان تنظیمِ zdp_support_phone که پلاگین پنل مراجعین استفاده می‌کند —
     // عمداً یک شماره‌ی پشتیبانی مشترک برای کل اکوسیستم، نه دو تنظیم جدا در
     // دو پلاگین که ممکن است ناهماهنگ شوند.
@@ -312,6 +306,17 @@ add_action( 'admin_init', function () {
         },
         'default'           => '0',
     ] );
+} );
+
+// اصلاح عنوان و املا: مقدار قدیمیِ ذخیره‌شده در دیتابیس («مهناز خویینی»
+// یا «مهناز خوینی» به‌تنهایی) هم در فرانت‌اند آزمون و هم در تنظیمات ادمین
+// به عنوان کامل درمانگر در کلینیک روانشناسی پیوند امن نگاشت می‌شود.
+add_filter( 'option_psy_exam_therapist_name', function ( $value ) {
+    $v = trim( (string) $value );
+    if ( $v === '' || $v === 'مهناز خویینی' || $v === 'مهناز خوینی' ) {
+        return 'مهناز خوینی، زوج‌درمانگر کلینیک روانشناسی پیوند امن';
+    }
+    return $value;
 } );
 
 // ── Frontend shortcode ─────────────────────────────────────────────────────

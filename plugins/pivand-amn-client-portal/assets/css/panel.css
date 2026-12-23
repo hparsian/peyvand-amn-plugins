@@ -1740,9 +1740,17 @@ body.zdp-panel-blank {
     }
     .zdp-tab-badge {
         position: absolute;
-        top: 2px;
-        left: 2px;
+        top: 3px;
+        left: 3px;
+        right: auto;
+        bottom: auto;
+        width: auto;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
         margin: 0;
+        z-index: 2;
+        pointer-events: none;
     }
     .zdp-shell-logout-label { display: none; }
 }

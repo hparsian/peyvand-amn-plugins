@@ -1,6 +1,8 @@
 <?php
 namespace PsychAssessments\Tests\Intimacy;
 
+if ( ! defined( 'ABSPATH' ) ) exit;
+
 /**
  * Descriptive individual and couple analysis.
  *

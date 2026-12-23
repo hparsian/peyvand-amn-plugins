@@ -1,6 +1,8 @@
 <?php
 namespace PsychAssessments\Tests\Intimacy;
 
+if ( ! defined( 'ABSPATH' ) ) exit;
+
 /**
  * Print-friendly, RTL report builder for the intimacy needs assessment.
  *
@@ -22,9 +24,9 @@ final class Report {
     }
 
     private static function counselor_name(): string {
-        $name = function_exists( 'get_option' ) ? (string) get_option( 'psy_exam_therapist_name', '' ) : '';
-        if ( trim( $name ) === '' ) {
-            $name = 'مهناز خوینی';
+        $name = function_exists( 'get_option' ) ? trim( (string) get_option( 'psy_exam_therapist_name', '' ) ) : '';
+        if ( $name === '' || $name === 'مهناز خویینی' || $name === 'مهناز خوینی' ) {
+            $name = 'مهناز خوینی، زوج‌درمانگر کلینیک روانشناسی پیوند امن';
         }
         return $name;
     }

@@ -452,18 +452,42 @@ final class Installer
             if ($page && $page->post_type === 'page' && $page->post_status === 'publish') {
                 return;
             }
+            if ($page && $page->post_type === 'page' && in_array($page->post_status, ['draft', 'pending', 'trash'], true)) {
+                wp_update_post([
+                    'ID'          => $stored_id,
+                    'post_name'   => 'panel-guide',
+                    'post_status' => 'publish',
+                ]);
+                if (function_exists('flush_rewrite_rules')) {
+                    flush_rewrite_rules(false);
+                }
+                return;
+            }
             delete_option('zdp_guide_page_id');
         }
 
         global $wpdb;
-        $existing = $wpdb->get_var(
-            "SELECT ID FROM {$wpdb->posts}
-             WHERE post_type = 'page' AND post_status = 'publish'
+        $existing = $wpdb->get_row(
+            "SELECT ID, post_status FROM {$wpdb->posts}
+             WHERE post_type = 'page'
+             AND post_status IN ('publish', 'draft', 'pending', 'trash')
              AND (post_name = 'panel-guide' OR post_title = 'راهنمای پنل')
-             ORDER BY ID ASC LIMIT 1"
+             ORDER BY FIELD(post_status, 'publish', 'draft', 'pending', 'trash'), ID ASC
+             LIMIT 1"
         );
         if ($existing) {
-            update_option('zdp_guide_page_id', (int) $existing);
+            $existing_id = (int) $existing->ID;
+            if ($existing->post_status !== 'publish') {
+                wp_update_post([
+                    'ID'          => $existing_id,
+                    'post_name'   => 'panel-guide',
+                    'post_status' => 'publish',
+                ]);
+                if (function_exists('flush_rewrite_rules')) {
+                    flush_rewrite_rules(false);
+                }
+            }
+            update_option('zdp_guide_page_id', $existing_id);
             return;
         }
 
@@ -478,41 +502,77 @@ final class Installer
 
         if (!is_wp_error($page_id) && $page_id) {
             update_option('zdp_guide_page_id', (int) $page_id);
+            if (function_exists('flush_rewrite_rules')) {
+                flush_rewrite_rules(false);
+            }
             audit_log('guide_page_created', ['page_id' => $page_id]);
         }
     }
 
     /** متن راهنمای گام‌به‌گام پنل مراجعان (همان متن قبلی که پایین صفحه‌ی پنل بود). */
-    private static function guide_page_content(): string
+    public static function guide_page_content(): string
     {
         $panel_url = esc_url(zdp_panel_url());
         $home_url  = esc_url(home_url('/'));
 
         $html = <<<'HTML'
-<h2>راهنمای گام‌به‌گام استفاده از پنل مراجعان پیوند امن</h2>
-<p>پنل مراجعان بستری یکپارچه و امن برای مدیریت دقیق زمان جلسات، رزرو نوبت و پیگیری مستقیم خدمات مشاوره است. این سامانه جهت تسهیل دسترسی شما به سوابق و برنامه‌ریزی بدون دغدغه طراحی شده است. برای بهره‌مندی صحیح از تمامی امکانات، گام‌های راهنما را به ترتیب بررسی کنید.</p>
+<style>
+.zdp-guide-page{max-width:780px;margin:0 auto;padding:12px 4px 28px;direction:rtl;color:#26332F;font-family:'Vazirmatn',Tahoma,Arial,sans-serif;line-height:1.85}
+.zdp-guide-hero{background:linear-gradient(135deg,#123C33 0%,#0B2B24 100%);color:#FFFDF8;border-radius:18px;padding:24px 22px;margin:0 0 16px;box-shadow:0 8px 24px rgba(18,60,51,.16)}
+.zdp-guide-hero h2{margin:0 0 8px;font-size:1.25rem;font-weight:700;color:#FFFDF8;line-height:1.5}
+.zdp-guide-hero p{margin:0;font-size:.92rem;color:rgba(255,253,248,.88);line-height:1.85}
+.zdp-guide-card{background:#FFFDF8;border:1px solid #E3D5C3;border-radius:16px;padding:18px 20px;margin:0 0 12px;box-shadow:0 2px 10px rgba(38,51,47,.04)}
+.zdp-guide-card-head{display:flex;align-items:center;gap:10px;margin:0 0 10px}
+.zdp-guide-step{flex:0 0 auto;width:28px;height:28px;border-radius:9px;background:#E7EFEA;color:#123C33;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem;font-variant-numeric:tabular-nums}
+.zdp-guide-card h2{margin:0;font-size:1.03rem;font-weight:700;color:#123C33;line-height:1.45}
+.zdp-guide-card h3{margin:12px 0 4px;font-size:.94rem;font-weight:700;color:#26332F}
+.zdp-guide-card p{margin:0 0 8px;font-size:.91rem;color:#4A5853}
+.zdp-guide-card p:last-child{margin-bottom:0}
+.zdp-guide-note{background:#FBF6EE;border-inline-start:3px solid #C6A15B;border-radius:10px;padding:10px 12px;margin-top:10px;font-size:.88rem;color:#3D3A30}
+.zdp-guide-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin-top:20px;padding:18px;background:#F7F1E8;border:1px solid #E3D5C3;border-radius:16px}
+.zdp-guide-btn{display:inline-flex;align-items:center;justify-content:center;padding:11px 22px;border-radius:10px;background:#123C33;color:#FFFDF8!important;text-decoration:none!important;font-weight:600;font-size:.92rem;box-shadow:0 4px 12px rgba(18,60,51,.18)}
+.zdp-guide-btn:hover{background:#0B2B24}
+.zdp-guide-link{display:inline-flex;align-items:center;justify-content:center;padding:10px 18px;border-radius:10px;background:#FFFDF8;color:#123C33!important;border:1px solid #E3D5C3;text-decoration:none!important;font-weight:500;font-size:.9rem}
+@media(max-width:640px){.zdp-guide-hero{padding:18px 16px}.zdp-guide-hero h2{font-size:1.1rem}.zdp-guide-card{padding:15px 15px}.zdp-guide-actions{flex-direction:column}.zdp-guide-btn,.zdp-guide-link{width:100%;box-sizing:border-box}}
+</style>
+<div class="zdp-guide-page">
+  <div class="zdp-guide-hero">
+    <h2>راهنمای گام‌به‌گام استفاده از پنل مراجعان پیوند امن</h2>
+    <p>پنل مراجعان بستری یکپارچه و امن برای مدیریت دقیق زمان جلسات، رزرو نوبت و پیگیری مستقیم خدمات مشاوره است. برای بهره‌مندی صحیح از تمامی امکانات، گام‌های زیر را به ترتیب بررسی کنید.</p>
+  </div>
 
-<h2>ورود به حساب کاربری و احراز هویت امن</h2>
-<p>جهت ورود به حساب کاربری، ابتدا شماره موبایل یا نشانی ایمیل خود را در کادر مربوطه وارد نموده و منتظر دریافت کد یک‌بارمصرف بمانید. به منظور حفظ امنیت اطلاعات، کد تایید را منحصراً در همین سامانه درج کنید. در صورتی که پیش از این نیز در پیوند امن نوبت ثبت کرده‌اید، حتماً با همان شماره تلفن همراه یا ایمیل قبلی وارد شوید تا سوابق جلسات و پرونده‌های پیشین شما به‌درستی حفظ و بازیابی شوند.</p>
-<p><strong>نکته مهم امنیتی:</strong> چنانچه برای اتصال به پنل از رایانه، لپ‌تاپ یا تلفن همراه اشتراکی استفاده می‌کنید، حتماً پس از پایان اقدامات خود از حساب کاربری خارج شوید. جهت آشنایی با اصول نگهداری داده‌ها، صفحه حریم خصوصی را مطالعه فرمایید.</p>
+  <section class="zdp-guide-card">
+    <div class="zdp-guide-card-head"><span class="zdp-guide-step">۱</span><h2>ورود به حساب کاربری و احراز هویت امن</h2></div>
+    <p>جهت ورود به حساب کاربری، ابتدا شماره موبایل یا نشانی ایمیل خود را وارد نموده و منتظر دریافت کد یک‌بارمصرف بمانید. کد تایید را منحصراً در همین سامانه درج کنید. اگر پیش از این نوبت ثبت کرده‌اید، حتماً با همان شماره یا ایمیل قبلی وارد شوید تا سوابق جلسات و پرونده‌های پیشین شما بازیابی شوند.</p>
+    <p class="zdp-guide-note"><strong>نکته مهم امنیتی:</strong> اگر از رایانه، لپ‌تاپ یا تلفن همراه اشتراکی استفاده می‌کنید، حتماً پس از پایان کار از حساب کاربری خارج شوید.</p>
+  </section>
 
-<h2>نحوه رزرو نوبت جدید و مدیریت وقت‌های ثبت‌شده</h2>
-<h3>انتخاب نوع مشاوره و بررسی تعرفه‌ها</h3>
-<p>در بخش «نوبت‌ها»، این امکان فراهم است تا نوع خدمت مشاوره مورد نیاز خود را تعیین کرده، روزهای فعال را مشاهده کنید و ساعت متناسب با برنامه زمانی‌تان را برگزینید. اگر نیاز به بررسی دقیق‌تر هزینه‌ها و برآورد پیش از ثبت نهایی دارید، می‌توانید به صفحه تعرفه جلسات مراجعه نمایید.</p>
-<h3>پیگیری و بررسی بخش نوبت‌های من</h3>
-<p>پس از نهایی‌سازی مراحل رزرو، بلافاصله بخش «نوبت‌های من» را در پنل کاربری بازبینی کنید. با مشاهده زمان‌بندی جلسه در این قسمت، از ثبت قطعی و صحیح مشخصات اطمینان حاصل خواهید کرد.</p>
+  <section class="zdp-guide-card">
+    <div class="zdp-guide-card-head"><span class="zdp-guide-step">۲</span><h2>نحوه رزرو نوبت جدید و مدیریت وقت‌های ثبت‌شده</h2></div>
+    <h3>انتخاب نوع مشاوره و بررسی تعرفه‌ها</h3>
+    <p>در بخش «نوبت‌ها»، نوع خدمت مشاوره مورد نیاز خود را تعیین کرده، روزهای فعال را مشاهده کنید و ساعت متناسب با برنامه زمانی‌تان را برگزینید.</p>
+    <h3>پیگیری بخش نوبت‌های من</h3>
+    <p>پس از نهایی‌سازی مراحل رزرو، بخش «نوبت‌های من» را در پنل بازبینی کنید تا از ثبت قطعی زمان‌بندی جلسه اطمینان حاصل شود.</p>
+  </section>
 
-<h2>اقدامات ضروری و آماده‌سازی پیش از موعد جلسه</h2>
-<h3>تکمیل فرم ارزیابی اولیه</h3>
-<p>چنانچه پس از ورود به پنل یا بعد از رزرو نوبت، پیامی مبنی بر تکمیل فرم ارزیابی دریافت کردید، پر کردن دقیق آن پیش از فرارسیدن موعد جلسه الزامی است. این اقدام برای فراهم‌سازی پیش‌نیازهای درمانی و تشخیصی مشاور صورت می‌گیرد.</p>
-<h3>آماده‌سازی شرایط برای مشاوره تلفنی و آنلاین</h3>
-<p>در صورتی که نوع خدمت انتخابی شما به‌صورت آنلاین یا تلفنی است، فضایی کاملاً آرام، خلوت و خصوصی را مهیا نمایید تا مکالمه با تمرکز کافی و بدون اختلال انجام پذیرد.</p>
+  <section class="zdp-guide-card">
+    <div class="zdp-guide-card-head"><span class="zdp-guide-step">۳</span><h2>اقدامات ضروری پیش از موعد جلسه</h2></div>
+    <h3>تکمیل فرم ارزیابی اولیه</h3>
+    <p>چنانچه پس از ورود یا رزرو نوبت پیام تکمیل فرم ارزیابی را مشاهده کردید، پر کردن دقیق آن پیش از جلسه برای آماده‌سازی درمانی ضروری است.</p>
+    <h3>آماده‌سازی شرایط برای مشاوره تلفنی و آنلاین</h3>
+    <p>برای جلسات آنلاین یا تلفنی، فضایی آرام، خلوت و خصوصی مهیا کنید تا گفتگو با تمرکز کامل و بدون اختلال انجام شود.</p>
+  </section>
 
-<h2>ضوابط تغییر زمان جلسه و هماهنگی با پذیرش</h2>
-<p>در صورتی که به هر دلیلی تمایل به تغییر روز یا ساعت مشاوره خود دارید، طبق مقررات الزامی است که حداقل ۲۴ ساعت پیش از شروع جلسه مراتب را با واحد پشتیبانی و پذیرش در میان بگذارید.</p>
+  <section class="zdp-guide-card">
+    <div class="zdp-guide-card-head"><span class="zdp-guide-step">۴</span><h2>ضوابط تغییر زمان جلسه و هماهنگی با پذیرش</h2></div>
+    <p>در صورت نیاز به تغییر روز یا ساعت مشاوره، لطفاً حداقل ۲۴ ساعت پیش از شروع جلسه با واحد پشتیبانی و پذیرش هماهنگ کنید.</p>
+  </section>
 
-<p>برای مدیریت پرونده‌ها، رزرو وقت‌های جدید و پیگیری لحظه‌ای جلسات خود، هم‌اکنون وارد پنل کاربری شوید یا حساب جدید ایجاد کنید.</p>
-<p><a href="{{PANEL_URL}}">ورود و پیگیری آنلاین خدمات</a> · <a href="{{HOME_URL}}">بازگشت به صفحه اصلی سایت</a></p>
+  <div class="zdp-guide-actions">
+    <a class="zdp-guide-btn" href="{{PANEL_URL}}">بازگشت به پنل مراجعان</a>
+    <a class="zdp-guide-link" href="{{HOME_URL}}">بازگشت به صفحه اصلی سایت</a>
+  </div>
+</div>
 HTML;
 
         return str_replace(['{{PANEL_URL}}', '{{HOME_URL}}'], [$panel_url, $home_url], $html);
