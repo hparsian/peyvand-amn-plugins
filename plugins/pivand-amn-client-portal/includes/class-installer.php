@@ -446,7 +446,7 @@ final class Installer
      */
     public static function ensure_guide_page_exists(): void
     {
-        $content_ver = '2.1';
+        $content_ver = '2.2';
         $stored_id   = (int) get_option('zdp_guide_page_id');
         if ($stored_id > 0) {
             $page = get_post($stored_id);
@@ -536,103 +536,18 @@ final class Installer
         $support_phone = trim((string) get_option('zdp_support_phone', ''));
         $support_tel   = preg_replace('/[^0-9+]/', '', $support_phone);
         $support_block = $support_phone !== ''
-            ? '<a class="zdp-guide-link zdp-guide-tel" href="tel:' . esc_attr($support_tel) . '" dir="rtl" style="background:#F7F1E8!important;color:#123C33!important;border:1px solid #E3D5C3!important;">پشتیبانی: <span dir="ltr" style="color:#123C33!important;unicode-bidi:isolate;">' . esc_html($support_phone) . '</span></a>'
+            ? '<a class="zdp-guide-link zdp-guide-tel" href="tel:' . esc_attr($support_tel) . '" dir="rtl">پشتیبانی: <span dir="ltr">' . esc_html($support_phone) . '</span></a>'
             : '';
 
         $html = <<<'HTML'
-<style>
-.zdp-guide-page{max-width:820px;margin:0 auto;padding:20px 8px 40px;direction:rtl;color:#26332F;font-family:'Vazirmatn','IBM Plex Sans Arabic',Tahoma,Arial,sans-serif;line-height:1.95;-webkit-font-smoothing:antialiased}
-.zdp-guide-topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 18px;padding:12px 16px;background:#FFFDF8;border:1px solid #EDE2D2;border-radius:16px;box-shadow:0 4px 14px rgba(38,51,47,.04)}
-.zdp-guide-brand{display:inline-flex;align-items:center;gap:10px;color:#123C33!important;background:transparent!important;text-decoration:none!important;font-weight:700;font-size:.92rem}
-.zdp-guide-brand-dot{width:10px;height:10px;border-radius:50%;background:linear-gradient(135deg,#123C33,#C6A15B);flex:0 0 auto}
-.zdp-guide-back-mini{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:10px;background:#E7EFEA!important;color:#123C33!important;text-decoration:none!important;font-weight:600;font-size:.82rem;white-space:nowrap}
-.zdp-guide-back-mini:hover{background:#d7e5dd!important}
-.zdp-guide-hero{position:relative;overflow:hidden;background:linear-gradient(135deg,#123C33 0%,#0B2B24 100%)!important;color:#FFFDF8!important;border-radius:22px;padding:30px 26px;margin:0 0 18px;box-shadow:0 12px 30px rgba(18,60,51,.18)}
-.zdp-guide-hero::after{content:"";position:absolute;inset-inline-start:-40px;inset-block-start:-40px;width:160px;height:160px;border-radius:50%;background:radial-gradient(circle,rgba(198,161,91,.28) 0%,rgba(198,161,91,0) 70%);pointer-events:none}
-.zdp-guide-eyebrow{display:inline-block;padding:4px 12px;border-radius:999px;background:rgba(255,253,248,.12);border:1px solid rgba(198,161,91,.4);color:#F3E6CA!important;font-size:.76rem;font-weight:600;margin-bottom:12px}
-body .zdp-guide-page .zdp-guide-hero h1{margin:0 0 10px;font-family:'IBM Plex Sans Arabic','Vazirmatn',sans-serif;font-size:clamp(1.22rem,3vw,1.58rem);font-weight:700;color:#FFFDF8!important;line-height:1.55;opacity:1!important}
-body .zdp-guide-page .zdp-guide-hero p{margin:0;font-size:.94rem;color:rgba(255,253,248,.92)!important;line-height:1.95;max-width:68ch}
-.zdp-guide-card{background:#FFFDF8;border:1px solid #E3D5C3;border-radius:18px;padding:22px 24px;margin:0 0 14px;box-shadow:0 4px 16px rgba(38,51,47,.045)}
-.zdp-guide-card-head{display:flex;align-items:center;gap:12px;margin:0 0 12px;padding-bottom:12px;border-bottom:1px solid #F1E7D8}
-.zdp-guide-step{flex:0 0 auto;width:32px;height:32px;border-radius:10px;background:#E7EFEA;color:#123C33;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:.9rem;font-variant-numeric:tabular-nums;border:1px solid rgba(18,60,51,.1)}
-body .zdp-guide-page .zdp-guide-card h2{margin:0;font-family:'IBM Plex Sans Arabic','Vazirmatn',sans-serif;font-size:1.06rem;font-weight:700;color:#123C33!important;line-height:1.45}
-body .zdp-guide-page .zdp-guide-card h3{margin:16px 0 6px;font-size:.96rem;font-weight:700;color:#26332F!important;display:flex;align-items:center;gap:7px}
-.zdp-guide-card h3::before{content:"";width:6px;height:6px;border-radius:50%;background:#C6A15B;flex:0 0 auto}
-.zdp-guide-card p{margin:0 0 10px;font-size:.92rem;color:#44534E;text-align:justify;text-justify:inter-word}
-.zdp-guide-card p:last-child{margin-bottom:0}
-.zdp-guide-list{margin:8px 0 12px;padding:0;list-style:none;display:grid;gap:8px}
-.zdp-guide-list li{position:relative;padding:10px 38px 10px 14px;background:#FBF6EE;border:1px solid #EDE2D2;border-radius:12px;font-size:.9rem;color:#26332F;line-height:1.75}
-.zdp-guide-list li span{position:absolute;inset-inline-start:11px;inset-block-start:11px;width:20px;height:20px;border-radius:50%;background:#123C33;color:#FFFDF8;font-size:.74rem;font-weight:700;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
-.zdp-guide-note{background:#FBF6EE;border:1px solid #E3D5C3;border-inline-start:3px solid #C6A15B;border-radius:12px;padding:12px 15px;margin-top:12px;font-size:.89rem;color:#3B3629;line-height:1.85}
-.zdp-guide-note strong{color:#123C33}
-.zdp-guide-cta{margin-top:20px;padding:24px 20px;background:#FFFDF8;border:1px solid #E3D5C3;border-radius:20px;text-align:center;box-shadow:0 6px 20px rgba(38,51,47,.05)}
-.zdp-guide-cta p{margin:0 0 16px;font-size:.93rem;color:#44534E}
-.zdp-guide-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center}
-body .zdp-guide-page .zdp-guide-actions a.zdp-guide-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:12px 24px;border-radius:11px;background:linear-gradient(135deg,#123C33,#0B2B24)!important;color:#FFFDF8!important;border:0!important;text-decoration:none!important;font-weight:700;font-size:.92rem!important;line-height:1.5!important;box-shadow:0 6px 16px rgba(18,60,51,.22);opacity:1!important;visibility:visible!important}
-body .zdp-guide-page .zdp-guide-actions a.zdp-guide-btn:hover{opacity:.95!important}
-body .zdp-guide-page .zdp-guide-actions a.zdp-guide-link,
-body .zdp-guide-page .zdp-guide-actions a.zdp-guide-link[href^="tel:"],
-body .zdp-guide-page a.zdp-guide-tel{display:inline-flex!important;align-items:center;justify-content:center;gap:5px;padding:11px 18px!important;border-radius:11px!important;background:#F7F1E8!important;color:#123C33!important;border:1px solid #E3D5C3!important;box-shadow:none!important;text-decoration:none!important;font-weight:600!important;font-size:.88rem!important;line-height:1.5!important;text-indent:0!important;opacity:1!important;visibility:visible!important;font-variant-numeric:tabular-nums}
-body .zdp-guide-page .zdp-guide-actions a.zdp-guide-link[href^="tel:"] span{color:#123C33!important;font-weight:700!important;font-size:.88rem!important}
-body .zdp-guide-page .zdp-guide-actions a.zdp-guide-link:hover,
-body .zdp-guide-page .zdp-guide-actions a.zdp-guide-link[href^="tel:"]:hover{background:#EFE5D6!important;color:#123C33!important}
-@media(max-width:640px){.zdp-guide-page{padding:12px 4px 28px}.zdp-guide-hero{padding:22px 18px;border-radius:18px}.zdp-guide-card{padding:17px 16px;border-radius:15px}.zdp-guide-card p{text-align:right}.zdp-guide-actions{flex-direction:column}body .zdp-guide-page .zdp-guide-actions a.zdp-guide-btn,body .zdp-guide-page .zdp-guide-actions a.zdp-guide-link,body .zdp-guide-page .zdp-guide-actions a.zdp-guide-link[href^="tel:"]{width:100%;box-sizing:border-box}}
-</style>
 <div class="zdp-guide-page">
-  <div class="zdp-guide-topbar">
-    <a class="zdp-guide-brand" href="{{HOME_URL}}"><span class="zdp-guide-brand-dot" aria-hidden="true"></span>کلینیک روانشناسی پیوند امن</a>
-    <a class="zdp-guide-back-mini" href="{{PANEL_URL}}">بازگشت به پنل</a>
-  </div>
-
-  <header class="zdp-guide-hero">
-    <span class="zdp-guide-eyebrow">مرکز راهنمای مراجعان</span>
-    <h1 style="color:#FFFDF8!important;">راهنمای گام‌به‌گام و کامل استفاده از پنل مراجعان پیوند امن</h1>
-    <p>پنل مراجعان پیوند امن سامانه‌ای یکپارچه، امن و اختصاصی است که به‌منظور سازماندهی برنامه مشاوره‌ها، ثبت وقت جدید و دسترسی شفاف به اطلاعات جلسات در اختیار شما قرار دارد. با بهره‌گیری از این بستر، نیاز به هماهنگی‌های مکرر کاهش یافته و امکان نظارت مستقیم بر وضعیت مشاوره‌ها به‌سادگی مهیا شده است.</p>
-  </header>
-
-  <section class="zdp-guide-card">
-    <div class="zdp-guide-card-head"><span class="zdp-guide-step">۱</span><h2>ورود به حساب کاربری و احراز هویت امن</h2></div>
-    <p>فرایند احراز هویت در پنل مراجعان بر اساس دریافت کد یک‌بارمصرف طراحی شده تا ضمن سرعت‌بخشی به ورود، امنیت داده‌ها نیز به‌طور کامل حفظ شود:</p>
-    <h3>مراحل دریافت کد تایید و ورود</h3>
-    <ol class="zdp-guide-list">
-      <li><span>۱</span>در کادر مربوط به ورود، شماره تلفن همراه یا نشانی پست الکترونیک خود را وارد نمایید.</li>
-      <li><span>۲</span>منتظر ارسال پیامک یا ایمیل حاوی کد یک‌بارمصرف بمانید.</li>
-      <li><span>۳</span>کد دریافتی را فقط و فقط در کادر مشخص‌شده در همین سامانه وارد کنید و از ارائه آن به دیگران خودداری فرمایید.</li>
-    </ol>
-    <h3>یکپارچگی سوابق و شماره تماس قبلی</h3>
-    <p>اگر پیش از این از خدمات پیوند امن استفاده کرده‌اید یا نوبتی رزرو نموده‌اید، الزامی است مجدداً با همان شماره موبایل یا آدرس ایمیل پیشین وارد پنل شوید. این تطابق هویت تضمین می‌کند که پرونده‌ها، اطلاعات پیشین و گزارش نوبت‌های گذشته بدون اختلال در دسترس شما باقی بماند.</p>
-    <p class="zdp-guide-note"><strong>نکته مهم امنیتی:</strong> در صورت ورود به پنل کاربری از طریق رایانه‌ها یا تلفن‌های همراه مشترک و عمومی، حتماً پس از اتمام فعالیت، از بخش کاربری خارج شوید (Log out). برای آگاهی دقیق‌تر از شیوه حفاظت از اطلاعات، صفحه حریم خصوصی را بررسی کنید.</p>
-  </section>
-
-  <section class="zdp-guide-card">
-    <div class="zdp-guide-card-head"><span class="zdp-guide-step">۲</span><h2>رزرو نوبت جدید و پیگیری وقت‌های ثبت‌شده</h2></div>
-    <h3>انتخاب نوع مشاوره و بررسی هزینه‌ها</h3>
-    <p>در بخش «نوبت‌ها»، دسترسی کاملی به تقویم و گزینه‌های مشاوره فراهم است. شما می‌توانید نوع خدمت مورد نظر خود را مشخص کنید، تاریخ‌های دارای ظرفیت خالی را بررسی نمایید و ساعت سازگار با برنامه‌ریزی شخصی خود را انتخاب کنید. در صورت تمایل به کسب اطلاعات مالی و اطلاع دقیق از مبالغ هر جلسه، می‌توانید به صفحه تعرفه جلسات مراجعه نمایید.</p>
-    <h3>بررسی وضعیت رزرو در بخش «نوبت‌های من»</h3>
-    <p>پس از طی مراحل ثبت وقت، لازم است بلافاصله وضعیت را در بخش «نوبت‌های من» پنل چک کنید. نمایش زمان و مشخصات جلسه در این بخش، نشانه نهایی شدن قطعی رزرو در سامانه است.</p>
-  </section>
-
-  <section class="zdp-guide-card">
-    <div class="zdp-guide-card-head"><span class="zdp-guide-step">۳</span><h2>اقدامات ضروری و آمادگی‌های پیش از آغاز جلسه</h2></div>
-    <h3>تکمیل فرم ارزیابی اولیه مراجع</h3>
-    <p>در صورتی که پس از ورود به پنل یا بعد از ثبت نوبت، اعلانی مبنی بر ضرورت پر کردن فرم ارزیابی اولیه مشاهده کردید، آن را با دقت تکمیل کنید. پاسخ‌دهی به این فرم پیش از فرارسیدن موعد جلسه الزامی است و پیش‌نیاز تشخیصی و درمانی مهمی برای مشاور شما محسوب می‌شود.</p>
-    <h3>فراهم‌سازی بستر مشاوره آنلاین یا تلفنی</h3>
-    <p>چنانچه مشاوره شما به‌صورت تلفنی یا آنلاین برگزار می‌شود، پیش از ساعت جلسه محیطی آرام، خلوت و فاقد رفت‌وآمد را برای مکالمه آماده کنید تا حریم خصوصی شما حفظ شده و تمرکز لازم در طول جلسه فراهم باشد.</p>
-  </section>
-
-  <section class="zdp-guide-card">
-    <div class="zdp-guide-card-head"><span class="zdp-guide-step">۴</span><h2>قوانین لغو، جابه‌جایی و هماهنگی با پذیرش</h2></div>
-    <p>برنامه‌ریزی دقیق جلسات به رعایت زمان‌بندی توسط طرفین وابسته است. در صورتی که به هر دلیلی نیاز به تغییر روز یا ساعت جلسه تعیین‌شده دارید، موظفید حداقل ۲۴ ساعت پیش از شروع موعد مقرر، موضوع را با پذیرش و پشتیبانی هماهنگ نمایید.</p>
-  </section>
-
-  <div class="zdp-guide-cta">
-    <p>جهت بررسی وقت‌های فعال، رزرو نوبت جدید یا پیگیری پرونده مشاوره‌های پیشین، هم‌اکنون وارد پنل کاربری خود در پیوند امن شوید.</p>
-    <div class="zdp-guide-actions">
-      <a class="zdp-guide-btn" href="{{PANEL_URL}}">ورود و پیگیری آنلاین خدمات</a>
-      {{SUPPORT_BLOCK}}
-      <a class="zdp-guide-link" href="{{HOME_URL}}">بازگشت به صفحه اصلی سایت</a>
-    </div>
-  </div>
+<div class="zdp-guide-topbar"><a class="zdp-guide-brand" href="{{HOME_URL}}"><span class="zdp-guide-brand-dot" aria-hidden="true"></span>کلینیک روانشناسی پیوند امن</a><a class="zdp-guide-back-mini" href="{{PANEL_URL}}">بازگشت به پنل</a></div>
+<header class="zdp-guide-hero"><span class="zdp-guide-eyebrow">مرکز راهنمای مراجعان</span><h1>راهنمای گام‌به‌گام و کامل استفاده از پنل مراجعان پیوند امن</h1><p>پنل مراجعان پیوند امن سامانه‌ای یکپارچه، امن و اختصاصی است که به‌منظور سازماندهی برنامه مشاوره‌ها، ثبت وقت جدید و دسترسی شفاف به اطلاعات جلسات در اختیار شما قرار دارد. با بهره‌گیری از این بستر، نیاز به هماهنگی‌های مکرر کاهش یافته و امکان نظارت مستقیم بر وضعیت مشاوره‌ها به‌سادگی مهیا شده است.</p></header>
+<section class="zdp-guide-card"><div class="zdp-guide-card-head"><span class="zdp-guide-step">۱</span><h2>ورود به حساب کاربری و احراز هویت امن</h2></div><p>فرایند احراز هویت در پنل مراجعان بر اساس دریافت کد یک‌بارمصرف طراحی شده تا ضمن سرعت‌بخشی به ورود، امنیت داده‌ها نیز به‌طور کامل حفظ شود:</p><h3>مراحل دریافت کد تایید و ورود</h3><ol class="zdp-guide-list"><li><span>۱</span>در کادر مربوط به ورود، شماره تلفن همراه یا نشانی پست الکترونیک خود را وارد نمایید.</li><li><span>۲</span>منتظر ارسال پیامک یا ایمیل حاوی کد یک‌بارمصرف بمانید.</li><li><span>۳</span>کد دریافتی را فقط و فقط در کادر مشخص‌شده در همین سامانه وارد کنید و از ارائه آن به دیگران خودداری فرمایید.</li></ol><h3>یکپارچگی سوابق و شماره تماس قبلی</h3><p>اگر پیش از این از خدمات پیوند امن استفاده کرده‌اید یا نوبتی رزرو نموده‌اید، الزامی است مجدداً با همان شماره موبایل یا آدرس ایمیل پیشین وارد پنل شوید. این تطابق هویت تضمین می‌کند که پرونده‌ها، اطلاعات پیشین و گزارش نوبت‌های گذشته بدون اختلال در دسترس شما باقی بماند.</p><p class="zdp-guide-note"><strong>نکته مهم امنیتی:</strong> در صورت ورود به پنل کاربری از طریق رایانه‌ها یا تلفن‌های همراه مشترک و عمومی، حتماً پس از اتمام فعالیت، از بخش کاربری خارج شوید (Log out). برای آگاهی دقیق‌تر از شیوه حفاظت از اطلاعات، صفحه حریم خصوصی را بررسی کنید.</p></section>
+<section class="zdp-guide-card"><div class="zdp-guide-card-head"><span class="zdp-guide-step">۲</span><h2>رزرو نوبت جدید و پیگیری وقت‌های ثبت‌شده</h2></div><h3>انتخاب نوع مشاوره و بررسی هزینه‌ها</h3><p>در بخش «نوبت‌ها»، دسترسی کاملی به تقویم و گزینه‌های مشاوره فراهم است. شما می‌توانید نوع خدمت مورد نظر خود را مشخص کنید، تاریخ‌های دارای ظرفیت خالی را بررسی نمایید و ساعت سازگار با برنامه‌ریزی شخصی خود را انتخاب کنید. در صورت تمایل به کسب اطلاعات مالی و اطلاع دقیق از مبالغ هر جلسه، می‌توانید به صفحه تعرفه جلسات مراجعه نمایید.</p><h3>بررسی وضعیت رزرو در بخش «نوبت‌های من»</h3><p>پس از طی مراحل ثبت وقت، لازم است بلافاصله وضعیت را در بخش «نوبت‌های من» پنل چک کنید. نمایش زمان و مشخصات جلسه در این بخش، نشانه نهایی شدن قطعی رزرو در سامانه است.</p></section>
+<section class="zdp-guide-card"><div class="zdp-guide-card-head"><span class="zdp-guide-step">۳</span><h2>اقدامات ضروری و آمادگی‌های پیش از آغاز جلسه</h2></div><h3>تکمیل فرم ارزیابی اولیه مراجع</h3><p>در صورتی که پس از ورود به پنل یا بعد از ثبت نوبت، اعلانی مبنی بر ضرورت پر کردن فرم ارزیابی اولیه مشاهده کردید، آن را با دقت تکمیل کنید. پاسخ‌دهی به این فرم پیش از فرارسیدن موعد جلسه الزامی است و پیش‌نیاز تشخیصی و درمانی مهمی برای مشاور شما محسوب می‌شود.</p><h3>فراهم‌سازی بستر مشاوره آنلاین یا تلفنی</h3><p>چنانچه مشاوره شما به‌صورت تلفنی یا آنلاین برگزار می‌شود، پیش از ساعت جلسه محیطی آرام، خلوت و فاقد رفت‌وآمد را برای مکالمه آماده کنید تا حریم خصوصی شما حفظ شده و تمرکز لازم در طول جلسه فراهم باشد.</p></section>
+<section class="zdp-guide-card"><div class="zdp-guide-card-head"><span class="zdp-guide-step">۴</span><h2>قوانین لغو، جابه‌جایی و هماهنگی با پذیرش</h2></div><p>برنامه‌ریزی دقیق جلسات به رعایت زمان‌بندی توسط طرفین وابسته است. در صورتی که به هر دلیلی نیاز به تغییر روز یا ساعت جلسه تعیین‌شده دارید، موظفید حداقل ۲۴ ساعت پیش از شروع موعد مقرر، موضوع را با پذیرش و پشتیبانی هماهنگ نمایید.</p></section>
+<div class="zdp-guide-cta"><p>جهت بررسی وقت‌های فعال، رزرو نوبت جدید یا پیگیری پرونده مشاوره‌های پیشین، هم‌اکنون وارد پنل کاربری خود در پیوند امن شوید.</p><div class="zdp-guide-actions"><a class="zdp-guide-btn" href="{{PANEL_URL}}">ورود و پیگیری آنلاین خدمات</a>{{SUPPORT_BLOCK}}<a class="zdp-guide-link" href="{{HOME_URL}}">بازگشت به صفحه اصلی سایت</a></div></div>
 </div>
 HTML;
 

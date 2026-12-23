@@ -29,6 +29,9 @@ if (!defined('ABSPATH')) {
 <style>html,body{background:<?php echo $zdp_is_guide ? '#F7F1E8' : '#ffffff'; ?>;color-scheme:light;margin:0;}</style>
 <title><?php echo esc_html(wp_get_document_title()); ?></title>
 <?php wp_head(); ?>
+<?php if ($zdp_is_guide) : ?>
+<link rel="stylesheet" href="<?php echo esc_url(ZDP_PLUGIN_URL . 'assets/css/guide.css?ver=' . ZDP_VERSION); ?>">
+<?php endif; ?>
 </head>
 <body <?php body_class($zdp_is_guide ? 'zdp-panel-blank zdp-guide-standalone' : 'zdp-panel-blank'); ?> style="background:<?php echo $zdp_is_guide ? '#F7F1E8' : '#ffffff'; ?>;">
 <?php

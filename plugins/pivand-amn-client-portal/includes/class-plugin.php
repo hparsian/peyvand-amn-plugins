@@ -355,6 +355,7 @@ final class Plugin
 <meta name="color-scheme" content="light">
 <title>راهنمای پنل مراجعان — <?php bloginfo('name'); ?></title>
 <?php wp_head(); ?>
+<link rel="stylesheet" href="<?php echo esc_url(ZDP_PLUGIN_URL . 'assets/css/guide.css?ver=' . ZDP_VERSION); ?>">
 </head>
 <body <?php body_class('zdp-guide-standalone'); ?> style="background:#F7F1E8;margin:0;">
 <main class="zdp-guide-fallback" dir="rtl" style="padding:20px 14px 48px;"><?php echo $content; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></main>
@@ -689,9 +690,12 @@ final class Plugin
             wp_enqueue_script('zdp-panel');
         }
 
-        // بارگذاری فونت‌های سلف‌هاست Vazirmatn و IBM Plex Sans Arabic روی صفحهٔ راهنما
-        if (self::is_guide_page() && class_exists('PUI')) {
-            \PUI::enqueue('panel');
+        // بارگذاری فونت‌های سلف‌هاست و استایل اختصاصی روی صفحهٔ راهنما
+        if (self::is_guide_page()) {
+            if (class_exists('PUI')) {
+                \PUI::enqueue('panel');
+            }
+            wp_enqueue_style('zdp-guide', ZDP_PLUGIN_URL . 'assets/css/guide.css', [], ZDP_VERSION);
         }
 
         // استایل صفحهٔ ورود (و کیت رابط کاربری) فقط جایی بارگذاری می‌شود که
