@@ -24,12 +24,13 @@ if (!defined('ABSPATH')) {
    تحمیل نشود) اینجا همیشه و بدون شرط چاپ می‌شود — دفاع اول در برابر
    دارک‌مود اجباری، پیش از این‌که حتی panel.css لود شود. */
 ?>
+<?php $zdp_is_guide = class_exists('\ZoojDarman\ClientPortal\Plugin') && \ZoojDarman\ClientPortal\Plugin::is_guide_page(); ?>
 <meta name="color-scheme" content="light">
-<style>html,body{background:#ffffff;color-scheme:light;}</style>
+<style>html,body{background:<?php echo $zdp_is_guide ? '#F7F1E8' : '#ffffff'; ?>;color-scheme:light;margin:0;}</style>
 <title><?php echo esc_html(wp_get_document_title()); ?></title>
 <?php wp_head(); ?>
 </head>
-<body <?php body_class('zdp-panel-blank'); ?> style="background:#ffffff;">
+<body <?php body_class($zdp_is_guide ? 'zdp-panel-blank zdp-guide-standalone' : 'zdp-panel-blank'); ?> style="background:<?php echo $zdp_is_guide ? '#F7F1E8' : '#ffffff'; ?>;">
 <?php
 ob_start();
 while (have_posts()) :

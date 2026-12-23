@@ -333,6 +333,9 @@ final class Plugin
             set_transient('zdp_guide_rewrite_flushed', 1, 10 * MINUTE_IN_SECONDS);
             flush_rewrite_rules(false);
         }
+        if (class_exists('PUI')) {
+            \PUI::enqueue('panel');
+        }
         $guide_id = (int) get_option('zdp_guide_page_id');
         $page     = $guide_id > 0 ? get_post($guide_id) : null;
         $content  = ($page && $page->post_status === 'publish')
@@ -344,11 +347,20 @@ final class Plugin
             $wp_query->is_404 = false;
         }
         status_header(200);
-        get_header();
-        echo '<main class="zdp-guide-fallback" dir="rtl" style="max-width:820px;margin:16px auto;padding:0 12px;">';
-        echo $content; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- content is generated/filtered HTML
-        echo '</main>';
-        get_footer();
+        ?><!DOCTYPE html>
+<html <?php language_attributes(); ?> style="color-scheme: light;">
+<head>
+<meta charset="<?php bloginfo('charset'); ?>">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>راهنمای پنل مراجعان — <?php bloginfo('name'); ?></title>
+<?php wp_head(); ?>
+</head>
+<body <?php body_class('zdp-guide-standalone'); ?> style="background:#F7F1E8;margin:0;">
+<main class="zdp-guide-fallback" dir="rtl" style="padding:20px 14px 48px;"><?php echo $content; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></main>
+<?php wp_footer(); ?>
+</body>
+</html><?php
         exit;
     }
 
@@ -363,21 +375,53 @@ final class Plugin
             return $content;
         }
 
-        $pattern = '/<(?:h[1-6]|div|section|article)\b[^>]*>[^<]*راهنمای\s+گام(?:\x{200C}|&zwnj;|&#8204;|&#x200c;|\s)*به(?:\x{200C}|&zwnj;|&#8204;|&#x200c;|\s)*گام\s+استفاده\s+از\s+پنل/iu';
-        if (preg_match($pattern, $content, $matches, PREG_OFFSET_CAPTURE)) {
-            $cut = (int) $matches[0][1];
-            return rtrim(substr($content, 0, $cut));
+        // ۱) حذف نوار لینک‌های بالای صفحهٔ پنل («وقت‌های خالی بدون ورود | راهنمای پنل»)
+        // فقط قبل از شروع کانتینر پنل (.zdp-panel / .zdp-panel-shell)، تا لینک
+        // «راهنمای پنل» داخل فوتر پنل دست‌نخورده باقی بماند.
+        $panel_marker = strpos($content, 'zdp-panel');
+        if ($panel_marker !== false) {
+            $head_part = substr($content, 0, $panel_marker);
+            $tail_part = substr($content, $panel_marker);
+
+            // حذف هر بلوک <p>/<div>/<nav>/<ul> که حاوی «وقت‌های خالی» یا تنها «راهنمای پنل» باشد
+            $head_part = (string) preg_replace(
+                '/<(?:p|div|nav|ul)\b[^>]*>(?:(?!<\/(?:p|div|nav|ul)>).)*(?:وقت(?:\x{200C}|&zwnj;|&#8204;|&#x200c;|\s)*های\s+خالی|راهنمای\s+پنل)(?:(?!<\/(?:p|div|nav|ul)>).)*<\/(?:p|div|nav|ul)>\s*/isu',
+                '',
+                $head_part
+            );
+            // پشتیبان: لینک یا متن آزادِ بدون تگ بسته‌شده قبل از <div class="zdp-panel...
+            $head_part = (string) preg_replace(
+                '/(?:<a\b[^>]*>[^<]*(?:وقت(?:\x{200C}|&zwnj;|&#8204;|&#x200c;|\s)*های\s+خالی|راهنمای\s+پنل)[^<]*<\/a>\s*(?:\||·|•|-|–|—)?\s*)+/isu',
+                '',
+                $head_part
+            );
+            // اگر div بازکنِ پنل در انتهای head_part بود، پاک‌سازی خط باقی‌ماندهٔ خالی
+            $head_part = (string) preg_replace('/\s*(?:وقت(?:\x{200C}|&zwnj;|&#8204;|&#x200c;|\s)*های\s+خالی(?:\s+بدون\s+ورود)?|راهنمای\s+پنل)\s*(?:\||·|•)?\s*/isu', '', $head_part);
+            $content   = $head_part . $tail_part;
         }
 
-        // پشتیبان: اگر ساختار تگ متفاوت بود (مثلاً داخل یک span/strong یا متنی)
-        $fallback = '/راهنمای\s+گام(?:\x{200C}|&zwnj;|&#8204;|&#x200c;|\s)*به(?:\x{200C}|&zwnj;|&#8204;|&#x200c;|\s)*گام\s+استفاده\s+از\s+پنل/iu';
+        // ۲) حذف کامل بلوک راهنمای پایین صفحهٔ پنل — شامل عنوان‌های
+        // «راهنمای گام‌به‌گام استفاده از پنل...» و «راهنمای گام‌به‌گام و کامل استفاده از پنل...»
+        $zwnj    = '(?:\x{200C}|&zwnj;|&#8204;|&#x200c;|\s)*';
+        $pattern = '/<(?:h[1-6]|div|section|article|p)\b[^>]*>[^<]*راهنمای\s+گام' . $zwnj . 'به' . $zwnj . 'گام(?:\s+و\s+کامل)?(?:\s+[\p{L}\p{M}]+){0,3}\s+استفاده\s+از\s+پنل/iu';
+        if (preg_match($pattern, $content, $matches, PREG_OFFSET_CAPTURE)) {
+            $cut    = (int) $matches[0][1];
+            $before = rtrim(substr($content, 0, $cut));
+            $before = (string) preg_replace('/<(?:section|div|article)\b[^>]*>\s*$/iu', '', $before);
+            return rtrim($before);
+        }
+
+        // پشتیبان: اگر داخل تگ تودرتو (مثل strong/span) یا متن ساده قرار داشت
+        $fallback = '/راهنمای\s+گام' . $zwnj . 'به' . $zwnj . 'گام(?:\s+و\s+کامل)?(?:\s+[\p{L}\p{M}]+){0,3}\s+استفاده\s+از\s+پنل/iu';
         if (preg_match($fallback, $content, $matches, PREG_OFFSET_CAPTURE)) {
             $pos     = (int) $matches[0][1];
             $before  = substr($content, 0, $pos);
             $tag_pos = strrpos($before, '<');
             $cut     = $tag_pos !== false ? $tag_pos : $pos;
+            $out     = rtrim(substr($content, 0, $cut));
+            $out     = (string) preg_replace('/<(?:section|div|article)\b[^>]*>\s*$/iu', '', $out);
 
-            return rtrim(substr($content, 0, $cut));
+            return rtrim($out);
         }
 
         return $content;
@@ -439,8 +483,9 @@ final class Plugin
         // است. الان از همان تشخیص‌گر مشترک enqueue_frontend_assets استفاده
         // می‌شود تا هر دو متد دقیقاً یک نتیجه بدهند.
         $has_survey = $post && $this->post_has_shortcode($post, ['zdp_survey_page']);
+        $is_guide   = self::is_guide_page();
 
-        if (!$is_panel_page && !$has_survey) {
+        if (!$is_panel_page && !$has_survey && !$is_guide) {
             return $template;
         }
 
@@ -642,6 +687,11 @@ final class Plugin
         if ($needs_panel_assets) {
             wp_enqueue_style('zdp-panel');
             wp_enqueue_script('zdp-panel');
+        }
+
+        // بارگذاری فونت‌های سلف‌هاست Vazirmatn و IBM Plex Sans Arabic روی صفحهٔ راهنما
+        if (self::is_guide_page() && class_exists('PUI')) {
+            \PUI::enqueue('panel');
         }
 
         // استایل صفحهٔ ورود (و کیت رابط کاربری) فقط جایی بارگذاری می‌شود که
