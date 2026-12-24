@@ -306,7 +306,7 @@ class GSO_Snapshot {
 	public static function prune( int $days = 90 ): void {
 		global $wpdb;
 		$table  = GSO_Install::table( 'snapshots' );
-		$cutoff = wp_date( 'Y-m-d H:i:s', time() - ( max( 1, $days ) * DAY_IN_SECONDS ) );
+		$cutoff = gso_gdate( 'Y-m-d H:i:s', time() - ( max( 1, $days ) * DAY_IN_SECONDS ) );
 		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE created_at < %s', $table, $cutoff ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	}
 }

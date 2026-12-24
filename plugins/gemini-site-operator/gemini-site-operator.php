@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Gemini Site Operator — اپراتور هوشمند کل سایت
  * Description: اپراتور هوشمند و ناظر دائمی وردپرس: ممیزی کل سایت، صف اولویت‌بندی، اصلاح گام‌به‌گام یا دسته‌ای با پیش‌نمایش، Snapshot و بازگشت، تولید محتوا/متا/Alt/CSS و پایش رویدادمحور و دوره‌ای — متصل مستقیم و امن به Gemini API با کلید شخصی.
- * Version: 2.4.1
+ * Version: 2.4.2
  * Requires at least: 6.6
  * Requires PHP: 8.1
  * Tested up to: 7.1
@@ -47,7 +47,23 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'GSO_VERSION', '2.4.1' );
+define( 'GSO_VERSION', '2.4.2' );
+
+/**
+ * تاریخ میلادی محلی سایت، مصون از فیلتر Persian Calendar (GSO).
+ * از pa_core_gdate() هسته استفاده می‌کند؛ اگر هسته قدیمی یا غیرفعال باشد،
+ * همان محاسبه را محلی انجام می‌دهد. فقط برای مصرف ماشینی (DB، API، کلید)؛
+ * برای نمایش به انسان wp_date() بماند تا نمایش شمسی حفظ شود.
+ */
+if ( ! function_exists( 'gso_gdate' ) ) {
+	function gso_gdate( string $format, ?int $timestamp = null ): string {
+		if ( function_exists( 'pa_core_gdate' ) ) {
+			return pa_core_gdate( $format, $timestamp );
+		}
+		$ts = null === $timestamp ? time() : $timestamp;
+		return ( new DateTimeImmutable( '@' . $ts ) )->setTimezone( wp_timezone() )->format( $format );
+	}
+}
 define( 'GSO_FILE', __FILE__ );
 define( 'GSO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GSO_URL', plugin_dir_url( __FILE__ ) );

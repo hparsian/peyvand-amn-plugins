@@ -289,8 +289,8 @@ class GSO_Gsc {
 			return $empty;
 		}
 
-		$end   = wp_date( 'Y-m-d', time() - 2 * DAY_IN_SECONDS );
-		$start = wp_date( 'Y-m-d', time() - ( self::days() + 2 ) * DAY_IN_SECONDS );
+		$end   = gso_gdate( 'Y-m-d', time() - 2 * DAY_IN_SECONDS );
+		$start = gso_gdate( 'Y-m-d', time() - ( self::days() + 2 ) * DAY_IN_SECONDS );
 		$path  = '/webmasters/v3/sites/' . rawurlencode( self::property() ) . '/searchAnalytics/query';
 
 		$result = self::request(

@@ -100,7 +100,7 @@ class GSO_Campaign {
 		$state['status']         = 'running';
 		$state['started_at']     = time();
 		$state['completed_at']   = 0;
-		$state['current_date']   = wp_date( 'Y-m-d' );
+		$state['current_date']   = gso_gdate( 'Y-m-d' );
 		$state['day']            = 1;
 		$state['days']           = max( 7, min( 60, (int) GSO_Settings::get( 'campaign_days', 30 ) ) );
 		$state['fixed_today']    = 0;
@@ -277,7 +277,7 @@ class GSO_Campaign {
 
 		$day   = max( 1, (int) $state['day'] );
 		$days  = max( 1, (int) $state['days'] );
-		$today = wp_date( 'Y-m-d' );
+		$today = gso_gdate( 'Y-m-d' );
 		$last  = (int) get_option( 'gso_last_scan', 0 );
 
 		return array(
@@ -289,7 +289,7 @@ class GSO_Campaign {
 			'health'         => GSO_Issues::health_score( $stats ),
 			'stats'          => $stats,
 			'counts'         => $counts,
-			'scanned_today'  => $last > 0 && wp_date( 'Y-m-d', $last ) === $today,
+			'scanned_today'  => $last > 0 && gso_gdate( 'Y-m-d', $last ) === $today,
 			'last_scan'      => $last,
 			'queue'          => GSO_Queue::counts(),
 			'queue_state'    => GSO_Queue::state(),
@@ -368,7 +368,7 @@ class GSO_Campaign {
 				'verify_attempts' => 0,
 				'verify_required' => $required,
 				'fix_attempts'    => $fix_tries,
-				'verify_due_at'   => wp_date( 'Y-m-d H:i:s', time() + $delay ),
+				'verify_due_at'   => gso_gdate( 'Y-m-d H:i:s', time() + $delay ),
 			)
 		);
 
@@ -516,10 +516,10 @@ class GSO_Campaign {
 		}
 
 		// گردش روز: شمارنده‌ها صفر و روز بر اساس تاریخ واقعی محاسبه می‌شود.
-		$today = wp_date( 'Y-m-d' );
+		$today = gso_gdate( 'Y-m-d' );
 		if ( $state['current_date'] !== $today ) {
 			$start_ts = (int) $state['started_at'];
-			$elapsed  = max( 0, (int) floor( ( strtotime( $today . ' 00:00:00' ) - strtotime( wp_date( 'Y-m-d 00:00:00', $start_ts ) ) ) / DAY_IN_SECONDS ) );
+			$elapsed  = max( 0, (int) floor( ( strtotime( $today . ' 00:00:00' ) - strtotime( gso_gdate( 'Y-m-d 00:00:00', $start_ts ) ) ) / DAY_IN_SECONDS ) );
 			$state['day']            = min( (int) $state['days'], $elapsed + 1 );
 			$state['current_date']   = $today;
 			$state['fixed_today']    = 0;
@@ -556,7 +556,7 @@ class GSO_Campaign {
 
 		// ۴) پایان: هیچ ایراد خودکار، راستی‌آزمایی باز، صف یا ارسال معلقی نمانده
 		//    و اسکن کامل امروز انجام شده است.
-		$scanned_today = (int) get_option( 'gso_last_scan', 0 ) > 0 && wp_date( 'Y-m-d', (int) get_option( 'gso_last_scan', 0 ) ) === $today;
+		$scanned_today = (int) get_option( 'gso_last_scan', 0 ) > 0 && gso_gdate( 'Y-m-d', (int) get_option( 'gso_last_scan', 0 ) ) === $today;
 		// اگر ارسال به گوگل خاموش یا بدون اعتبارنامه است، صف معرفی نباید مانع پایان کمپین شود.
 		$index_blocking = GSO_Indexer::enabled() ? (int) $counts['index_pending'] : 0;
 		// کمپین حداقل تا پایان بازهٔ تعیین‌شده (پیش‌فرض ۳۰ روز) زنده می‌ماند و هر روز
@@ -580,7 +580,7 @@ class GSO_Campaign {
 		}
 
 		$last_scan = (int) get_option( 'gso_last_scan', 0 );
-		if ( $last_scan <= 0 || wp_date( 'Y-m-d', $last_scan ) !== $today ) {
+		if ( $last_scan <= 0 || gso_gdate( 'Y-m-d', $last_scan ) !== $today ) {
 			GSO_Auditor::start();
 			$state  = self::state();
 			self::add_day_log( $state, (int) $state['day'], 'scan_started', 'اسکن کامل روزانه آغاز شد؛ اصلاح‌ها پس از پایان اسکن شروع می‌شوند.' );
@@ -797,7 +797,7 @@ class GSO_Campaign {
 
 		$passes = max( 2, min( 5, (int) GSO_Settings::get( 'campaign_verify_passes', 2 ) ) );
 		$delay  = max( 1, (int) GSO_Settings::get( 'campaign_verify_delay', 15 ) ) * MINUTE_IN_SECONDS;
-		$due    = wp_date( 'Y-m-d H:i:s', time() + $delay );
+		$due    = gso_gdate( 'Y-m-d H:i:s', time() + $delay );
 
 		foreach ( $rows as $row ) {
 			self::update_issue(
@@ -902,7 +902,7 @@ class GSO_Campaign {
 				$issue_id,
 				array(
 					'verify_attempts' => $attempts,
-					'verify_due_at'   => wp_date( 'Y-m-d H:i:s', time() + $delay ),
+					'verify_due_at'   => gso_gdate( 'Y-m-d H:i:s', time() + $delay ),
 				)
 			);
 			return 'waiting';
