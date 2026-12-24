@@ -182,7 +182,7 @@ class ACO_Logger {
 
         // BUG-LOG-4 FIX: wp_date() با time() خام UTC، زمان سایت را می‌دهد.
         // قبلاً date() با current_time('timestamp') روی سرورهای غیر-UTC ساعت‌ها را جابه‌جا می‌کرد.
-        $seven_days_ago = wp_date( 'Y-m-d H:i:s', time() - 7 * DAY_IN_SECONDS );
+        $seven_days_ago = aco_gdate( 'Y-m-d H:i:s', time() - 7 * DAY_IN_SECONDS );
 
         $total_all   = (int) $wpdb->get_var( "SELECT SUM(tokens) FROM {$table}" ); // phpcs:ignore
         $total_today = (int) $wpdb->get_var( $wpdb->prepare( // phpcs:ignore
@@ -210,7 +210,7 @@ class ACO_Logger {
         $daily = [];
         $now_ts = time();
         for ( $i = 6; $i >= 0; $i-- ) {
-            $day_str = wp_date( 'Y-m-d', $now_ts - $i * DAY_IN_SECONDS );
+            $day_str = aco_gdate( 'Y-m-d', $now_ts - $i * DAY_IN_SECONDS );
             $daily[] = (object) [
                 'day'    => $day_str,
                 'tokens' => $daily_map[ $day_str ] ?? 0,

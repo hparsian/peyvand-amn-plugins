@@ -475,7 +475,7 @@ class GSO_Indexer {
 		}
 
 		$recent = (int) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			$wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE url = %s AND status = 'sent' AND sent_at > %s", $table, $url, wp_date( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ) )
+			$wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE url = %s AND status = 'sent' AND sent_at > %s", $table, $url, gso_gdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ) )
 		);
 		if ( $recent > 0 ) {
 			return false;
@@ -547,7 +547,7 @@ class GSO_Indexer {
 	public static function sent_today(): int {
 		global $wpdb;
 		$table = GSO_Install::table( 'index' );
-		$start = wp_date( 'Y-m-d 00:00:00' );
+		$start = gso_gdate( 'Y-m-d 00:00:00' );
 		return (int) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			$wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE status = 'sent' AND sent_at >= %s", $table, $start )
 		);
@@ -603,7 +603,7 @@ class GSO_Indexer {
 		$table = GSO_Install::table( 'index' );
 
 		// آزادسازی اقلام «running» جا‌مانده از اجرای ناموفق قبلی (مثلاً قطع شدن درخواست).
-		$stale = wp_date( 'Y-m-d H:i:s', time() - ( 15 * MINUTE_IN_SECONDS ) );
+		$stale = gso_gdate( 'Y-m-d H:i:s', time() - ( 15 * MINUTE_IN_SECONDS ) );
 		$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			$wpdb->prepare( "UPDATE %i SET status = 'pending' WHERE status = 'running' AND ( started_at IS NULL OR started_at < %s )", $table, $stale )
 		);
@@ -759,7 +759,7 @@ class GSO_Indexer {
 	public static function prune( int $days = 45 ): void {
 		global $wpdb;
 		$table  = GSO_Install::table( 'index' );
-		$cutoff = wp_date( 'Y-m-d H:i:s', time() - ( max( 1, $days ) * DAY_IN_SECONDS ) );
+		$cutoff = gso_gdate( 'Y-m-d H:i:s', time() - ( max( 1, $days ) * DAY_IN_SECONDS ) );
 		$wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE status IN ('sent','failed') AND created_at < %s", $table, $cutoff ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	}
 }

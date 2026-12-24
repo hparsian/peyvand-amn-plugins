@@ -212,7 +212,9 @@ class PWDF_Shortcode {
         $default_color = sanitize_hex_color( $s['colors'][ $type ] ?? '' ) ?: '#5B8DB8';
         $color         = $custom_color ?: $default_color;
 
-        $post_date  = get_the_date( 'Y-m-d', $post );
+        // get_the_date() با Persian Calendar شمسی می‌شود و با $today میلادی (current_time) نمی‌خواند.
+        $post_dt    = function_exists( 'get_post_datetime' ) ? get_post_datetime( $post ) : false;
+        $post_date  = $post_dt ? $post_dt->format( 'Y-m-d' ) : '';
         $is_today   = ( $post_date === $today );
         $radius     = (int) $s['card_radius'];
 

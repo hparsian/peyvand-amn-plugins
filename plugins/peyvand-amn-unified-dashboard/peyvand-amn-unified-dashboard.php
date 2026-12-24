@@ -3,7 +3,7 @@
  * Plugin Name: Peyvand Amn Unified Therapist Dashboard
  * Plugin URI: https://peyvandamn.ir
  * Description: داشبورد یکپارچه درمانگر برای اکوسیستم پیوند امن. خواندن و نوشتن فقط از APIهای تأییدشده‌ی افزونه‌های موجود انجام می‌شود و هیچ جدول اختصاصی افزونه‌های دیگر مستقیماً پرس‌وجو نمی‌شود.
- * Version: 2.12.5
+ * Version: 2.12.6
  * Requires at least: 5.8
  * Requires PHP: 7.4
  * Author: Hadi Parsaeian
@@ -15,7 +15,23 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PAS_DASHBOARD_VERSION', '2.12.5' );
+define( 'PAS_DASHBOARD_VERSION', '2.12.6' );
+
+/**
+ * تاریخ میلادی محلی سایت، مصون از فیلتر Persian Calendar (داشبورد).
+ * از pa_core_gdate() هسته استفاده می‌کند؛ اگر هسته قدیمی یا غیرفعال باشد،
+ * همان محاسبه را محلی انجام می‌دهد. فقط برای مصرف ماشینی (DB، API، کلید)؛
+ * برای نمایش به انسان wp_date() بماند تا نمایش شمسی حفظ شود.
+ */
+if ( ! function_exists( 'pas_dashboard_gdate' ) ) {
+	function pas_dashboard_gdate( string $format, ?int $timestamp = null ): string {
+		if ( function_exists( 'pa_core_gdate' ) ) {
+			return pa_core_gdate( $format, $timestamp );
+		}
+		$ts = null === $timestamp ? time() : $timestamp;
+		return ( new DateTimeImmutable( '@' . $ts ) )->setTimezone( wp_timezone() )->format( $format );
+	}
+}
 define( 'PAS_DASHBOARD_FILE', __FILE__ );
 define( 'PAS_DASHBOARD_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PAS_DASHBOARD_URL', plugin_dir_url( __FILE__ ) );

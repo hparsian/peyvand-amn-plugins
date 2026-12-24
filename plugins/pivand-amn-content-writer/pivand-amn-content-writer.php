@@ -2,7 +2,7 @@
 /**
  * Plugin Name: پیوند امن — تولید محتوا با هوش مصنوعی
  * Description: سیستم تولید محتوای هوشمند با هوش مصنوعی — پشتیبانی از OpenRouter و DeepSeek. شامل تحلیل بلادرنگ سئو (ادغام‌شده از Peyvand Amn SEO Assistant Pro)، تولید خودکار تصویر شاخص، بانک کلمات کلیدی روزانه، و اتصال اختیاری به Google Search Console.
- * Version: 2.9.24
+ * Version: 2.9.25
  * Requires at least: 6.6
  * Requires PHP: 7.4
  * Domain Path: /languages
@@ -27,7 +27,34 @@ if ( version_compare( PHP_VERSION, '7.4', '<' ) ) {
 // WP 7.0 COMPAT: جلوگیری از تداخل با WP AI Client داخلی وردپرس
 add_filter( 'wp_ai_client_enabled', '__return_false', 5 );
 
-define( 'ACO_VERSION',    '2.9.24' );
+define( 'ACO_VERSION',    '2.9.25' );
+
+/**
+ * تاریخ میلادی محلی سایت، مصون از فیلتر Persian Calendar (ACO).
+ * از pa_core_gdate() هسته استفاده می‌کند؛ اگر هسته قدیمی یا غیرفعال باشد،
+ * همان محاسبه را محلی انجام می‌دهد. فقط برای مصرف ماشینی (DB، API، کلید)؛
+ * برای نمایش به انسان wp_date() بماند تا نمایش شمسی حفظ شود.
+ */
+if ( ! function_exists( 'aco_gdate' ) ) {
+	function aco_gdate( string $format, ?int $timestamp = null ): string {
+		if ( function_exists( 'pa_core_gdate' ) ) {
+			return pa_core_gdate( $format, $timestamp );
+		}
+		$ts = null === $timestamp ? time() : $timestamp;
+		return ( new DateTimeImmutable( '@' . $ts ) )->setTimezone( wp_timezone() )->format( $format );
+	}
+}
+
+/**
+ * تاریخ ISO-8601 میلادی پست برای Schema (بدون عبور از فیلترهای تاریخ).
+ * @param string $field 'date' یا 'modified'.
+ */
+if ( ! function_exists( 'aco_post_iso_date' ) ) {
+	function aco_post_iso_date( $post_id, string $field = 'date' ): string {
+		$dt = function_exists( 'get_post_datetime' ) ? get_post_datetime( $post_id, $field ) : false;
+		return $dt ? $dt->format( 'c' ) : '';
+	}
+}
 define( 'ACO_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'ACO_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 

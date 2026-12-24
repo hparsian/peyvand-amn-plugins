@@ -2,7 +2,7 @@
 /**
  * Plugin Name: پیوند امن — ارسال ایمیل SMTP
  * Description: تمام ایمیل‌های خروجی وردپرس (wp_mail) را به‌جای mail() پیش‌فرض هاست، از طریق SMTP واقعی یا Brevo API ارسال می‌کند تا در اسپم گیر نکنند.
- * Version: 1.5.9
+ * Version: 1.5.10
  * Requires at least: 6.6
  * Tested up to: 7.1
  * Author: Hadi Parsaeian
@@ -53,7 +53,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('ZSM_VERSION', '1.5.9');
+define('ZSM_VERSION', '1.5.10');
 define('ZSM_DIR', plugin_dir_path(__FILE__));
 define('ZSM_URL', plugin_dir_url(__FILE__));
 
@@ -1055,12 +1055,25 @@ final class ZSM_Mail_Queue {
         );
     }
 
+    /**
+     * تاریخ میلادی محلی سایت، مصون از فیلتر Persian Calendar (برای next_retry_at و
+     * کران پاک‌سازی). از pa_core_gdate() هسته، وگرنه محاسبه‌ی محلی.
+     */
+    private static function gdate(string $format, ?int $timestamp = null): string
+    {
+        if (\function_exists('pa_core_gdate')) {
+            return \pa_core_gdate($format, $timestamp);
+        }
+        $ts = null === $timestamp ? \time() : $timestamp;
+        return (new \DateTimeImmutable('@' . $ts))->setTimezone(\wp_timezone())->format($format);
+    }
+
     private static function next_retry_time(int $attempts_so_far): string
     {
         $index   = min($attempts_so_far, count(self::BACKOFF_MINUTES) - 1);
         $minutes = self::BACKOFF_MINUTES[$index];
 
-        return wp_date('Y-m-d H:i:s', time() + ($minutes * 60));
+        return self::gdate('Y-m-d H:i:s', time() + ($minutes * 60));
     }
 
     private static function stringify_to(array $atts): string
@@ -1115,7 +1128,7 @@ final class ZSM_Mail_Queue {
         set_transient('zsm_queue_pruned', 1, DAY_IN_SECONDS);
 
         global $wpdb;
-        $cutoff = wp_date('Y-m-d H:i:s', time() - (self::RETENTION_DAYS * DAY_IN_SECONDS));
+        $cutoff = self::gdate('Y-m-d H:i:s', time() - (self::RETENTION_DAYS * DAY_IN_SECONDS));
 
         $wpdb->query($wpdb->prepare(
             "DELETE FROM {$wpdb->prefix}zsm_mail_queue WHERE status IN ('sent','given_up') AND created_at < %s",

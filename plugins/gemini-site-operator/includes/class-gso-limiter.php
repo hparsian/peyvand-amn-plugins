@@ -220,7 +220,8 @@ class GSO_Limiter {
 		update_option( $daily_key, (int) get_option( $daily_key, 0 ) + 1, false );
 
 		// پاک‌سازی شمارنده‌های روزهای گذشته.
-		$previous = self::DAILY_PREFIX . gmdate( 'Ymd', time() - DAY_IN_SECONDS );
+		// کلید روز با current_time (وقت محلی) ساخته می‌شود؛ کلید دیروز هم باید محلی باشد نه UTC.
+		$previous = self::DAILY_PREFIX . gso_gdate( 'Ymd', time() - DAY_IN_SECONDS );
 		if ( $previous !== $daily_key ) {
 			delete_option( $previous );
 		}

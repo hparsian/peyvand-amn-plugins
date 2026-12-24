@@ -476,7 +476,7 @@ class GSO_Queue {
 			$table = GSO_Install::table( 'queue' );
 
 			// آزادسازی اقلام «running» جا‌مانده از اجرای ناموفق قبلی.
-			$stale = wp_date( 'Y-m-d H:i:s', time() - ( self::LOCK_TTL * 5 ) );
+			$stale = gso_gdate( 'Y-m-d H:i:s', time() - ( self::LOCK_TTL * 5 ) );
 			$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 				$wpdb->prepare( "UPDATE %i SET status = 'pending' WHERE status = 'running' AND started_at IS NOT NULL AND started_at < %s", $table, $stale )
 			);
@@ -779,7 +779,7 @@ class GSO_Queue {
 	public static function prune( int $days = 14 ): void {
 		global $wpdb;
 		$table  = GSO_Install::table( 'queue' );
-		$cutoff = wp_date( 'Y-m-d H:i:s', time() - ( max( 1, $days ) * DAY_IN_SECONDS ) );
+		$cutoff = gso_gdate( 'Y-m-d H:i:s', time() - ( max( 1, $days ) * DAY_IN_SECONDS ) );
 		$wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE status IN ('done','failed','skipped') AND created_at < %s", $table, $cutoff ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	}
 }

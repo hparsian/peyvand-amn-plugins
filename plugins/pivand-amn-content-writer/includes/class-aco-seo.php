@@ -614,8 +614,9 @@ class ACO_SEO {
         $has_seo_plugin  = $yoast_active || $rankmath_active;
 
         $author    = get_the_author_meta( 'display_name', $post->post_author );
-        $pub_date  = get_the_date( 'c', $post_id );
-        $mod_date  = get_the_modified_date( 'c', $post_id );
+        // get_the_date() از wp_date() می‌گذرد و Persian Calendar شمسی‌اش می‌کند؛ Schema باید ISO-8601 میلادی باشد.
+        $pub_date  = aco_post_iso_date( $post_id, 'date' );
+        $mod_date  = aco_post_iso_date( $post_id, 'modified' );
         $url       = get_permalink( $post_id );
         $site_name = get_bloginfo( 'name' );
         $desc      = get_post_meta( $post_id, '_yoast_wpseo_metadesc', true )
@@ -702,7 +703,7 @@ class ACO_SEO {
                 'name'         => $video_title,
                 'description'  => $desc,
                 'thumbnailUrl' => $vid['poster'] ?: ( get_the_post_thumbnail_url( $post_id, 'full' ) ?: '' ),
-                'uploadDate'   => get_the_date( 'c', $post_id ),
+                'uploadDate'   => aco_post_iso_date( $post_id, 'date' ),
             ];
             if ( ! empty( $vid['duration'] ) ) {
                 $video_node['duration'] = $vid['duration'];
