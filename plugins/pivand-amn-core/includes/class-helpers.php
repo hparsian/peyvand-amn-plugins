@@ -180,6 +180,23 @@ final class Pas_Core_Helpers
     }
 
     /** آماده برای گسترش‌های آینده (مثلاً پشتیبانی شماره‌ی غیرایرانی). */
+    /**
+     * تاریخ میلادی محلی سایت، مصون از فیلتر Persian Calendar (برای DB/API/کلید).
+     * پوسته‌ی pa_core_gdate()؛ برای نمایش به انسان همچنان wp_date() را به کار ببرید.
+     */
+    public static function date_g(string $format, ?int $timestamp = null): string
+    {
+        return pa_core_gdate($format, $timestamp);
+    }
+
+    /**
+     * 'Y-m-d H:i:s' محلی سایت با جابه‌جایی اختیاری (ثانیه)، هم‌قالب current_time('mysql').
+     */
+    public static function now_sql(int $offset_seconds = 0): string
+    {
+        return pa_core_gdate('Y-m-d H:i:s', time() + $offset_seconds);
+    }
+
     public static function version(): string
     {
         return PAS_CORE_VERSION;
