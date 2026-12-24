@@ -105,6 +105,8 @@ jobs:
           php tests/support.php
           php tests/intimacy-needs-tests.php
           php tests/intimacy-e2e.php
+          php tests/gregorian-dates.php
+          php tests/gregorian-dates.php --no-core
 
       - name: Build missing plugin zips in dist/
         run: |
