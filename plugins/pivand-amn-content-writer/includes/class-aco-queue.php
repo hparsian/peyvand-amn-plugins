@@ -164,7 +164,7 @@ class ACO_Queue {
         // started_at با current_time('mysql') ذخیره می‌شود (WP local time).
         // stale_before باید هم local-time باشد — wp_date() با time() خام UTC، همان زمان سایت را می‌دهد.
         $stale_threshold = current_time( 'mysql' );
-        $stale_before    = wp_date( 'Y-m-d H:i:s', time() - 10 * MINUTE_IN_SECONDS );
+        $stale_before    = aco_gdate( 'Y-m-d H:i:s', time() - 10 * MINUTE_IN_SECONDS );
         $wpdb->query( $wpdb->prepare( // phpcs:ignore
             "UPDATE {$table} SET status='failed', finished_at=%s, error_message='زمان پردازش تمام شد (بازیابی خودکار)'
              WHERE status='processing' AND started_at <= %s",
@@ -460,7 +460,7 @@ class ACO_Queue {
         global $wpdb;
         $table = $wpdb->prefix . self::TABLE_SUFFIX;
         // ۶۰ ثانیه تأخیر — بیشتر از RETRY_DELAY_429 router
-        $retry_at = wp_date( 'Y-m-d H:i:s', time() + 60 );
+        $retry_at = aco_gdate( 'Y-m-d H:i:s', time() + 60 );
         $wpdb->query( $wpdb->prepare( // phpcs:ignore
             "UPDATE {$table}
              SET status       = 'pending',

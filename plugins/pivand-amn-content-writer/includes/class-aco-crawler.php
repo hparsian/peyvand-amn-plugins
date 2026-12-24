@@ -105,7 +105,7 @@ class ACO_Crawler {
         $interval_days   = max( 1, (int) $cfg['interval_days'] );
         // wp_date() زمان سایت را می‌دهد (date() از timezone سرور استفاده می‌کرد
         // و روی سرورهای غیر-UTC ساعت‌ها جابه‌جا می‌شد). ورودی time() خام UTC است.
-        $cutoff          = wp_date( 'Y-m-d H:i:s', time() - $interval_days * DAY_IN_SECONDS );
+        $cutoff          = aco_gdate( 'Y-m-d H:i:s', time() - $interval_days * DAY_IN_SECONDS );
 
         global $wpdb;
 
