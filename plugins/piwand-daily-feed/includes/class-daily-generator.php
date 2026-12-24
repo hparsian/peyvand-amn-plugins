@@ -144,9 +144,9 @@ class PWDF_Daily_Generator {
             $mix = ! empty( $s['auto_generate_mix'] ) ? array_values( (array) $s['auto_generate_mix'] ) : [ 'quote' ];
 
             // به‌نوبت بر اساس روز سال (نه تصادفی) تا الگوی قابل پیش‌بینی و متعادل باشد
-            $day_index = (int) wp_date( 'z' );
+            $day_index = (int) pwdf_gdate( 'z' );
             $type      = $mix[ $day_index % count( $mix ) ];
-            $batch_id  = wp_date( 'Y-m-d' ) . '-' . wp_generate_password( 5, false ); // شناسه یکتای این دسته
+            $batch_id  = pwdf_gdate( 'Y-m-d' ) . '-' . wp_generate_password( 5, false ); // شناسه یکتای این دسته
 
             $created = [];
             $errors  = [];

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: پیوند امن — آزمون‌های روان‌سنجی
  * Description: پلتفرم جامع آزمون‌های روان‌سنجی با سیستم توکن مراجع، گزارش تخصصی و ارسال واتساپ.
- * Version: 3.9.7
+ * Version: 3.9.8
  * Requires at least: 6.6
  * Tested up to: 7.1
  * Requires PHP: 8.1
@@ -18,7 +18,23 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 define( 'PSY_DIR',        plugin_dir_path( __FILE__ ) );
 define( 'PSY_URL',        plugin_dir_url( __FILE__ ) );
-define( 'PSY_VERSION',    '3.9.7' );
+define( 'PSY_VERSION',    '3.9.8' );
+
+/**
+ * تاریخ میلادی محلی سایت، مصون از فیلتر Persian Calendar (آزمون‌ها).
+ * از pa_core_gdate() هسته استفاده می‌کند؛ اگر هسته قدیمی یا غیرفعال باشد،
+ * همان محاسبه را محلی انجام می‌دهد. فقط برای مصرف ماشینی (DB، API، کلید)؛
+ * برای نمایش به انسان wp_date() بماند تا نمایش شمسی حفظ شود.
+ */
+if ( ! function_exists( 'psy_gdate' ) ) {
+	function psy_gdate( string $format, ?int $timestamp = null ): string {
+		if ( function_exists( 'pa_core_gdate' ) ) {
+			return pa_core_gdate( $format, $timestamp );
+		}
+		$ts = null === $timestamp ? time() : $timestamp;
+		return ( new DateTimeImmutable( '@' . $ts ) )->setTimezone( wp_timezone() )->format( $format );
+	}
+}
 define( 'PSY_DB_VERSION', '3.10' );  // 3.8: BUG-22 — نرمال‌سازی client_phone موقع ثبت + migration یک‌بار برای رکوردهای قدیمی
                                      // 3.9: اضافه‌شدن ستون client_email — ورود جایگزین با ایمیل برای مراجعینی که شماره ایرانی ندارند
 

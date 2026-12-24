@@ -133,7 +133,8 @@ final class PAS_Dashboard_Module_Updates extends PAS_Dashboard_Module {
 			return '—';
 		}
 
-		$local = function_exists( 'wp_date' ) ? wp_date( 'Y-m-d H:i:s', $timestamp ) : gmdate( 'Y-m-d H:i:s', $timestamp );
+		// ورودی jalali_datetime باید میلادی باشد؛ wp_date با Persian Calendar از پیش شمسی است.
+		$local = pas_dashboard_gdate( 'Y-m-d H:i:s', $timestamp );
 
 		return PAS_Dashboard_Core_Bridge::jalali_datetime( (string) $local );
 	}

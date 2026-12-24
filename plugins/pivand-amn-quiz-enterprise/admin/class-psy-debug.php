@@ -422,7 +422,7 @@ class Psy_Debug {
         );
 
         $cron_next      = wp_next_scheduled('psy_quiz_cleanup_processing');
-        $cron_label     = $cron_next ? pa_to_jalali( date('Y-m-d H:i:s', $cron_next), 'Y/m/d' ) . ' ' . date('H:i', $cron_next) : '❌ ثبت نشده';
+        $cron_label     = $cron_next ? pa_to_jalali( psy_gdate('Y-m-d H:i:s', (int) $cron_next), 'Y/m/d' ) . ' ' . psy_gdate('H:i', (int) $cron_next) : '❌ ثبت نشده';
 
         $transient_count = (int) $wpdb->get_var(
             "SELECT COUNT(*) FROM {$wpdb->options}
