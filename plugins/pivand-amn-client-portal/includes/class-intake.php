@@ -280,7 +280,7 @@ final class Intake
             }
             // diff() قدر مطلق می‌دهد، پس تاریخ آینده سن ۰ می‌شد و از فیلتر رد
             // می‌شد؛ مقایسه‌ی مستقیم با امروز جلوی این حالت را می‌گیرد.
-            if ($greg > wp_date('Y-m-d')) {
+            if ($greg > \zdp_gdate('Y-m-d')) {
                 return 'تاریخ تولد نمی‌تواند در آینده باشد.';
             }
             $age = $this->age_from_gregorian($greg);
@@ -345,7 +345,7 @@ final class Intake
             $health[$dkey] = $details;
         }
 
-        $jy = Jalali::to_jalali((int) wp_date('Y'), (int) wp_date('n'), (int) wp_date('j'));
+        $jy = Jalali::to_jalali((int) \zdp_gdate('Y'), (int) \zdp_gdate('n'), (int) \zdp_gdate('j'));
 
         return array_merge([
             'form_date'    => sprintf('%04d/%02d/%02d', $jy[0], $jy[1], $jy[2]),

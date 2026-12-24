@@ -2,7 +2,7 @@
 /**
  * Plugin Name: پیوند امن — پنل مراجعان
  * Description: بازطراحی کامل و ماژولار پنل مراجعان OTP، نوبت‌دهی + زرین‌پال، پیام‌ها، نظرسنجی، لید مگنت و اتصال فیلتر-محور به افزونه‌ی آزمون‌ها (psy-quiz-enterprise). جایگزین کامل «custom-psychology-portal».
- * Version: 1.14.14
+ * Version: 1.14.15
  * Requires at least: 6.6
  * Tested up to: 7.1
  * Author: Hadi Parsaeian
@@ -34,7 +34,23 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('ZDP_VERSION', '1.14.14');
+define('ZDP_VERSION', '1.14.15');
+
+/**
+ * تاریخ میلادی محلی سایت، مصون از فیلتر Persian Calendar (پنل مراجع).
+ * از pa_core_gdate() هسته استفاده می‌کند؛ اگر هسته قدیمی یا غیرفعال باشد،
+ * همان محاسبه را محلی انجام می‌دهد. فقط برای مصرف ماشینی (DB، API، کلید)؛
+ * برای نمایش به انسان wp_date() بماند تا نمایش شمسی حفظ شود.
+ */
+if ( ! function_exists( 'zdp_gdate' ) ) {
+	function zdp_gdate( string $format, ?int $timestamp = null ): string {
+		if ( function_exists( 'pa_core_gdate' ) ) {
+			return pa_core_gdate( $format, $timestamp );
+		}
+		$ts = null === $timestamp ? time() : $timestamp;
+		return ( new DateTimeImmutable( '@' . $ts ) )->setTimezone( wp_timezone() )->format( $format );
+	}
+}
 define('ZDP_PLUGIN_FILE', __FILE__);
 define('ZDP_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('ZDP_PLUGIN_URL', plugin_dir_url(__FILE__));
