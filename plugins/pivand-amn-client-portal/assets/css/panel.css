@@ -2737,3 +2737,75 @@ td.zdp-bw-empty-row {
 
 /* وقتی تب انتخاب می‌شود و صفحه به محتوایش اسکرول می‌شود، کمی فاصله از بالا بماند */
 .zdp-tab-panel { scroll-margin-top: 14px; }
+
+
+/* 1.14.18 — لودر برند پنل: به‌جای دایره‌ی چرخان، نشان پیوند امن با «تنفس» آرام،
+   نام پیوند امن و یک خط طلایی که رفت‌وبرگشت می‌کند. کل ارتفاع صفحه را
+   می‌گیرد تا نیمه‌ی پایین سفید نماند. */
+#zdp-panel-app.zdp-panel-loading {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: radial-gradient(circle at 50% 38%, #fffdf8 0, #f5efe4 55%, #efe6d6 100%);
+}
+.zdp-brand-loader {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    font-family: inherit;
+}
+.zdp-brand-loader__mark {
+    position: relative;
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: #fffdf8;
+    box-shadow: 0 10px 30px rgba(16, 57, 49, .12), inset 0 0 0 1px rgba(198, 166, 116, .45);
+    animation: zdp-breathe 2.4s ease-in-out infinite;
+}
+.zdp-brand-loader__mark::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+    border-radius: 50%;
+    border: 1px solid rgba(198, 166, 116, .55);
+    animation: zdp-halo 2.4s ease-out infinite;
+}
+.zdp-brand-loader__mark img { width: 84px; height: 84px; object-fit: contain; display: block; }
+.zdp-brand-loader__name {
+    margin-top: 6px;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 0;
+    color: #103931 !important;
+}
+.zdp-brand-loader__bar {
+    position: relative;
+    width: 120px;
+    height: 3px;
+    border-radius: 3px;
+    background: rgba(16, 57, 49, .10);
+    overflow: hidden;
+}
+.zdp-brand-loader__bar i {
+    position: absolute;
+    inset-block: 0;
+    width: 40%;
+    border-radius: 3px;
+    background: linear-gradient(90deg, transparent, #c6a674, #bf975d, transparent);
+    animation: zdp-sweep 1.4s ease-in-out infinite;
+}
+.zdp-brand-loader__text { font-size: 13px; color: #5d6f66 !important; }
+@keyframes zdp-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+@keyframes zdp-halo { 0% { transform: scale(.9); opacity: .9; } 100% { transform: scale(1.25); opacity: 0; } }
+@keyframes zdp-sweep { 0% { right: -40%; } 100% { right: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+    .zdp-brand-loader__mark, .zdp-brand-loader__mark::after, .zdp-brand-loader__bar i { animation: none; }
+    .zdp-brand-loader__bar i { right: 30%; }
+}
