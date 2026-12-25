@@ -676,3 +676,26 @@
     color: var(--pui-text-soft) !important;
     box-shadow: none !important;
 }
+
+/* 1.14.16 — کادر دوتایی فیلد ورود: قوانین عمومی .zdp-login input[type=tel|email]
+   و .zdp-panel-shell input حاشیه، پس‌زمینه و پدینگ به خودِ input می‌دادند و
+   داخل .zdp-input-affix (که خودش کادر دارد) یک کادر دوم با گوشه‌ی گرد و سایه‌ی
+   طلایی دیده می‌شد. کادر فقط مال wrapper است؛ input شفاف و بی‌حاشیه می‌ماند. */
+.zdp-login-stage .zdp-input-affix input[type="tel"],
+.zdp-login-stage .zdp-input-affix input[type="email"],
+.zdp-login-stage .zdp-input-affix input[type="text"] {
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    min-block-size: 46px;
+    inline-size: auto;
+    flex: 1 1 auto;
+}
+.zdp-login-stage .zdp-input-affix input:focus { box-shadow: none !important; }
+.zdp-login-stage .zdp-input-affix-icon {
+    position: static;
+    transform: none;
+    inset: auto;
+}

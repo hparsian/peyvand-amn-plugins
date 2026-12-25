@@ -337,6 +337,9 @@
             }
             if (mobileStep) mobileStep.style.display = channel === 'mobile' ? 'block' : 'none';
             if (emailStep) emailStep.style.display = channel === 'email' ? 'block' : 'none';
+            // برچسب مرحله‌ی ۱ با روش ورود هماهنگ می‌شود (قبلاً در حالت ایمیل هم «شماره» می‌ماند).
+            var stepOneLabel = document.querySelector('.zdp-step-dot-1 .zdp-step-dot__t');
+            if (stepOneLabel) stepOneLabel.textContent = channel === 'email' ? 'ایمیل' : 'شماره';
             setMessage(msgEl, '', false);
         }
 
