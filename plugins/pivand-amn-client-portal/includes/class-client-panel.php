@@ -193,7 +193,12 @@ final class Client_Panel
         })();
         </script>
         <div id="zdp-panel-app" class="zdp-panel-loading" dir="rtl" data-loaded="0">
-            <p class="zdp-panel-loading-text">در حال بارگذاری...</p>
+            <div class="zdp-brand-loader" role="status" aria-live="polite">
+                <span class="zdp-brand-loader__mark" aria-hidden="true"><img src="<?php echo esc_url( content_url( '/uploads/2025/04/logoasl-300x300.webp' ) ); ?>" alt="" width="72" height="72" decoding="async"></span>
+                <span class="zdp-brand-loader__name">پیوند امن</span>
+                <span class="zdp-brand-loader__bar" aria-hidden="true"><i></i></span>
+                <span class="zdp-brand-loader__text">در حال آماده‌سازی پنل شما…</span>
+            </div>
         </div>
         <?php
         return (string) ob_get_clean();

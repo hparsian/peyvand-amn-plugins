@@ -198,6 +198,7 @@
         var app = document.getElementById('zdp-panel-app');
         if (!app) return;
 
+        if (!window.zdpBrandLoaderHtml && app && app.querySelector('.zdp-brand-loader')) { window.zdpBrandLoaderHtml = app.innerHTML; }
         getRest('panel-state').then(function (res) {
             if (!res.success) {
                 app.classList.remove('zdp-panel-loading');
@@ -207,7 +208,7 @@
                 if (retryBtn) {
                     retryBtn.addEventListener('click', function () {
                         app.classList.add('zdp-panel-loading');
-                        app.innerHTML = '<p class="zdp-panel-loading-text">در حال بارگذاری...</p>';
+                        app.innerHTML = (window.zdpBrandLoaderHtml || '<p class="zdp-panel-loading-text">در حال بارگذاری...</p>');
                         loadPanelApp();
                     });
                 }
