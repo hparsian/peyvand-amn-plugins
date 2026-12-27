@@ -174,3 +174,11 @@ pivand-amn-client-portal/
     ├── css/panel.css   (بدون دارک‌مود، طبق دستور؛ توکن‌های مشترک --pivand-* با fallback مستقل)
     └── js/panel.js
 ```
+
+
+## رسیدهای خصوصی (از 1.15.1)
+رسیدهای کارت‌به‌کارت فقط از `admin-post.php?action=zdp_receipt` و برای مالک یا مدیر سرو می‌شوند. روی Apache/LiteSpeed فایل `.htaccess` پوشه را می‌بندد. روی **nginx** این قانون را به بلوک `server` اضافه کنید:
+
+```nginx
+location ^~ /wp-content/uploads/zdp-receipts/ { deny all; return 403; }
+```

@@ -125,6 +125,7 @@ final class Plugin
         // خطاهای JS پنل مراجعین را مستقیم به همان audit_log() موجود (تب «لاگ
         // امنیتی» در پیشخوان) می‌فرستد؛ نیازی به صفحه/جدول جدید نیست.
         $this->client_error_log = new Client_Error_Log($this->security);
+        new Receipt_Access($this->security);
 
         // ثبت جدول‌های تازه در رجیستری مرکزی هسته (فقط نمایش/مستندسازی).
         if (class_exists('Pas_Core_Table_Registry')) {
