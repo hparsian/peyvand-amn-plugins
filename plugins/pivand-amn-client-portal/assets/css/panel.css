@@ -2932,3 +2932,14 @@ td.zdp-bw-empty-row {
     .zdp-bw-paymode-options { grid-template-columns: 1fr; }
     .zdp-pkg-count { font-size: .95em; }
 }
+
+/* ۱.۱۷.۰: اعلان رد رسید در پنل مراجع */
+.zdp-receipt-rejected-box {
+    border: 1px solid #e3b4b4;
+    background: #fdf3f3;
+    color: #7a1f1f;
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin: 12px 0;
+}
+.zdp-receipt-rejected-box p { margin: 4px 0; }

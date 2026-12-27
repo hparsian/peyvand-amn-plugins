@@ -633,6 +633,29 @@ class Pam_Bot
 
     // ── اعلان تغییر وضعیت نوبت ─────────────────────────────────────
 
+    /**
+     * ۱.۱۷.۰: پیام آزاد به همه‌ی گفتگوهای بله‌ی متصل به این مراجع (رد رسید،
+     * دریافت پرداخت). اگر ربات خاموش است یا گفتگویی متصل نیست، کاری نمی‌کند.
+     *
+     * @return int تعداد گفتگوهایی که پیام برایشان فرستاده شد
+     */
+    public static function notify_user(int $user_id, string $text): int
+    {
+        if ($user_id <= 0 || Pam_Bale_Api::token() === '' || !get_option('pam_bale_enabled')) {
+            return 0;
+        }
+        $chats = Pam_Store::chats_for_user(self::CHANNEL, $user_id);
+        if (!$chats) {
+            return 0;
+        }
+        $bot = new self();
+        foreach ($chats as $chat_id) {
+            $bot->api->send($chat_id, $text);
+        }
+
+        return count($chats);
+    }
+
     public static function on_booking_status_changed(int $booking_id, string $old_status, string $new_status): void
     {
         if ($old_status === $new_status || Pam_Bale_Api::token() === '' || !get_option('pam_bale_enabled')) {
@@ -730,6 +753,7 @@ class Pam_Bot
         }
         $map = [
             'در انتظار پرداخت' => 'منتظر پرداخت',
+            'در انتظار بررسی'  => 'پرداخت شد؛ منتظر تأیید نهایی پذیرش',
             'تایید شده'        => 'تأییدشده',
             'فعال'             => 'تأییدشده',
             'انجام شده'        => 'برگزار شد',

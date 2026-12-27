@@ -51,7 +51,7 @@ final class Receipt_Access
         update_option('zdp_receipts_protected_version', ZDP_VERSION, false);
     }
 
-    /** آدرس امن نمایش رسید. kind: booking یا package. */
+    /** آدرس امن نمایش رسید. kind: booking، package یا booking_receipt (۱.۱۷.۰). */
     public static function url(string $kind, int $id): string
     {
         return add_query_arg(
@@ -91,13 +91,18 @@ final class Receipt_Access
         $kind = isset($_GET['kind']) ? sanitize_key(wp_unslash($_GET['kind'])) : '';
         $id   = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 
-        if (!is_user_logged_in() || $id <= 0 || !in_array($kind, ['booking', 'package'], true)) {
+        if (!is_user_logged_in() || $id <= 0 || !in_array($kind, ['booking', 'package', 'booking_receipt'], true)) {
             $this->deny_guest();
         }
 
         global $wpdb;
-        $table = Installer::table($kind === 'booking' ? 'bookings' : 'packages');
-        $row   = $wpdb->get_row($wpdb->prepare("SELECT user_id, receipt_path FROM $table WHERE id = %d", $id));
+        if ($kind === 'booking_receipt') {
+            // ۱.۱۷.۰: هر رسید از جدول رسیدهای متعدد (zdp_booking_receipts).
+            $row = $wpdb->get_row($wpdb->prepare('SELECT user_id, file_path AS receipt_path FROM ' . Installer::table('booking_receipts') . ' WHERE id = %d', $id));
+        } else {
+            $table = Installer::table($kind === 'booking' ? 'bookings' : 'packages');
+            $row   = $wpdb->get_row($wpdb->prepare("SELECT user_id, receipt_path FROM $table WHERE id = %d", $id));
+        }
 
         if (!$row || empty($row->receipt_path)) {
             status_header(404);
@@ -106,7 +111,7 @@ final class Receipt_Access
         }
 
         $is_owner = (int) $row->user_id === get_current_user_id();
-        if (!$is_owner && !$this->security->current_user_can_manage()) {
+        if (!$is_owner && !$this->security->current_user_can_manage() && !current_user_can(Reception_Role::CAP)) {
             audit_log('receipt_access_denied', ['kind' => $kind, 'id' => $id, 'user_id' => get_current_user_id()]);
             $this->deny_guest();
         }

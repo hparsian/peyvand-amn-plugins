@@ -975,7 +975,13 @@ final class Packages
 
     // ─────────────────────────── پیشخوان ───────────────────────────
 
+    /** ۱.۱۷.۰: پذیرش هم بسته‌ها را مدیریت می‌کند (تایید/رد/تنظیم/ثبت)؛ تنظیمات فقط مدیر. */
     private function assert_can_manage(): void
+    {
+        Reception_Role::require_can();
+    }
+
+    private function assert_can_manage_settings(): void
     {
         if (!current_user_can(Security::CAPABILITY) && !current_user_can('manage_options')) {
             wp_die('دسترسی غیرمجاز', 403);
@@ -1155,7 +1161,7 @@ final class Packages
 
     public function handle_admin_save_settings(): void
     {
-        $this->assert_can_manage();
+        $this->assert_can_manage_settings();
         check_admin_referer('zdp_pkg_save_settings', 'zdp_pkg_nonce');
 
         update_option('zdp_pkg_enabled', empty($_POST['zdp_pkg_enabled']) ? 0 : 1);
@@ -1312,6 +1318,7 @@ final class Packages
                 <?php submit_button('ثبت و فعال‌سازی بسته', 'secondary'); ?>
             </form>
 
+            <?php if (!Reception_Role::is_reception_only()) : ?>
             <h2 style="margin-top:28px">تنظیمات بسته‌ها</h2>
             <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
                 <input type="hidden" name="action" value="zdp_pkg_save_settings">
@@ -1336,6 +1343,7 @@ final class Packages
                 </table>
                 <?php submit_button('ذخیره‌ی تنظیمات بسته‌ها'); ?>
             </form>
+            <?php endif; ?>
         </div>
         <?php
     }

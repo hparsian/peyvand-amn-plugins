@@ -509,7 +509,7 @@ final class Client_Panel
                                 <?php echo esc_html(Jalali::gregorian_to_jalali_string($next_booking->booking_date)); ?>
                                 — ساعت <?php echo esc_html($next_booking->booking_time); ?>
                             </span>
-                            <span class="zdp-status zdp-status-<?php echo esc_attr(zdp_status_slug($next_booking->status)); ?>"><?php echo esc_html($next_booking->status); ?></span>
+                            <span class="zdp-status zdp-status-<?php echo esc_attr(zdp_status_slug($next_booking->status)); ?>"><?php echo esc_html((($next_booking->booking_state ?? '') === Booking_State::AWAITING_RECEPTION) ? 'منتظر تأیید پذیرش' : $next_booking->status); ?></span>
                         <?php else : ?>
                             <strong class="zdp-stat-value zdp-stat-value-muted">نوبتی ثبت نشده</strong>
                             <span class="zdp-stat-sub">از تب «نوبت‌ها» یک وقت جدید رزرو کنید.</span>
@@ -662,6 +662,14 @@ final class Client_Panel
                     </ul>
                 <?php endif; ?>
 
+                <?php $rejected = empty($pending_manual->receipt_path) ? Booking_Receipts::latest_rejection((int) $pending_manual->id) : null; ?>
+                <?php if ($rejected) : ?>
+                    <div class="zdp-receipt-rejected-box" role="alert">
+                        <p><strong>رسید قبلی شما توسط پذیرش رد شد.</strong></p>
+                        <p>دلیل: <?php echo esc_html((string) $rejected->rejection_reason); ?></p>
+                        <p>لطفاً رسید درست را دوباره آپلود کنید.</p>
+                    </div>
+                <?php endif; ?>
                 <?php if (empty($pending_manual->receipt_path)) : ?>
                     <form id="zdp-receipt-upload-form" class="zdp-receipt-upload-form" enctype="multipart/form-data">
                         <input type="hidden" name="booking_id" value="<?php echo (int) $pending_manual->id; ?>">
@@ -737,7 +745,7 @@ final class Client_Panel
                                 — ساعت <?php echo esc_html($b->booking_time); ?>
                             </span>
                         </div>
-                        <span class="zdp-status zdp-status-<?php echo esc_attr(zdp_status_slug($b->status)); ?>"><?php echo esc_html($b->status); ?></span>
+                        <span class="zdp-status zdp-status-<?php echo esc_attr(zdp_status_slug($b->status)); ?>"><?php echo esc_html((($b->booking_state ?? '') === Booking_State::AWAITING_RECEPTION) ? 'منتظر تأیید پذیرش' : $b->status); ?></span>
                     </li>
                 <?php endforeach; ?>
             </ul>

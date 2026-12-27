@@ -110,6 +110,7 @@ jobs:
           php tests/gregorian-dates.php --no-core
           php tests/packages-tests.php
           php tests/messaging-bot-tests.php
+          php tests/booking-state-tests.php
 
       - name: Build missing plugin zips in dist/
         run: |

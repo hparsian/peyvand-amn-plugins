@@ -7,7 +7,7 @@ if (!defined('WP_UNINSTALL_PLUGIN')) {
 global $wpdb;
 
 // جداول اختصاصی
-foreach (['bookings', 'messages', 'surveys', 'leads', 'intake', 'packages', 'package_ledger'] as $t) {
+foreach (['bookings', 'messages', 'surveys', 'leads', 'intake', 'packages', 'package_ledger', 'booking_state_log', 'booking_receipts'] as $t) {
     $wpdb->query("DROP TABLE IF EXISTS {$wpdb->prefix}zdp_{$t}");
 }
 
@@ -54,7 +54,18 @@ $options = [
     'zdp_pkg_scope',
     'zdp_pkg_transferable',
     'zdp_pkg_refund_hours',
+    'zdp_reception_gate',
+    'zdp_roles_version',
 ];
+
+// ۱.۱۷.۰: نقش «پذیرش» و قابلیتش روی مدیر
+if (function_exists('remove_role')) {
+    remove_role('zdp_reception');
+}
+$zdp_admin_role = function_exists('get_role') ? get_role('administrator') : null;
+if ($zdp_admin_role) {
+    $zdp_admin_role->remove_cap('zdp_manage_bookings');
+}
 foreach ($options as $option) {
     delete_option($option);
 }
