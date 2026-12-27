@@ -511,11 +511,10 @@ final class Booking
 
         // اگر مراجع قبلاً یک‌بار رسید (احتمالاً اشتباه) آپلود کرده بود، فایل
         // قبلی حذف می‌شود تا فایل‌های یتیم روی هاست انباشته نشوند.
+        // ۱.۱۵.۱ — رسید قبلی دیگر حذف نمی‌شود: شواهد مالی است و باید برای
+        // بررسی پذیرش و حسابرسی بماند. فقط مسیر قبلی در Audit ثبت می‌شود.
         if (!empty($booking->receipt_path)) {
-            $old_full_path = trailingslashit(wp_upload_dir()['basedir']) . ltrim((string) $booking->receipt_path, '/');
-            if (is_file($old_full_path)) {
-                @unlink($old_full_path);
-            }
+            audit_log('booking_receipt_replaced', ['booking_id' => $booking_id, 'previous_path' => (string) $booking->receipt_path]);
         }
 
         $upload_basedir = wp_upload_dir()['basedir'];
@@ -530,6 +529,7 @@ final class Booking
             @file_put_contents($receipt_dir . '/index.php', "<?php\n// Silence is golden.\n");
         }
 
+        Receipt_Access::protect_directory();
         $this->save_receipt($booking_id, $relative_path);
 
         wp_send_json_success(['message' => 'رسید با موفقیت آپلود شد و در انتظار تایید ادمین است.']);
@@ -794,9 +794,24 @@ final class Booking
 
         $redirect_base = zdp_panel_url();
 
+        // ۱.۱۵.۱ — Idempotency: callback فقط روی نوبتی اثر دارد که هنوز «در انتظار
+        // پرداخت» است. قبلاً باز کردن دوباره‌ی همان آدرس بازگشت (رفرش، تاریخچه‌ی
+        // مرورگر، یا ساخت دستی URL با Status=NOK) نوبتِ پرداخت‌شده را «ناموفق»
+        // می‌کرد و بازه را آزاد می‌کرد؛ با Status=OK هم (کد ۱۰۱ زرین‌پال) پیامک
+        // تایید دوباره ارسال می‌شد. حالا هیچ تغییری روی نوبت غیرمعلق انجام نمی‌شود.
+        if ($booking && $booking->status !== 'در انتظار پرداخت') {
+            audit_log('booking_payment_callback_ignored', ['booking_id' => $booking_id, 'status' => (string) $booking->status]);
+            $flag = $booking->status === 'تایید شده' ? 'success' : 'failed';
+            wp_safe_redirect(add_query_arg('zdp_payment', $flag, $redirect_base));
+            exit;
+        }
+
         if (!$booking || $status !== 'OK') {
             if ($booking) {
-                $wpdb->update($table, ['status' => 'ناموفق'], ['id' => $booking_id], ['%s'], ['%d']);
+                $wpdb->query($wpdb->prepare(
+                    "UPDATE $table SET status = 'ناموفق' WHERE id = %d AND status = 'در انتظار پرداخت'",
+                    $booking_id
+                ));
                 audit_log('booking_payment_cancelled', ['booking_id' => $booking_id]);
             }
             wp_safe_redirect(add_query_arg('zdp_payment', 'failed', $redirect_base));
@@ -806,19 +821,24 @@ final class Booking
         $verification = $this->gateway->verify_payment($authority, (int) $booking->price);
 
         if ($verification['success']) {
-            $wpdb->update(
-                $table,
-                ['status' => 'تایید شده', 'ref_id' => $verification['ref_id']],
-                ['id' => $booking_id],
-                ['%s', '%s'],
-                ['%d']
-            );
-            audit_log('booking_payment_verified', ['booking_id' => $booking_id, 'ref_id' => $verification['ref_id']]);
-            $this->notify_client_booking_confirmed((int) $booking->user_id, $verification['ref_id']);
-            $this->notify_admin_new_booking($booking->service_name, $booking->price, $booking->booking_date, $booking->booking_time);
+            // UPDATE شرطی: اگر دو درخواست callback هم‌زمان برسند، فقط یکی ردیف را
+            // تغییر می‌دهد و فقط همان یکی پیامک می‌فرستد.
+            $affected = (int) $wpdb->query($wpdb->prepare(
+                "UPDATE $table SET status = 'تایید شده', ref_id = %s WHERE id = %d AND status = 'در انتظار پرداخت'",
+                (string) $verification['ref_id'],
+                $booking_id
+            ));
+            if ($affected === 1) {
+                audit_log('booking_payment_verified', ['booking_id' => $booking_id, 'ref_id' => $verification['ref_id']]);
+                $this->notify_client_booking_confirmed((int) $booking->user_id, $verification['ref_id']);
+                $this->notify_admin_new_booking($booking->service_name, $booking->price, $booking->booking_date, $booking->booking_time);
+            }
             wp_safe_redirect(add_query_arg('zdp_payment', 'success', $redirect_base));
         } else {
-            $wpdb->update($table, ['status' => 'ناموفق'], ['id' => $booking_id], ['%s'], ['%d']);
+            $wpdb->query($wpdb->prepare(
+                "UPDATE $table SET status = 'ناموفق' WHERE id = %d AND status = 'در انتظار پرداخت'",
+                $booking_id
+            ));
             audit_log('booking_payment_verification_failed', ['booking_id' => $booking_id]);
             wp_safe_redirect(add_query_arg('zdp_payment', 'failed', $redirect_base));
         }
@@ -1049,7 +1069,7 @@ final class Booking
             return '';
         }
 
-        return trailingslashit(wp_upload_dir()['baseurl']) . ltrim((string) $booking->receipt_path, '/');
+        return Receipt_Access::url('booking', (int) $booking->id);
     }
 
     public function get_bookings_for_user(int $user_id): array

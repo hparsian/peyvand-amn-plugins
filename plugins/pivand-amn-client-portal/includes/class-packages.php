@@ -708,12 +708,11 @@ final class Packages
         }
 
         $basedir = wp_upload_dir()['basedir'];
+        // ۱.۱۵.۱ — رسید قبلی حذف نمی‌شود (شواهد مالی)؛ فقط در Audit ثبت می‌شود.
         if (!empty($pkg->receipt_path)) {
-            $old = trailingslashit($basedir) . ltrim((string) $pkg->receipt_path, '/');
-            if (is_file($old)) {
-                @unlink($old);
-            }
+            audit_log('package_receipt_replaced', ['package_id' => $package_id, 'previous_path' => (string) $pkg->receipt_path]);
         }
+        Receipt_Access::protect_directory();
         $receipt_dir = dirname((string) $moved['file']);
         if (!is_file($receipt_dir . '/index.php')) {
             @file_put_contents($receipt_dir . '/index.php', "<?php\n// Silence is golden.\n");
@@ -740,7 +739,7 @@ final class Packages
             return '';
         }
 
-        return trailingslashit(wp_upload_dir()['baseurl']) . ltrim((string) $pkg->receipt_path, '/');
+        return Receipt_Access::url('package', (int) $pkg->id);
     }
 
     private function notify_admin(string $subject, int $package_id): void
