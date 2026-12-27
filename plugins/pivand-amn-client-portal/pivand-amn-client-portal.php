@@ -2,7 +2,7 @@
 /**
  * Plugin Name: پیوند امن — پنل مراجعان
  * Description: بازطراحی کامل و ماژولار پنل مراجعان OTP، نوبت‌دهی + زرین‌پال، پیام‌ها، نظرسنجی، لید مگنت و اتصال فیلتر-محور به افزونه‌ی آزمون‌ها (psy-quiz-enterprise). جایگزین کامل «custom-psychology-portal».
- * Version: 1.17.0
+ * Version: 1.18.0
  * Requires at least: 6.6
  * Tested up to: 7.1
  * Author: Hadi Parsaeian
@@ -34,7 +34,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('ZDP_VERSION', '1.17.0');
+define('ZDP_VERSION', '1.18.0');
 
 /**
  * تاریخ میلادی محلی سایت، مصون از فیلتر Persian Calendar (پنل مراجع).
@@ -91,12 +91,15 @@ add_action('plugins_loaded', static function (): void {
 
 // ── ربات بله (۱.۱۶.۰): لایه‌ی کانال روی همین هسته‌ی رزرو، بدون افزونه‌ی جدا ──
 // فقط وقتی کار می‌کند که در «تنظیمات ← ربات بله پیوند امن» فعال و Webhook ثبت شود.
-define('PAM_MSG_DB_VERSION', '1');
+define('PAM_MSG_DB_VERSION', '2'); // 2 = ۱.۱۸.۰، جدول افزایشی pam_wallet_payments
 require_once ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-store.php';
 require_once ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-bale-api.php';
 require_once ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-bot.php';
 require_once ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-webhook.php';
 require_once ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-admin.php';
+require_once ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-wallet.php';
+require_once ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-wallet-store.php';
+require_once ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-wallet-web.php';
 
 add_action('plugins_loaded', static function (): void {
     if (get_option('pam_msg_db_version') !== PAM_MSG_DB_VERSION) {
@@ -104,6 +107,7 @@ add_action('plugins_loaded', static function (): void {
     }
     Pam_Admin::boot();
     Pam_Webhook::boot();
+    Pam_Wallet_Web::boot();
     add_action('zdp_booking_status_changed', ['Pam_Bot', 'on_booking_status_changed'], 20, 3);
 }, 20);
 

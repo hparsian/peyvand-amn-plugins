@@ -745,14 +745,15 @@ final class Booking
                 'cards'        => $cards,
             ], 15 * MINUTE_IN_SECONDS);
 
+            // ۱.۱۸.۰: کیف پول بله (اگر فعال) bale_wallet_url را اضافه می‌کند؛ کارت‌ها دست نمی‌خورند.
             return [
                 'success' => true,
-                'data'    => [
+                'data'    => apply_filters('zdp_manual_payment_response', [
                     'manual_payment' => true,
                     'booking_id'     => $booking_id,
                     'cards'          => $cards,
                     'message'        => 'نوبت شما ثبت شد. لطفاً مبلغ را به یکی از کارت‌های زیر واریز کرده و رسید را برای پشتیبانی ارسال کنید.',
-                ],
+                ], $booking_id, $user_id),
             ];
         }
 

@@ -937,6 +937,8 @@ final class Packages
                                 <?php if (!empty($p->expires_at)) : ?>
                                     <div class="zdp-pkg-meta">اعتبار تا: <?php echo esc_html(Jalali::gregorian_to_jalali_string(get_date_from_gmt((string) $p->expires_at, 'Y-m-d'))); ?></div>
                                 <?php endif; ?>
+                            <?php elseif ($p->status === self::STATUS_PENDING_RECEIPT && str_starts_with((string) $p->authority, 'BW:')) : ?>
+                                <p class="zdp-pkg-receipt-ok"><span class="zdp-icon-inline"><?php echo zdp_icon('check', 16); ?></span> مبلغ <strong><?php echo esc_html(Booking::format_price($p->amount)); ?> تومان</strong> با کیف پول بله پرداخت شد و در انتظار تأیید پذیرش است. بعد از تأیید، جلسات بسته فعال می‌شود.</p>
                             <?php elseif ($p->status === self::STATUS_PENDING_RECEIPT) : ?>
                                 <p>مبلغ <strong><?php echo esc_html(Booking::format_price($p->amount)); ?> تومان</strong> را به یکی از کارت‌های زیر واریز کرده و تصویر رسید را آپلود کنید. بعد از تایید ادمین، جلسات بسته فعال می‌شود.</p>
                                 <?php if (!empty($cards)) : ?>
@@ -949,6 +951,7 @@ final class Packages
                                         <?php endforeach; ?>
                                     </ul>
                                 <?php endif; ?>
+                                <?php do_action('zdp_package_pending_payment_extra', $p, $user_id); ?>
                                 <?php if (!empty($p->receipt_path)) : ?>
                                     <p class="zdp-pkg-receipt-ok"><span class="zdp-icon-inline"><?php echo zdp_icon('check', 16); ?></span> رسید ارسال شد و در انتظار بررسی است. <a href="<?php echo esc_url(self::receipt_url($p)); ?>" target="_blank" rel="noopener noreferrer">مشاهده‌ی رسید</a></p>
                                 <?php endif; ?>
