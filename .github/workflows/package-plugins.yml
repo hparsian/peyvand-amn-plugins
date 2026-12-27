@@ -93,6 +93,7 @@ jobs:
         with:
           php-version: '8.1'
           coverage: none
+          extensions: mbstring, pdo_sqlite
 
       - name: Lint PHP files (php -l)
         run: |
@@ -107,6 +108,7 @@ jobs:
           php tests/intimacy-e2e.php
           php tests/gregorian-dates.php
           php tests/gregorian-dates.php --no-core
+          php tests/packages-tests.php
 
       - name: Build missing plugin zips in dist/
         run: |

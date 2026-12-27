@@ -7,7 +7,7 @@ if (!defined('WP_UNINSTALL_PLUGIN')) {
 global $wpdb;
 
 // جداول اختصاصی
-foreach (['bookings', 'messages', 'surveys', 'leads', 'intake'] as $t) {
+foreach (['bookings', 'messages', 'surveys', 'leads', 'intake', 'packages', 'package_ledger'] as $t) {
     $wpdb->query("DROP TABLE IF EXISTS {$wpdb->prefix}zdp_{$t}");
 }
 
@@ -48,6 +48,12 @@ $options = [
     'zdp_appointment_reminder_hours_before',
     'zdp_sms_reminder_body_id',
     'zdp_audit_log',
+    'zdp_pkg_enabled',
+    'zdp_pkg_offers',
+    'zdp_pkg_expiry_days',
+    'zdp_pkg_scope',
+    'zdp_pkg_transferable',
+    'zdp_pkg_refund_hours',
 ];
 foreach ($options as $option) {
     delete_option($option);
@@ -68,7 +74,7 @@ $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '\_transient\_
 // این رویداد برای همیشه در جدول کرون وردپرس باقی می‌ماند و هر ساعت بدون
 // اینکه هیچ کلاسی برای پردازشش لود شود، فقط به‌عنوان یک ورودی یتیم اجرا/رد
 // می‌شد.
-foreach (['zdp_lead_followup_event', 'zdp_appointment_reminder_event'] as $hook) {
+foreach (['zdp_lead_followup_event', 'zdp_appointment_reminder_event', 'zdp_expire_stale_pending_packages'] as $hook) {
     $timestamp = wp_next_scheduled($hook);
     if ($timestamp) {
         wp_unschedule_event($timestamp, $hook);

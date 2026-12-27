@@ -21,6 +21,7 @@ final class Plugin
     private Login_Service $login_service;
     private Client_Panel $client_panel;
     private Booking $booking;
+    private Packages $packages;
     private Messages $messages;
     private Survey $survey;
     private Intake $intake;
@@ -59,6 +60,12 @@ final class Plugin
     public function booking(): Booking
     {
         return $this->booking;
+    }
+
+    /** دسترسی‌دهندهٔ عمومی بسته‌های جلسات. */
+    public function packages(): Packages
+    {
+        return $this->packages;
     }
 
     /** دسترسی‌دهندهٔ عمومی پیام‌ها برای داشبورد یکپارچه. */
@@ -105,6 +112,8 @@ final class Plugin
         $this->otp_auth     = new OTP_Auth($this->security);
         $this->leads        = new Leads();
         $this->booking      = new Booking($this->security, $this->leads);
+        // بسته‌های جلسات: فقط از طریق فیلتر/اکشن به Booking وصل است.
+        $this->packages     = new Packages($this->security, $this->booking);
         $this->messages     = new Messages($this->security);
         $this->survey       = new Survey($this->security);
         $this->intake       = new Intake($this->security);
@@ -116,6 +125,11 @@ final class Plugin
         // خطاهای JS پنل مراجعین را مستقیم به همان audit_log() موجود (تب «لاگ
         // امنیتی» در پیشخوان) می‌فرستد؛ نیازی به صفحه/جدول جدید نیست.
         $this->client_error_log = new Client_Error_Log($this->security);
+
+        // ثبت جدول‌های تازه در رجیستری مرکزی هسته (فقط نمایش/مستندسازی).
+        if (class_exists('Pas_Core_Table_Registry')) {
+            \Pas_Core_Table_Registry::register('پنل مراجعان — بسته‌های جلسات (client-portal 1.15+)', 'zdp_', ['zdp_packages', 'zdp_package_ledger']);
+        }
 
         add_action('init', [$this, 'block_wp_admin_for_clients']);
         add_filter('show_admin_bar', [$this, 'hide_admin_bar_for_clients']);

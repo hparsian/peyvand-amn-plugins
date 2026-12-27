@@ -129,7 +129,7 @@ final class Admin
             <?php endif; ?>
 
             <h2 class="nav-tab-wrapper">
-                <?php foreach (['bookings' => 'نوبت‌ها', 'messages' => 'پیام‌ها', 'surveys' => 'نظرسنجی', 'intake' => 'فرم‌های ارزیابی مراجع', 'leads' => 'لیدها', 'services' => 'خدمات و پرداخت', 'security_log' => 'لاگ امنیتی', 'legacy_cleanup' => 'پاک‌سازی جداول قدیمی', 'settings' => 'تنظیمات'] as $key => $label) : ?>
+                <?php foreach (['bookings' => 'نوبت‌ها', 'messages' => 'پیام‌ها', 'surveys' => 'نظرسنجی', 'intake' => 'فرم‌های ارزیابی مراجع', 'leads' => 'لیدها', 'packages' => 'بسته‌های جلسات', 'services' => 'خدمات و پرداخت', 'security_log' => 'لاگ امنیتی', 'legacy_cleanup' => 'پاک‌سازی جداول قدیمی', 'settings' => 'تنظیمات'] as $key => $label) : ?>
                     <a href="<?php echo esc_url(admin_url('admin.php?page=zdp-admin&tab=' . $key)); ?>" class="nav-tab <?php echo $tab === $key ? 'nav-tab-active' : ''; ?>"><?php echo esc_html($label); ?></a>
                 <?php endforeach; ?>
             </h2>
@@ -153,6 +153,7 @@ final class Admin
                 'intake'         => $this->intake->render_admin_tab(),
                 'leads'          => $this->render_leads_tab(),
                 'services'       => $this->render_services_tab(),
+                'packages'       => do_action('zdp_admin_render_packages_tab'),
                 'security_log'   => $this->render_security_log_tab(),
                 'legacy_cleanup' => $this->render_legacy_cleanup_tab(),
                 'settings'       => $this->render_settings_tab(),

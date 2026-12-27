@@ -245,6 +245,7 @@
             // خارج می‌شد)، پس جدول داخل پنل هیچ‌وقت واقعاً wire نمی‌شد. باید
             // اینجا هم دوباره صدا زده شود.
             initBookingWidget();
+            initPackageReceipts();
         });
     }
 
@@ -1366,6 +1367,7 @@
             if (widget.getAttribute('data-zdp-bw-bound') === '1') return;
             widget.setAttribute('data-zdp-bw-bound', '1');
             initSingleBookingWidget(widget);
+            initPaymentMode(widget);
         });
     }
 
@@ -1660,6 +1662,13 @@
                 loadingEl.innerHTML = '';
                 lastGrid = res.data;
 
+                // ۱.۱۵.۰: اعتبار بسته (credits) و وضعیت لاگین برای initPaymentMode.
+                widget.zdpCredits  = res.data.credits || {};
+                widget.zdpLoggedIn = !!res.data.logged_in;
+                try {
+                    widget.dispatchEvent(new CustomEvent('zdp:grid-loaded'));
+                } catch (evErr) { /* مرورگر خیلی قدیمی: گزینه‌ی اعتبار نمایش داده نمی‌شود */ }
+
                 // فقط یک‌بار (اولین پاسخ) اعمال می‌شود؛ خودِ res.data.logged_in
                 // از سرور و بدون کش می‌آید، پس منبع درستی برای تشخیص واقعی
                 // وضعیت لاگین است (برخلاف HTML اولیه‌ی این ویجت که ممکن است
@@ -1718,6 +1727,8 @@
                     booking_date: selected.date,
                     booking_time: selected.time,
                     full_name: fullNameInput.value.trim(),
+                    // ۱.۱۵.۰: «استفاده از اعتبار بسته» (initPaymentMode).
+                    use_credit: widget.getAttribute('data-paymode') === 'credit' ? '1' : '0',
                 }).then(function (res) {
                     bookBtn.disabled = false;
 
@@ -1767,6 +1778,188 @@
                 window.location.href = url;
             });
         }
+    }
+
+
+    // ---------------------------------------------------------------
+    // ۱.۱۵.۰ — بسته‌های جلسات: انتخاب «نحوه‌ی پرداخت» داخل ویجت رزرو
+    // (تک‌جلسه / خرید بسته / استفاده از اعتبار بسته). HTML این بخش از
+    // Packages::render_widget_payment_options می‌آید و داده‌ی شخصی ندارد؛
+    // اعتبار کاربر از پاسخ بدون‌کش booking-grid (widget.zdpCredits) خوانده
+    // می‌شود. حالت «خرید بسته» با کلاس zdp-bw--mode-package جدول ساعت‌ها را
+    // پنهان می‌کند (CSS)، چون خرید بسته به انتخاب ساعت نیاز ندارد.
+    // ---------------------------------------------------------------
+    var PKG_INTENT_KEY = 'zdp_pkg_intent';
+
+    function faNum(n) {
+        return String(n).replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; });
+    }
+
+    function formatToman(n) {
+        var s = String(Math.round(Number(n) || 0));
+        return s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    }
+
+    function initPaymentMode(widget) {
+        var box = widget.querySelector('.zdp-bw-paymode');
+        if (!box || box.getAttribute('data-bound') === '1') return;
+        box.setAttribute('data-bound', '1');
+
+        var prices = {};
+        try { prices = JSON.parse(box.getAttribute('data-prices') || '{}') || {}; } catch (e) { prices = {}; }
+
+        var serviceSelect = widget.querySelector('#zdp-bw-service');
+        var creditOpt     = box.querySelector('.zdp-bw-paymode-opt--credit');
+        var creditLeft    = box.querySelector('.zdp-bw-credit-left');
+        var offersBox     = box.querySelector('.zdp-bw-pkg-offers');
+        var buyBtn        = box.querySelector('.zdp-bw-pkg-buy');
+        var buyResult     = box.querySelector('.zdp-bw-pkg-result');
+        var modeRadios    = Array.prototype.slice.call(box.querySelectorAll('.zdp-bw-paymode-options input[type="radio"]'));
+        var offerRadios   = Array.prototype.slice.call(box.querySelectorAll('.zdp-bw-pkg-offers input[type="radio"]'));
+        var userPicked    = false;
+
+        function serviceId() { return serviceSelect ? serviceSelect.value : ''; }
+
+        function currentMode() {
+            var r = modeRadios.filter(function (x) { return x.checked; })[0];
+            return r ? r.value : 'single';
+        }
+
+        function setMode(mode) {
+            modeRadios.forEach(function (r) { r.checked = (r.value === mode); });
+            applyMode();
+        }
+
+        function applyMode() {
+            var mode = currentMode();
+            widget.setAttribute('data-paymode', mode);
+            widget.classList.toggle('zdp-bw--mode-package', mode === 'package');
+            if (offersBox) offersBox.hidden = (mode !== 'package');
+            var bookBtnLabel = widget.querySelector('#zdp-bw-book-loggedin .zdp-btn-label');
+            if (bookBtnLabel) {
+                bookBtnLabel.textContent = mode === 'credit' ? 'ثبت نوبت با اعتبار بسته' : 'ثبت نهایی نوبت';
+            }
+        }
+
+        function renderPrices() {
+            var sp = prices[serviceId()] || {};
+            Array.prototype.slice.call(box.querySelectorAll('.zdp-pkg-offer-price')).forEach(function (el) {
+                var amount = sp[el.getAttribute('data-total')];
+                el.textContent = amount ? (formatToman(amount) + ' تومان') : '';
+            });
+            var anyPrice = Object.keys(sp).length > 0;
+            if (buyBtn) buyBtn.disabled = !anyPrice;
+        }
+
+        function renderCredit() {
+            var credits = widget.zdpCredits || {};
+            var left = parseInt(credits[serviceId()] || 0, 10);
+            if (creditOpt) creditOpt.hidden = !(left > 0);
+            if (creditLeft) creditLeft.textContent = left > 0 ? ('(' + faNum(left) + ' جلسه باقی‌مانده)') : '';
+            if (left > 0 && !userPicked && currentMode() === 'single') {
+                setMode('credit');
+            } else if (!(left > 0) && currentMode() === 'credit') {
+                setMode('single');
+            }
+        }
+
+        modeRadios.forEach(function (r) {
+            r.addEventListener('change', function () { userPicked = true; applyMode(); });
+        });
+        if (serviceSelect) {
+            serviceSelect.addEventListener('change', function () { renderPrices(); renderCredit(); });
+        }
+        widget.addEventListener('zdp:grid-loaded', function () { renderCredit(); maybeApplyIntent(); });
+
+        function selectedOffer() {
+            var r = offerRadios.filter(function (x) { return x.checked; })[0];
+            return r ? r.value : '';
+        }
+
+        // خریدی که از صفحه‌ی عمومی (مهمان) شروع شده و بعد از ورود OTP باید ادامه پیدا کند.
+        function maybeApplyIntent() {
+            if (!widget.zdpLoggedIn) return;
+            var raw = null;
+            try { raw = window.sessionStorage.getItem(PKG_INTENT_KEY); } catch (e) { raw = null; }
+            if (!raw) return;
+            try { window.sessionStorage.removeItem(PKG_INTENT_KEY); } catch (e) { /* noop */ }
+            var intent = null;
+            try { intent = JSON.parse(raw); } catch (e) { intent = null; }
+            if (!intent) return;
+            if (serviceSelect && intent.service_id && serviceSelect.querySelector('option[value="' + String(intent.service_id).replace(/"/g, '') + '"]')) {
+                if (serviceSelect.value !== intent.service_id) {
+                    serviceSelect.value = intent.service_id;
+                    serviceSelect.dispatchEvent(new Event('change'));
+                }
+            }
+            offerRadios.forEach(function (r) { r.checked = (String(r.value) === String(intent.total)); });
+            userPicked = true;
+            setMode('package');
+            renderPrices();
+            if (box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        if (buyBtn) {
+            buyBtn.addEventListener('click', function () {
+                var total = selectedOffer();
+                if (!total || !serviceId()) {
+                    setMessage(buyResult, 'لطفاً خدمت و بسته را انتخاب کنید.', true);
+                    return;
+                }
+                if (!widget.zdpLoggedIn) {
+                    try {
+                        window.sessionStorage.setItem(PKG_INTENT_KEY, JSON.stringify({ service_id: serviceId(), total: total }));
+                    } catch (e) { /* noop */ }
+                    window.location.href = (window.ZDP && window.ZDP.panel_url) || '/panel/';
+                    return;
+                }
+                buyBtn.disabled = true;
+                setMessage(buyResult, 'در حال ثبت...', false);
+                post('zdp_buy_package', { service_id: serviceId(), offer_total: total }).then(function (res) {
+                    buyBtn.disabled = false;
+                    var msg = (res.data && res.data.message) || (res.success ? '' : 'خطا در ثبت بسته.');
+                    setMessage(buyResult, msg, !res.success);
+                    if (res.success && res.data && res.data.redirect) {
+                        window.location.href = res.data.redirect;
+                    }
+                });
+            });
+        }
+
+        applyMode();
+        renderPrices();
+    }
+
+    // آپلود رسید کارت‌به‌کارت بسته (بخش «بسته‌های من»).
+    function initPackageReceipts() {
+        if (window.location.hash === '#zdp-packages') {
+            var pkgSection = document.getElementById('zdp-packages');
+            if (pkgSection && pkgSection.scrollIntoView) pkgSection.scrollIntoView({ block: 'start' });
+        }
+        Array.prototype.slice.call(document.querySelectorAll('.zdp-pkg-receipt-form')).forEach(function (form) {
+            if (form.getAttribute('data-bound') === '1') return;
+            form.setAttribute('data-bound', '1');
+            var fileInput = form.querySelector('input[type="file"]');
+            var resultEl  = form.querySelector('.zdp-pkg-receipt-result');
+            var btn       = form.querySelector('button[type="submit"]');
+            form.addEventListener('submit', function (e) {
+                e.preventDefault();
+                if (!fileInput || !fileInput.files || !fileInput.files[0]) {
+                    setMessage(resultEl, 'لطفاً ابتدا تصویر رسید را انتخاب کنید.', true);
+                    return;
+                }
+                if (btn) btn.disabled = true;
+                setMessage(resultEl, 'در حال آپلود...', false);
+                post('zdp_upload_package_receipt', {
+                    package_id: form.getAttribute('data-package-id') || '',
+                    receipt: fileInput.files[0],
+                }).then(function (res) {
+                    if (btn) btn.disabled = false;
+                    setMessage(resultEl, (res.data && res.data.message) || '', !res.success);
+                    if (res.success) loadPanelApp();
+                });
+            });
+        });
     }
 
     // --- گزارش خطاهای JS به «لاگ امنیتی» پیشخوان ---------------------------

@@ -2809,3 +2809,125 @@ td.zdp-bw-empty-row {
     .zdp-brand-loader__mark, .zdp-brand-loader__mark::after, .zdp-brand-loader__bar i { animation: none; }
     .zdp-brand-loader__bar i { right: 30%; }
 }
+
+/* ==========================================================================
+   1.15.0 — بسته‌های جلسات (طرح همدلی): «نحوه‌ی پرداخت» در ویجت رزرو و بخش
+   «بسته‌های من» در پنل. RTL، موبایل‌اول، فقط با کلاس‌های تازه‌ی zdp-bw-paymode
+   / zdp-pkg-* تا هیچ استایل موجودی تغییر نکند.
+   ========================================================================== */
+.zdp-bw-paymode {
+    margin: 12px 0 14px;
+    padding: 12px;
+    border: 1px solid var(--zdp-border-soft, #e6e0d4);
+    border-radius: var(--zdp-radius-sm, 10px);
+    background: var(--zdp-surface, #fffdf8);
+}
+.zdp-bw-paymode-label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: 700;
+    color: var(--zdp-ink, #1f2a2a);
+}
+.zdp-bw-paymode-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px;
+}
+.zdp-bw-paymode-opt {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1px solid var(--zdp-border, #d9d2c3);
+    border-radius: var(--zdp-radius-sm, 10px);
+    background: var(--zdp-white, #fff);
+    cursor: pointer;
+    line-height: 1.6;
+}
+.zdp-bw-paymode-opt[hidden] { display: none; }
+.zdp-bw-paymode-opt input { margin: 0; flex: 0 0 auto; }
+.zdp-bw-paymode-opt:has(input:checked) {
+    border-color: var(--zdp-teal, #2f7d74);
+    background: var(--zdp-teal-bg, #eef6f4);
+}
+.zdp-bw-paymode-opt small { color: var(--zdp-teal-dark, #1f5e57); font-weight: 600; }
+.zdp-bw-pkg-offers { margin-top: 10px; }
+.zdp-bw-pkg-offers[hidden] { display: none; }
+.zdp-pkg-offer {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding: 10px;
+    border: 1px solid var(--zdp-border, #d9d2c3);
+    border-radius: var(--zdp-radius-sm, 10px);
+    background: var(--zdp-white, #fff);
+    cursor: pointer;
+}
+.zdp-pkg-offer:has(input:checked) {
+    border-color: var(--zdp-teal, #2f7d74);
+    box-shadow: var(--zdp-shadow-sm, 0 1px 3px rgba(0, 0, 0, .06));
+}
+.zdp-pkg-offer input { margin-top: 5px; }
+.zdp-pkg-offer-body { display: flex; flex-direction: column; gap: 2px; }
+.zdp-pkg-offer-price {
+    color: var(--zdp-teal-dark, #1f5e57);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.zdp-pkg-offer-note {
+    margin: 4px 0 10px;
+    font-size: .88em;
+    color: var(--zdp-mid, #5b6464);
+    line-height: 1.8;
+}
+.zdp-bw-pkg-buy { width: 100%; }
+/* حالت «خرید بسته»: انتخاب ساعت لازم نیست. */
+.zdp-booking-widget.zdp-bw--mode-package .zdp-bw-legend,
+.zdp-booking-widget.zdp-bw--mode-package .zdp-bw-quickfilters,
+.zdp-booking-widget.zdp-bw--mode-package .zdp-bw-grid-wrap,
+.zdp-booking-widget.zdp-bw--mode-package .zdp-bw-confirm { display: none !important; }
+
+.zdp-packages { margin-top: 16px; }
+.zdp-pkg-empty { color: var(--zdp-mid, #5b6464); line-height: 1.9; margin: 0; }
+.zdp-pkg-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.zdp-pkg-item {
+    padding: 12px;
+    border: 1px solid var(--zdp-border-soft, #e6e0d4);
+    border-radius: var(--zdp-radius-sm, 10px);
+    background: var(--zdp-white, #fff);
+}
+.zdp-pkg-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.zdp-pkg-meta { margin-top: 4px; font-size: .9em; color: var(--zdp-mid, #5b6464); line-height: 1.8; }
+.zdp-pkg-count {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+    font-variant-numeric: tabular-nums;
+}
+.zdp-pkg-count b { color: var(--zdp-teal-dark, #1f5e57); font-size: 1.15em; }
+.zdp-pkg-bar {
+    height: 8px;
+    margin-top: 6px;
+    border-radius: 999px;
+    background: var(--zdp-teal-light, #d8ebe7);
+    overflow: hidden;
+}
+.zdp-pkg-bar i { display: block; height: 100%; background: var(--zdp-teal, #2f7d74); border-radius: inherit; }
+.zdp-pkg-receipt-form { display: grid; gap: 8px; margin-top: 8px; }
+.zdp-pkg-receipt-form label { display: grid; gap: 6px; }
+.zdp-pkg-receipt-ok { margin: 6px 0; }
+.zdp-pkg-flash { margin: 0 0 10px; }
+@media (max-width: 480px) {
+    .zdp-bw-paymode-options { grid-template-columns: 1fr; }
+    .zdp-pkg-count { font-size: .95em; }
+}

@@ -123,6 +123,52 @@ final class Installer
             KEY phone (phone)
         ) $charset_collate;");
 
+        // 1.0.7: بسته‌های جلسات (طرح همدلی) و دفتر اعتبار. فقط جدول‌های تازه
+        // ساخته می‌شوند؛ جدول نوبت‌ها و داده‌های موجود دست نمی‌خورند.
+        $packages = self::table('packages');
+        dbDelta("CREATE TABLE $packages (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            user_id bigint(20) unsigned NOT NULL,
+            service_id varchar(100) NOT NULL DEFAULT '',
+            service_name varchar(255) NOT NULL DEFAULT '',
+            sessions_total int(11) NOT NULL DEFAULT 0,
+            sessions_free int(11) NOT NULL DEFAULT 0,
+            sessions_bonus int(11) NOT NULL DEFAULT 0,
+            sessions_used int(11) NOT NULL DEFAULT 0,
+            unit_price bigint(20) unsigned NOT NULL DEFAULT 0,
+            amount bigint(20) unsigned NOT NULL DEFAULT 0,
+            status varchar(30) NOT NULL DEFAULT 'pending_payment',
+            payment_method varchar(20) NOT NULL DEFAULT '',
+            authority varchar(100) NOT NULL DEFAULT '',
+            ref_id varchar(100) NOT NULL DEFAULT '',
+            receipt_path varchar(255) NOT NULL DEFAULT '',
+            receipt_uploaded_at datetime NULL DEFAULT NULL,
+            admin_note text NULL,
+            created_at datetime NOT NULL DEFAULT '1970-01-01 00:00:00',
+            activated_at datetime NULL DEFAULT NULL,
+            expires_at datetime NULL DEFAULT NULL,
+            updated_at datetime NULL DEFAULT NULL,
+            PRIMARY KEY  (id),
+            KEY user_id (user_id),
+            KEY status (status)
+        ) $charset_collate;");
+
+        $ledger = self::table('package_ledger');
+        dbDelta("CREATE TABLE $ledger (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            package_id bigint(20) unsigned NOT NULL,
+            user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            booking_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            delta int(11) NOT NULL DEFAULT 0,
+            reason varchar(40) NOT NULL DEFAULT '',
+            note varchar(255) NOT NULL DEFAULT '',
+            actor_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            created_at datetime NOT NULL DEFAULT '1970-01-01 00:00:00',
+            PRIMARY KEY  (id),
+            KEY package_id (package_id),
+            KEY booking_id (booking_id)
+        ) $charset_collate;");
+
         update_option('zdp_db_version', ZDP_DB_VERSION);
         Security::register_capability();
     }

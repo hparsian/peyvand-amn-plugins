@@ -714,6 +714,11 @@ final class Client_Panel
                 ?>
             <?php endif; ?>
         </div>
+        <?php
+        // بخش «بسته‌های من» (Packages::render_panel_section) — از طریق فیلتر
+        // تا Client_Panel به کلاس بسته‌ها وابستگی مستقیم نداشته باشد.
+        echo apply_filters('zdp_panel_packages_section', '', $user_id); // phpcs:ignore WordPress.Security.EscapeOutput -- خروجی داخل خودِ فیلتر escape شده است.
+        ?>
         <h3 class="zdp-section-title">نوبت‌های من</h3>
         <?php if (empty($bookings)) : ?>
             <div class="zdp-empty-state">
