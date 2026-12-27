@@ -1855,6 +1855,8 @@
             var credits = widget.zdpCredits || {};
             var left = parseInt(credits[serviceId()] || 0, 10);
             if (creditOpt) creditOpt.hidden = !(left > 0);
+            // ۱.۱۶.۱: فروش بسته خاموش → کل بخش فقط وقتی دیده شود که مراجع اعتبار دارد.
+            if (box.getAttribute('data-credit-only') === '1') box.hidden = !(left > 0);
             if (creditLeft) creditLeft.textContent = left > 0 ? ('(' + faNum(left) + ' جلسه باقی‌مانده)') : '';
             if (left > 0 && !userPicked && currentMode() === 'single') {
                 setMode('credit');

@@ -83,7 +83,7 @@ final class Admin
         // (به‌ازای هر کاربر) تا بعد از ریدایرکت هم قابل نمایش باشد؛ بدون آن
         // فقط یک پیام کلی باقی می‌ماند.
         $flash = '';
-        if (in_array($notice, ['manual_booking_failed', 'booking_update_invalid'], true)) {
+        if (in_array($notice, ['manual_booking_failed', 'booking_update_invalid', 'booking_status_refused'], true)) {
             $flash = $this->take_flash_notice();
         }
         ?>
@@ -97,6 +97,8 @@ final class Admin
                 <div class="notice notice-success is-dismissible"><p>نوبت با موفقیت ثبت شد.</p></div>
             <?php elseif ($notice === 'manual_booking_failed') : ?>
                 <div class="notice notice-error is-dismissible"><p><?php echo esc_html($flash !== '' ? $flash : 'ثبت نوبت ناموفق بود — لطفاً فیلدها (به‌خصوص شماره موبایل و تاریخ) را بررسی کنید.'); ?></p></div>
+            <?php elseif ($notice === 'booking_status_refused') : ?>
+                <div class="notice notice-error is-dismissible"><p><?php echo esc_html($flash !== '' ? $flash : 'تغییر وضعیت نوبت انجام نشد.'); ?></p></div>
             <?php elseif ($notice === 'booking_updated') : ?>
                 <div class="notice notice-success is-dismissible"><p>نوبت به‌روزرسانی شد.</p></div>
             <?php elseif ($notice === 'booking_update_invalid') : ?>
@@ -434,7 +436,11 @@ final class Admin
         // اضافه شد.
         $status = sanitize_text_field(wp_unslash($_POST['status'] ?? ''));
         if ($booking_id && $status !== '' && in_array($status, self::ALL_BOOKING_STATUSES, true)) {
-            $this->booking->update_status($booking_id, $status);
+            if (!$this->booking->update_status($booking_id, $status) && $this->booking->last_status_error() !== '') {
+                $this->set_flash_notice($this->booking->last_status_error());
+                wp_safe_redirect(admin_url('admin.php?page=zdp-admin&tab=bookings&zdp_notice=booking_status_refused'));
+                exit;
+            }
         }
 
         wp_safe_redirect(admin_url('admin.php?page=zdp-admin&tab=bookings'));
@@ -513,8 +519,11 @@ final class Admin
             // تولید کد پیگیری دستی + پیامک تاییدیه (وقتی وضعیت به «تایید شده»
             // تغییر می‌کند) دوباره‌نویسی نشود.
             $status = sanitize_text_field(wp_unslash($_POST['status'] ?? ''));
+            $status_error = '';
             if ($status !== '' && in_array($status, self::ALL_BOOKING_STATUSES, true)) {
-                $this->booking->update_status($booking_id, $status);
+                if (!$this->booking->update_status($booking_id, $status)) {
+                    $status_error = $this->booking->last_status_error();
+                }
             }
 
             $jalali_date = normalize_digits(sanitize_text_field(wp_unslash($_POST['booking_date_jalali'] ?? '')));
@@ -545,6 +554,12 @@ final class Admin
             }
 
             $this->booking->update_booking_fields($booking_id, $fields);
+
+            if ($status_error !== '') {
+                $this->set_flash_notice($status_error . ' بقیه‌ی فیلدها ذخیره شد.');
+                wp_safe_redirect(admin_url('admin.php?page=zdp-admin&tab=bookings&zdp_notice=booking_status_refused'));
+                exit;
+            }
 
             if ($invalid !== []) {
                 $this->set_flash_notice(implode('؛ ', $invalid) . '. تاریخ و ساعت نوبت تغییر نکرد؛ بقیهٔ فیلدها ذخیره شد.');

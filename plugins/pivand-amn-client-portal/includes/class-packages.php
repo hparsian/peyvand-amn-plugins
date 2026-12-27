@@ -72,6 +72,8 @@ final class Packages
         add_action('zdp_package_credit_restore', [$this, 'action_restore_credit'], 10, 3);
         add_filter('zdp_booking_grid_extra', [$this, 'filter_grid_extra'], 10, 2);
         add_filter('zdp_booking_widget_payment_options', [$this, 'render_widget_payment_options'], 10, 2);
+        add_filter('zdp_booking_status_change_error', [$this, 'filter_status_change_error'], 10, 4);
+        add_action('zdp_booking_status_change_failed', [$this, 'on_status_change_failed'], 10, 3);
         add_action('zdp_booking_status_changed', [$this, 'on_booking_status_changed'], 10, 3);
         add_action('zdp_booking_deleted', [$this, 'on_booking_deleted'], 10, 1);
         add_filter('zdp_panel_packages_section', [$this, 'render_panel_section'], 10, 2);
@@ -426,6 +428,7 @@ final class Packages
         }
 
         if ($was_inactive && !$now_inactive) {
+            unset($this->preconsumed[$booking_id]); // کسر قبلاً در filter_status_change_error انجام شد
             foreach ($credit as $pid => $net) {
                 if ($net < 0) {
                     continue; // هنوز کسر شده است
@@ -436,6 +439,54 @@ final class Packages
                 }
             }
         }
+    }
+
+    /** نوبت‌هایی که اعتبارشان در همین درخواست پیش از نوشتن وضعیت کسر شد. */
+    private array $preconsumed = [];
+
+    /**
+     * ۱.۱۶.۱ (رفع باگ P1 بازبینی Codex روی ۱.۱۵.۰): برگرداندن نوبتِ لغوشده‌ای
+     * که جلسه‌اش به بسته برگشته بود، قبلاً حتی وقتی بسته تمام/منقضی/لغو شده
+     * بود موفق می‌شد و نوبت بدون کسر اعتبار دوباره فعال می‌شد (فقط یک لاگ
+     * «uncancel_failed» می‌ماند). حالا کسر پیش از نوشتن وضعیت و به‌صورت اتمیک
+     * انجام می‌شود؛ اگر ممکن نباشد تغییر وضعیت رد می‌شود.
+     *
+     * @param string $error خطای فیلترهای قبلی
+     */
+    public function filter_status_change_error($error, int $booking_id, string $old_status, string $new_status): string
+    {
+        $error = (string) $error;
+        if ($error !== '') {
+            return $error;
+        }
+        $was_inactive = in_array($old_status, self::INACTIVE_BOOKING_STATUSES, true);
+        $now_inactive = in_array($new_status, self::INACTIVE_BOOKING_STATUSES, true);
+        if (!$was_inactive || $now_inactive) {
+            return '';
+        }
+        $credit = $this->booking_credit($booking_id);
+        foreach ($credit as $pid => $net) {
+            if ($net < 0) {
+                continue; // لغو دیرهنگام بود؛ جلسه هنوز کسر شده است
+            }
+            $pkg = $this->get_package((int) $pid);
+            if (!$pkg || !$this->consume((int) $pid, (int) $pkg->user_id, 'uncancel', $booking_id)) {
+                audit_log('package_credit_uncancel_refused', ['package_id' => (int) $pid, 'booking_id' => $booking_id]);
+                return 'این نوبت با اعتبار بسته ثبت شده بود و بسته دیگر جلسه‌ی قابل‌استفاده ندارد (تمام، منقضی یا لغو شده). ابتدا اعتبار بسته را تنظیم کنید یا نوبت تازه ثبت کنید.';
+            }
+            $this->preconsumed[$booking_id][] = (int) $pid;
+        }
+
+        return '';
+    }
+
+    /** نوشتن وضعیت بعد از کسر پیشین شکست خورد → همان جلسه برگردد. */
+    public function on_status_change_failed(int $booking_id, string $old_status, string $new_status): void
+    {
+        foreach ($this->preconsumed[$booking_id] ?? [] as $pid) {
+            $this->restore((int) $pid, 'uncancel_write_failed', $booking_id);
+        }
+        unset($this->preconsumed[$booking_id]);
     }
 
     /** حذف نوبت (بعد از حذف موفق): همان قانون لغو، اگر نوبت هنوز اعتبار در دست داشت. */
@@ -777,19 +828,21 @@ final class Packages
      */
     public function render_widget_payment_options(string $html, array $services): string
     {
-        if (!self::enabled()) {
-            return $html;
-        }
-        $prices = $this->price_table();
+        // ۱.۱۶.۱ (رفع باگ P2 بازبینی Codex): خاموش‌کردن «فروش بسته» نباید
+        // استفاده از اعتبارِ بسته‌های خریداری‌شده را هم از ویجت حذف کند. گزینه‌ی
+        // «استفاده از اعتبار بسته» همیشه چاپ می‌شود (تا JS از پاسخ بدون‌کش
+        // credits نمایشش دهد)؛ فقط «خرید بسته» به فعال‌بودن فروش وابسته است.
+        $sales  = self::enabled();
+        $prices = $sales ? $this->price_table() : [];
         if (empty($prices)) {
-            return $html;
+            $sales = false;
         }
-        $offers = self::offers();
+        $offers = $sales ? self::offers() : [];
         $uid    = function_exists('wp_unique_id') ? wp_unique_id('zdp-paymode-') : 'zdp-paymode-' . wp_rand(1000, 9999);
 
         ob_start();
         ?>
-        <div class="zdp-bw-paymode" data-prices="<?php echo esc_attr((string) wp_json_encode($prices)); ?>">
+        <div class="zdp-bw-paymode<?php echo $sales ? '' : ' zdp-bw-paymode--credit-only'; ?>" data-prices="<?php echo esc_attr((string) wp_json_encode($prices)); ?>"<?php echo $sales ? '' : ' data-credit-only="1" hidden'; ?>>
             <span class="zdp-bw-paymode-label">نحوه‌ی پرداخت</span>
             <div class="zdp-bw-paymode-options" role="radiogroup" aria-label="نحوه‌ی پرداخت">
                 <label class="zdp-bw-paymode-opt zdp-bw-paymode-opt--credit" hidden>
@@ -800,11 +853,14 @@ final class Packages
                     <input type="radio" name="<?php echo esc_attr($uid); ?>" value="single" checked>
                     <span>پرداخت تک‌جلسه</span>
                 </label>
+                <?php if ($sales) : ?>
                 <label class="zdp-bw-paymode-opt">
                     <input type="radio" name="<?php echo esc_attr($uid); ?>" value="package">
                     <span>خرید بسته با جلسه‌ی هدیه</span>
                 </label>
+                <?php endif; ?>
             </div>
+            <?php if ($sales) : ?>
             <div class="zdp-bw-pkg-offers" hidden>
                 <?php foreach ($offers as $i => $o) : ?>
                     <label class="zdp-pkg-offer">
@@ -822,6 +878,7 @@ final class Packages
                 </button>
                 <p class="zdp-bw-pkg-result" role="status" aria-live="polite"></p>
             </div>
+            <?php endif; ?>
         </div>
         <?php
         return $html . (string) ob_get_clean();

@@ -1502,12 +1502,51 @@ final class Booking
         return $wpdb->get_results($wpdb->prepare($sql, ...$params));
     }
 
-    public function update_status(int $booking_id, string $status): void
+    /** آخرین دلیل رد تغییر وضعیت (برای پیام پیشخوان). */
+    private string $last_status_error = '';
+
+    public function last_status_error(): string
+    {
+        return $this->last_status_error;
+    }
+
+    /**
+     * ۱.۱۶.۱: پیش از نوشتن وضعیت، افزونه‌های هم‌خانواده (Packages) می‌توانند
+     * تغییر را رد کنند — مثلاً برگرداندن نوبتِ لغوشده‌ی اعتباری وقتی بسته دیگر
+     * اعتبار ندارد. فیلتر رشته‌ی خالی (مجاز) یا متن خطا برمی‌گرداند.
+     */
+    private function status_change_vetoed(int $booking_id, string $old_status, string $new_status): bool
+    {
+        $this->last_status_error = '';
+        if ($old_status === $new_status) {
+            return false;
+        }
+        $error = (string) apply_filters('zdp_booking_status_change_error', '', $booking_id, $old_status, $new_status);
+        if ($error === '') {
+            return false;
+        }
+        $this->last_status_error = $error;
+        audit_log('booking_status_change_refused', ['booking_id' => $booking_id, 'from' => $old_status, 'to' => $new_status, 'reason' => $error]);
+
+        return true;
+    }
+
+    /** @return bool false اگر تغییر رد شد یا نوشتن ناموفق بود (دلیل: last_status_error()). */
+    public function update_status(int $booking_id, string $status): bool
     {
         global $wpdb;
         $table      = Installer::table('bookings');
         $old_status = (string) $wpdb->get_var($wpdb->prepare("SELECT status FROM $table WHERE id = %d", $booking_id));
-        $wpdb->update($table, ['status' => $status], ['id' => $booking_id], ['%s'], ['%d']);
+        if ($this->status_change_vetoed($booking_id, $old_status, $status)) {
+            return false;
+        }
+        $written = $wpdb->update($table, ['status' => $status], ['id' => $booking_id], ['%s'], ['%d']);
+        if ($written === false) {
+            // اعتباری که فیلتر بالا برای این تغییر کسر کرده بود برگردد.
+            do_action('zdp_booking_status_change_failed', $booking_id, $old_status, $status);
+            $this->last_status_error = 'ذخیره‌ی وضعیت نوبت ناموفق بود.';
+            return false;
+        }
         audit_log('booking_status_changed_by_admin', ['booking_id' => $booking_id, 'status' => $status]);
 
         // ۱.۱۵.۰: بازگشت/کسر اعتبار بسته هنگام لغو یا برگرداندن لغو (Packages).
@@ -1536,6 +1575,8 @@ final class Booking
                 $this->notify_client_booking_confirmed((int) $booking->user_id, $ref_id);
             }
         }
+
+        return true;
     }
 
     /** کانال‌های مجاز برای «نحوه‌ی رزرو» نوبت‌های ثبت‌شده توسط درمانگر. */
@@ -1693,7 +1734,28 @@ final class Booking
             ? (string) $wpdb->get_var($wpdb->prepare("SELECT status FROM $table WHERE id = %d", $booking_id))
             : '';
 
+        $this->last_status_error = '';
+        if (isset($data['status']) && $this->status_change_vetoed($booking_id, $old_status, (string) $data['status'])) {
+            // ۱.۱۶.۱: وضعیت رد شد؛ بقیه‌ی فیلدها ذخیره می‌شوند.
+            $error = $this->last_status_error;
+            $i     = array_search('status', array_keys($data), true);
+            unset($data['status']);
+            array_splice($format, (int) $i, 1);
+            if (empty($data)) {
+                return false;
+            }
+            $updated = $wpdb->update($table, $data, ['id' => $booking_id], $format, ['%d']);
+            $this->last_status_error = $error;
+            if ($updated !== false) {
+                audit_log('booking_edited_by_therapist', ['booking_id' => $booking_id, 'fields' => array_keys($data)]);
+            }
+            return false;
+        }
+
         $updated = $wpdb->update($table, $data, ['id' => $booking_id], $format, ['%d']);
+        if ($updated === false && isset($data['status'])) {
+            do_action('zdp_booking_status_change_failed', $booking_id, $old_status, (string) $data['status']);
+        }
         if ($updated !== false) {
             audit_log('booking_edited_by_therapist', ['booking_id' => $booking_id, 'fields' => array_keys($data)]);
             if (isset($data['status'])) {

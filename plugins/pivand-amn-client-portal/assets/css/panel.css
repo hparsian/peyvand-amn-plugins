@@ -2845,6 +2845,7 @@ td.zdp-bw-empty-row {
     cursor: pointer;
     line-height: 1.6;
 }
+.zdp-bw-paymode[hidden],
 .zdp-bw-paymode-opt[hidden] { display: none; }
 .zdp-bw-paymode-opt input { margin: 0; flex: 0 0 auto; }
 .zdp-bw-paymode-opt:has(input:checked) {

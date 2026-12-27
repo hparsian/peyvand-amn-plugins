@@ -62,6 +62,7 @@ namespace {
     function update_user_meta($u, $k, $v) { $GLOBALS['__meta'][$u][$k] = $v; return true; }
     function get_user_meta($u, $k, $s = false) { return $GLOBALS['__meta'][$u][$k] ?? ''; }
     function sanitize_text_field($s) { return trim((string) $s); }
+    function sanitize_textarea_field($s) { return trim((string) $s); }
     function sanitize_key($s) { return strtolower(preg_replace('/[^a-z0-9_\-]/i', '', (string) $s)); }
     function wp_unslash($s) { return $s; }
     function esc_html($s) { return htmlspecialchars((string) $s, ENT_QUOTES); }
@@ -319,12 +320,67 @@ namespace {
         check('price_cap lets cheaper service use credit', ($credits['svc_ind_onl'] ?? 0) === 3 && !isset($credits['svc_joint_inp']));
         update_option('zdp_pkg_scope', 'service');
 
-        // گزینه‌ها در ویجت: خاموش → خروجی خالی.
-        check('widget options render when enabled', str_contains($packages->render_widget_payment_options('', []), 'zdp-bw-paymode'));
+        // گزینه‌ها در ویجت.
+        $w_on = $packages->render_widget_payment_options('', []);
+        check('widget options render when enabled', str_contains($w_on, 'zdp-bw-paymode') && str_contains($w_on, 'value="package"') && str_contains($w_on, 'value="credit"'));
+        // ۱.۱۶.۱ (P2): فروش بسته خاموش → «خرید بسته» نه، ولی «استفاده از اعتبار» بماند.
         update_option('zdp_pkg_enabled', 0);
-        check('widget options hidden when disabled', $packages->render_widget_payment_options('', []) === '');
+        $w_off = $packages->render_widget_payment_options('', []);
+        check('P2: sales off still renders credit option', str_contains($w_off, 'value="credit"') && str_contains($w_off, 'data-credit-only="1"'));
+        check('P2: sales off hides package purchase', !str_contains($w_off, 'value="package"') && !str_contains($w_off, 'zdp-bw-pkg-buy'));
+        $sp = (int) $wpdb->get_var("SELECT sessions_used FROM wp_zdp_packages WHERE id = $pid");
+        $resOff = $booking->create_booking_internal($user, ['service_id' => 'svc_ind_inp', 'booking_date' => $date, 'booking_time' => '18:00', 'full_name' => 'مراجع آزمون', 'use_credit' => true]);
+        check('P2: credit booking still works with sales off', $resOff['success'] && !empty($resOff['data']['credit_used']));
+        $booking->update_status((int) $resOff['data']['booking_id'], 'لغو شده');
+        check('P2: and refunds on timely cancel', (int) $wpdb->get_var("SELECT sessions_used FROM wp_zdp_packages WHERE id = $pid") === $sp);
+        $GLOBALS['__opts'] = array_filter($GLOBALS['__opts'], fn ($k) => !str_starts_with((string) $k, '_t_zdp_rl_'), ARRAY_FILTER_USE_KEY);
         update_option('zdp_pkg_enabled', 1);
         check('panel section renders', str_contains($packages->render_panel_section('', $user), 'بسته‌های من'));
+
+        // ───── ۱.۱۶.۱ (P1): برگرداندن لغو بدون اعتبار نباید موفق شود ─────
+        $rem = fn () => ZoojDarman\ClientPortal\Packages::remaining_of($packages->get_package($pid));
+        $start = $rem();
+        $rx = $booking->create_booking_internal($user, ['service_id' => 'svc_ind_inp', 'booking_date' => $date, 'booking_time' => '17:00', 'full_name' => 'مراجع آزمون', 'use_credit' => true]);
+        $GLOBALS['__opts'] = array_filter($GLOBALS['__opts'], fn ($k) => !str_starts_with((string) $k, '_t_zdp_rl_'), ARRAY_FILTER_USE_KEY);
+        $x = (int) $rx['data']['booking_id'];
+        check('P1 setup: credit booking used one', $rx['success'] && $rem() === $start - 1);
+        check('P1 setup: timely cancel refunds', $booking->update_status($x, 'لغو شده') === true && $rem() === $start);
+
+        // بسته لغو شد → برگرداندن لغو رد می‌شود.
+        $wpdb->query("UPDATE wp_zdp_packages SET status = 'cancelled' WHERE id = $pid");
+        check('P1: un-cancel refused when package cancelled', $booking->update_status($x, 'تایید شده') === false);
+        check('P1: booking stays cancelled', $booking->get_booking($x)->status === 'لغو شده');
+        check('P1: refusal reason given', str_contains($booking->last_status_error(), 'اعتبار بسته'));
+        check('P1: no credit row added on refusal', $packages->booking_credit($x) === [$pid => 0]);
+        $ok = $booking->update_booking_fields($x, ['status' => 'فعال', 'therapist_note' => 'یادداشت آزمون']);
+        $bx = $booking->get_booking($x);
+        check('P1: edit path refuses status but saves other fields', $ok === false && $bx->status === 'لغو شده' && $bx->therapist_note === 'یادداشت آزمون');
+
+        // بسته فعال ولی تمام‌شده → رد.
+        $wpdb->query("UPDATE wp_zdp_packages SET status = 'active', sessions_used = sessions_total + sessions_bonus WHERE id = $pid");
+        check('P1: un-cancel refused when package exhausted', $booking->update_status($x, 'تایید شده') === false && $booking->get_booking($x)->status === 'لغو شده');
+
+        // بسته منقضی → رد.
+        $wpdb->query("UPDATE wp_zdp_packages SET sessions_used = 0, expires_at = " . $wpdb->pdo->quote(gmdate('Y-m-d H:i:s', time() - 60)) . " WHERE id = $pid");
+        check('P1: un-cancel refused when package expired', $booking->update_status($x, 'تایید شده') === false && (int) $wpdb->get_var("SELECT sessions_used FROM wp_zdp_packages WHERE id = $pid") === 0);
+
+        // بسته معتبر → برگرداندن لغو یک‌بار کسر می‌کند.
+        $wpdb->query("UPDATE wp_zdp_packages SET expires_at = " . $wpdb->pdo->quote(gmdate('Y-m-d H:i:s', time() + 86400 * 30)) . " WHERE id = $pid");
+        $before = $rem();
+        check('P1: un-cancel succeeds with credit', $booking->update_status($x, 'تایید شده') === true && $booking->get_booking($x)->status === 'تایید شده');
+        check('P1: exactly one credit consumed', $rem() === $before - 1 && $packages->booking_credit($x) === [$pid => -1]);
+        $booking->update_status($x, 'فعال');
+        check('P1: active→active-like change does not consume again', $rem() === $before - 1);
+
+        // شکست نوشتن بعد از کسر پیشین → بازگشت.
+        $booking->update_status($x, 'لغو شده');
+        $before = $rem();
+        check('P1: pre-consume in filter', $packages->filter_status_change_error('', $x, 'لغو شده', 'فعال') === '' && $rem() === $before - 1);
+        $packages->on_status_change_failed($x, 'لغو شده', 'فعال');
+        check('P1: failed write restores the pre-consumed credit', $rem() === $before && $packages->booking_credit($x) === [$pid => 0]);
+
+        // نوبت بدون اعتبار بسته: هیچ مانعی.
+        check('P1: non-credit booking un-cancel unaffected', $booking->update_status((int) $res2['data']['booking_id'], 'لغو شده') && $booking->update_status((int) $res2['data']['booking_id'], 'در انتظار تایید واریز'));
     }
 
     echo "\n{$GLOBALS['__pass']} passed, {$GLOBALS['__fail']} failed\n";

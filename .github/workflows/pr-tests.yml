@@ -1,0 +1,50 @@
+name: PR tests (plugins)
+
+# Runs on pull requests only. Read-only: it never builds or commits dist/
+# packages and never pushes; packaging stays in package-plugins.yml on main.
+on:
+  pull_request:
+    paths:
+      - 'plugins/**'
+      - 'tests/**'
+      - 'scripts/ci/**'
+      - '.github/workflows/pr-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  php-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.3']
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify plugin versions and CSS integrity
+        run: python3 scripts/ci/check-plugin-headers.py
+
+      - name: Setup PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          extensions: mbstring, pdo_sqlite
+
+      - name: Lint PHP files (php -l)
+        run: |
+          set -euo pipefail
+          find plugins tests -type f -name '*.php' -print0 | xargs -0 -n1 -P4 php -l
+
+      - name: Run all standalone PHP tests
+        run: |
+          set -euo pipefail
+          for t in tests/*.php; do
+            echo "::group::$t"
+            php "$t"
+            echo "::endgroup::"
+          done
+          php tests/gregorian-dates.php --no-core
