@@ -775,7 +775,7 @@ final class OTP_Auth
         }
     }
 
-    private function find_or_create_user(string $mobile): int|\WP_Error
+    public function find_or_create_user(string $mobile): int|\WP_Error
     {
         // اولویت با کلید مشترک اکوسیستم (cellphone) — ممکن است این کاربر
         // قبلاً توسط پلاگین دیگری (مثلاً pivand-amn-panel) ساخته شده باشد.
@@ -1006,7 +1006,7 @@ final class OTP_Auth
      * پیش‌فرض null برمی‌گردد و اینجا آن را false (شکست ارسال) تفسیر می‌کنیم
      * تا کد OTP هرگز بدون تایید واقعی ارسال، برای کاربر «معتبر» فرض نشود.
      */
-    private function send_sms_pattern(string $mobile, string $body_id, string $code): bool
+    public function send_sms_pattern(string $mobile, string $body_id, string $code): bool
     {
         $result = apply_filters('pas_send_sms', null, $mobile, $body_id, ['CODE' => $code]);
 

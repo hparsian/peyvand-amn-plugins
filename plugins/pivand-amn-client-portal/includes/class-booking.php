@@ -1547,7 +1547,7 @@ final class Booking
      * (جدول مدیریت نوبت‌ها). فرم «ثبت نوبت جدید» عمداً فقط از MANUAL_SOURCES
      * استفاده می‌کند چون درمانگر هیچ‌وقت یک نوبت دستی را «سایت» علامت نمی‌زند.
      */
-    public const ALL_SOURCES = ['site' => 'سایت'] + self::MANUAL_SOURCES;
+    public const ALL_SOURCES = ['site' => 'سایت', 'bale' => 'ربات بله', 'telegram' => 'ربات تلگرام'] + self::MANUAL_SOURCES;
 
     /** انواع مجاز جلسه برای نوبت دستی. */
     public const SESSION_TYPES = ['in_person' => 'حضوری', 'online' => 'آنلاین', 'phone' => 'تلفنی'];
