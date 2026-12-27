@@ -2,7 +2,7 @@
 /**
  * Plugin Name: پیوند امن — پنل مراجعان
  * Description: بازطراحی کامل و ماژولار پنل مراجعان OTP، نوبت‌دهی + زرین‌پال، پیام‌ها، نظرسنجی، لید مگنت و اتصال فیلتر-محور به افزونه‌ی آزمون‌ها (psy-quiz-enterprise). جایگزین کامل «custom-psychology-portal».
- * Version: 1.14.18
+ * Version: 1.15.0
  * Requires at least: 6.6
  * Tested up to: 7.1
  * Author: Hadi Parsaeian
@@ -34,7 +34,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('ZDP_VERSION', '1.14.18');
+define('ZDP_VERSION', '1.15.0');
 
 /**
  * تاریخ میلادی محلی سایت، مصون از فیلتر Persian Calendar (پنل مراجع).
@@ -54,7 +54,7 @@ if ( ! function_exists( 'zdp_gdate' ) ) {
 define('ZDP_PLUGIN_FILE', __FILE__);
 define('ZDP_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('ZDP_PLUGIN_URL', plugin_dir_url(__FILE__));
-define('ZDP_DB_VERSION', '1.0.6'); // 1.0.6: جدول فرم ارزیابی (zdp_intake). 1.0.5: افزودن ستون rating (امتیاز ستاره‌ای ۱ تا ۵) به جدول surveys
+define('ZDP_DB_VERSION', '1.0.7'); // 1.0.7: جدول‌های بسته‌ی جلسات (zdp_packages، zdp_package_ledger). 1.0.6: جدول فرم ارزیابی (zdp_intake). 1.0.5: افزودن ستون rating (امتیاز ستاره‌ای ۱ تا ۵) به جدول surveys
 
 // --------------------------------------------------------------------------
 // اتولودر PSR-4 ساده اختصاصی — بدون composer، چون هاست‌های اشتراکی معمولاً

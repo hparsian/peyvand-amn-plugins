@@ -174,10 +174,15 @@ final class Booking
         $logged_in = is_user_logged_in();
         $full_name = $logged_in ? (string) get_user_meta(get_current_user_id(), 'zdp_full_name', true) : '';
 
+        // ۱.۱۵.۰: اعتبار بسته‌ی کاربرِ لاگین‌شده به تفکیک خدمت (credits) — این
+        // پاسخ no-store است، پس داده‌ی شخصی فقط از همین مسیر به JS می‌رسد.
+        $extra = (array) apply_filters('zdp_booking_grid_extra', [], $logged_in ? get_current_user_id() : 0);
+
         return new \WP_REST_Response([
             'success' => true,
             'data'    => array_merge(
                 $this->get_booking_grid($days, $service_type),
+                $extra,
                 ['logged_in' => $logged_in, 'full_name' => $full_name]
             ),
         ], 200);
@@ -398,6 +403,9 @@ final class Booking
             'booking_date' => isset($_POST['booking_date']) ? sanitize_text_field(wp_unslash($_POST['booking_date'])) : '',
             'booking_time' => isset($_POST['booking_time']) ? sanitize_text_field(wp_unslash($_POST['booking_time'])) : '',
             'full_name'    => isset($_POST['full_name']) ? sanitize_text_field(wp_unslash($_POST['full_name'])) : '',
+            // ۱.۱۵.۰: رزرو با اعتبار بسته‌ی جلسات (به‌جای پرداخت). فقط یک پرچم
+            // است؛ این‌که اعتباری واقعاً وجود دارد، سمت سرور بررسی می‌شود.
+            'use_credit'   => !empty($_POST['use_credit']) && $_POST['use_credit'] !== '0',
         ];
 
         $result = $this->create_booking_internal(get_current_user_id(), $data);
@@ -604,11 +612,30 @@ final class Booking
             return ['success' => false, 'data' => ['message' => 'تعداد درخواست‌های رزرو شما بیش از حد مجاز است. کمی صبر کنید.']];
         }
 
+        // ۱.۱۵.۰ — رزرو با اعتبار بسته: بسته‌ی قابل‌استفاده از طریق فیلتر
+        // (Packages) پیدا می‌شود؛ کسر واقعی جلسه پایین‌تر، داخل همان قفل بازه،
+        // به‌صورت اتمیک انجام می‌شود. بدون این پرچم، مسیر تک‌جلسه دقیقاً مثل قبل است.
+        $credit_pkg = null;
+        $ledger_id  = 0;
+        if (!empty($data['use_credit'])) {
+            $credit_pkg = apply_filters('zdp_find_usable_package', null, $user_id, $service);
+            if (!is_array($credit_pkg) || empty($credit_pkg['id'])) {
+                return ['success' => false, 'data' => ['message' => 'برای این خدمت اعتبار بسته‌ی فعالی ندارید. لطفاً «پرداخت تک‌جلسه» را انتخاب کنید.']];
+            }
+        }
+
         global $wpdb;
         $table = Installer::table('bookings');
 
         $payment_method = get_option('zdp_payment_method', 'zarinpal');
         $initial_status = $payment_method === 'manual' ? 'در انتظار تایید واریز' : 'در انتظار پرداخت';
+        $insert_price   = $price;
+        if ($credit_pkg !== null) {
+            // جلسه از قبل (با خرید بسته) پرداخت شده: نوبت مستقیم تایید می‌شود و
+            // مبلغ این ردیف صفر است تا پرداخت دوبار شمرده نشود.
+            $initial_status = 'تایید شده';
+            $insert_price   = '0';
+        }
 
         // قفل نام‌دار MySQL برای جلوگیری از رزرو هم‌زمان یک بازه‌ی زمانی توسط
         // دو مراجع. برخلاف نسخه‌ی قبلی که با UNIQUE KEY دیتابیس این کار را
@@ -632,12 +659,19 @@ final class Booking
                 return ['success' => false, 'data' => ['message' => 'این بازه‌ی زمانی هم‌اکنون توسط مراجع دیگری رزرو شد. لطفاً زمان دیگری انتخاب کنید.']];
             }
 
+            if ($credit_pkg !== null) {
+                $ledger_id = (int) apply_filters('zdp_consume_package_credit', 0, (int) $credit_pkg['id'], $user_id);
+                if ($ledger_id <= 0) {
+                    return ['success' => false, 'data' => ['message' => 'اعتبار بسته‌ی شما برای این رزرو کافی نیست یا منقضی شده است.']];
+                }
+            }
+
             $inserted = $wpdb->query($wpdb->prepare(
                 "INSERT INTO $table (user_id, service_name, price, booking_date, booking_time, status, created_at)
                  VALUES (%d, %s, %s, %s, %s, %s, %s)",
                 $user_id,
                 $service_name,
-                $price,
+                $insert_price,
                 $date,
                 $time,
                 $initial_status,
@@ -648,6 +682,9 @@ final class Booking
         }
 
         if ($inserted === false) {
+            if ($credit_pkg !== null && $ledger_id > 0) {
+                do_action('zdp_package_credit_restore', (int) $credit_pkg['id'], $ledger_id, 'booking_insert_failed');
+            }
             return ['success' => false, 'data' => ['message' => 'خطا در ثبت نوبت. لطفاً دوباره تلاش کنید.']];
         }
 
@@ -660,6 +697,26 @@ final class Booking
         $client_mobile = zdp_get_user_mobile($user_id);
         if ($client_mobile !== '') {
             $this->leads->mark_booked($client_mobile);
+        }
+
+        // ── مسیر اعتبار بسته (۱.۱۵.۰): بدون پرداخت، نوبت همین‌جا تایید می‌شود.
+        if ($credit_pkg !== null) {
+            do_action('zdp_package_credit_attach_booking', $ledger_id, $booking_id);
+            $ref_id = $this->generate_manual_tracking_code();
+            $wpdb->update($table, ['ref_id' => $ref_id], ['id' => $booking_id], ['%s'], ['%d']);
+            audit_log('booking_created_with_package_credit', ['booking_id' => $booking_id, 'user_id' => $user_id, 'package_id' => (int) $credit_pkg['id']]);
+            $this->notify_client_booking_confirmed($user_id, $ref_id);
+            $this->notify_admin_new_booking($service_name, '0', $date, $time);
+
+            return [
+                'success' => true,
+                'data'    => [
+                    'credit_used' => true,
+                    'booking_id'  => $booking_id,
+                    'redirect'    => zdp_panel_url(),
+                    'message'     => 'نوبت شما با اعتبار بسته ثبت و تایید شد.',
+                ],
+            ];
         }
 
         // ── مسیر کارت‌به‌کارت دستی: بدون درگاه، رزرو فوراً ثبت می‌شود و اطلاعات
@@ -1287,6 +1344,12 @@ final class Booking
             </div>
 
             <?php
+            // ۱.۱۵.۰: «نحوه‌ی پرداخت» (تک‌جلسه / خرید بسته / اعتبار بسته) — از
+            // Packages؛ اگر بسته‌ها غیرفعال باشند خروجی خالی است و ویجت مثل قبل است.
+            echo apply_filters('zdp_booking_widget_payment_options', '', $services); // phpcs:ignore WordPress.Security.EscapeOutput -- داخل فیلتر escape شده.
+            ?>
+
+            <?php
             // یادداشت قوانین رزرو نوبت (طبق درخواست صریح کارفرما): مدت جلسه،
             // مسئولیت تماس تلفنی، مهلت جابه‌جایی، و محرمانگی. عمداً به‌عنوان
             // یک آرایه‌ی خطوط جداگانه نگه داشته شده (نه یک بلوک HTML خام) تا
@@ -1422,9 +1485,13 @@ final class Booking
     public function update_status(int $booking_id, string $status): void
     {
         global $wpdb;
-        $table = Installer::table('bookings');
+        $table      = Installer::table('bookings');
+        $old_status = (string) $wpdb->get_var($wpdb->prepare("SELECT status FROM $table WHERE id = %d", $booking_id));
         $wpdb->update($table, ['status' => $status], ['id' => $booking_id], ['%s'], ['%d']);
         audit_log('booking_status_changed_by_admin', ['booking_id' => $booking_id, 'status' => $status]);
+
+        // ۱.۱۵.۰: بازگشت/کسر اعتبار بسته هنگام لغو یا برگرداندن لغو (Packages).
+        do_action('zdp_booking_status_changed', $booking_id, $old_status, $status);
 
         // اگر مدیر یک نوبت کارت‌به‌کارت را دستی «تایید شده» کرد، همان پیامک
         // تاییدیه‌ای که در مسیر زرین‌پال خودکار ارسال می‌شود، اینجا هم می‌رود
@@ -1602,9 +1669,16 @@ final class Booking
             $format[]                  = '%s';
         }
 
+        $old_status = isset($data['status'])
+            ? (string) $wpdb->get_var($wpdb->prepare("SELECT status FROM $table WHERE id = %d", $booking_id))
+            : '';
+
         $updated = $wpdb->update($table, $data, ['id' => $booking_id], $format, ['%d']);
         if ($updated !== false) {
             audit_log('booking_edited_by_therapist', ['booking_id' => $booking_id, 'fields' => array_keys($data)]);
+            if (isset($data['status'])) {
+                do_action('zdp_booking_status_changed', $booking_id, $old_status, (string) $data['status']);
+            }
         }
 
         return $updated !== false;
@@ -1674,9 +1748,14 @@ final class Booking
     public function delete_booking(int $booking_id): bool
     {
         global $wpdb;
+        $row     = $this->get_booking($booking_id);
         $deleted = $wpdb->delete(Installer::table('bookings'), ['id' => $booking_id], ['%d']);
         if ($deleted) {
             audit_log('booking_deleted_by_therapist', ['booking_id' => $booking_id]);
+            if ($row) {
+                // ۱.۱۵.۰: اگر نوبت با اعتبار بسته ثبت شده بود، طبق همان قانون لغو برگردد.
+                do_action('zdp_booking_deleted', $row);
+            }
         }
 
         return (bool) $deleted;
