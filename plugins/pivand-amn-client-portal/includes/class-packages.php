@@ -44,7 +44,7 @@ final class Packages
     /** آپشن‌ها و پیش‌فرض‌های خنثی (شرایطی که کارفرما هنوز تصمیم نگرفته). */
     public const OPTION_DEFAULTS = [
         'zdp_pkg_enabled'      => 1,
-        'zdp_pkg_expiry_days'  => 0,          // ۰ = بدون انقضا
+        'zdp_pkg_expiry_days'  => 365,        // یک سال از فعال‌سازی/تایید پرداخت (۰ = بدون انقضا)
         'zdp_pkg_scope'        => Package_Rules::SCOPE_SERVICE, // فقط همان خدمت و همان حالت
         'zdp_pkg_transferable' => 0,          // غیرقابل‌انتقال
         'zdp_pkg_refund_hours' => 24,         // همان قانون ۲۴ ساعته‌ی جابه‌جایی/لغو
@@ -1103,7 +1103,7 @@ final class Packages
         check_admin_referer('zdp_pkg_save_settings', 'zdp_pkg_nonce');
 
         update_option('zdp_pkg_enabled', empty($_POST['zdp_pkg_enabled']) ? 0 : 1);
-        update_option('zdp_pkg_expiry_days', max(0, min(3650, (int) normalize_digits((string) wp_unslash($_POST['zdp_pkg_expiry_days'] ?? '0')))));
+        update_option('zdp_pkg_expiry_days', max(0, min(3650, (int) normalize_digits((string) wp_unslash($_POST['zdp_pkg_expiry_days'] ?? '365')))));
         $scope = sanitize_key((string) wp_unslash($_POST['zdp_pkg_scope'] ?? ''));
         update_option('zdp_pkg_scope', $scope === Package_Rules::SCOPE_PRICE_CAP ? Package_Rules::SCOPE_PRICE_CAP : Package_Rules::SCOPE_SERVICE);
         update_option('zdp_pkg_transferable', empty($_POST['zdp_pkg_transferable']) ? 0 : 1);
@@ -1270,7 +1270,7 @@ final class Packages
                                هدیه <input type="number" name="offer_free[]" min="0" max="49" value="<?php echo esc_attr((string) $o['free']); ?>" style="width:70px"></p>
                         <?php endforeach; ?>
                     </td></tr>
-                    <tr><th><label for="zdp-pkg-exp">مدت اعتبار (روز)</label></th><td><input type="number" id="zdp-pkg-exp" name="zdp_pkg_expiry_days" min="0" max="3650" value="<?php echo (int) self::opt('zdp_pkg_expiry_days'); ?>" style="width:90px"> <span class="description">۰ = بدون انقضا (پیش‌فرض). روی بسته‌های بعد از ذخیره اعمال می‌شود.</span></td></tr>
+                    <tr><th><label for="zdp-pkg-exp">مدت اعتبار (روز)</label></th><td><input type="number" id="zdp-pkg-exp" name="zdp_pkg_expiry_days" min="0" max="3650" value="<?php echo (int) self::opt('zdp_pkg_expiry_days'); ?>" style="width:90px"> <span class="description">پیش‌فرض ۳۶۵ (یک سال از تایید پرداخت)؛ ۰ = بدون انقضا. روی بسته‌های بعد از ذخیره اعمال می‌شود.</span></td></tr>
                     <tr><th>محدوده‌ی استفاده</th><td>
                         <label><input type="radio" name="zdp_pkg_scope" value="service" <?php checked(self::scope(), Package_Rules::SCOPE_SERVICE); ?>> فقط همان خدمت و همان حالت (پیش‌فرض)</label><br>
                         <label><input type="radio" name="zdp_pkg_scope" value="price_cap" <?php checked(self::scope(), Package_Rules::SCOPE_PRICE_CAP); ?>> اجازه‌ی استفاده برای حالت/خدمت دیگر با قیمت برابر یا کمتر</label>

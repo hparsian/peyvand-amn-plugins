@@ -246,7 +246,7 @@ namespace {
         check('admin approve activates', $packages->activate($pid, '', 'admin'));
         check('approve is idempotent', !$packages->activate($pid, '', 'admin'));
         $p = $packages->get_package($pid);
-        check('active, 5 remaining, no expiry', $p->status === 'active' && ZoojDarman\ClientPortal\Packages::remaining_of($p) === 5 && $p->expires_at === null);
+        check('active, 5 remaining, default expiry = 365 days', $p->status === 'active' && ZoojDarman\ClientPortal\Packages::remaining_of($p) === 5 && $p->expires_at !== null && substr((string) $p->expires_at, 0, 10) === gmdate('Y-m-d', time() + 365 * 86400));
 
         $extra = $packages->filter_grid_extra([], $user);
         $credits = (array) $extra['credits'];
