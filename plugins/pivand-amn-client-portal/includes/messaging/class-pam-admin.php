@@ -17,6 +17,7 @@ final class Pam_Admin
         add_action('admin_menu', [self::class, 'menu']);
         add_action('admin_post_pam_bale_save', [self::class, 'save']);
         add_action('admin_post_pam_bale_action', [self::class, 'action']);
+        add_action('admin_post_pam_wallet_save', [self::class, 'save_wallet']);
     }
 
     public static function menu(): void
@@ -62,6 +63,50 @@ final class Pam_Admin
                 <?php submit_button('ذخیره'); ?>
             </form>
             <hr>
+            <h2>پرداخت با کیف پول بله</h2>
+            <?php
+            $w_enabled   = (int) get_option('pam_wallet_enabled', 0) === 1;
+            $w_test      = Pam_Wallet::test_mode();
+            $w_const     = defined('PAM_WALLET_PROVIDER_TOKEN') && PAM_WALLET_PROVIDER_TOKEN !== '';
+            $w_has_token = Pam_Wallet::stored_token() !== '';
+            ?>
+            <p class="description">صورتحساب sendInvoice در گفتگوی بله؛ پول مستقیم به کیف پول مالک بازو می‌رود. کارت‌به‌کارت و رسید بدون تغییر در دسترس می‌ماند. پرداخت موفق، نوبت را «منتظر تأیید پذیرش» می‌کند و بسته فقط با تأیید پذیرش فعال می‌شود.</p>
+            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+                <input type="hidden" name="action" value="pam_wallet_save">
+                <?php wp_nonce_field('pam_wallet_save'); ?>
+                <table class="form-table">
+                    <tr>
+                        <th>فعال</th>
+                        <td><label><input type="checkbox" name="pam_wallet_enabled" value="1" <?php checked($w_enabled); ?>> گزینه‌ی «پرداخت با کیف پول بله» در پنل، چک‌اوت و ربات نمایش داده شود</label></td>
+                    </tr>
+                    <tr>
+                        <th>حالت آزمایشی</th>
+                        <td><label><input type="checkbox" name="pam_wallet_test_mode" value="1" <?php checked($w_test); ?>> از توکن آزمایشی <code><?php echo esc_html(Pam_Wallet::TEST_TOKEN); ?></code> استفاده شود (پولی جابه‌جا نمی‌شود؛ فقط مالک بازو می‌تواند پرداخت کند)</label></td>
+                    </tr>
+                    <tr>
+                        <th>توکن پرداخت کیف پول (provider_token)</th>
+                        <td>
+                            <?php if ($w_const) : ?>
+                                <p>از ثابت <code>PAM_WALLET_PROVIDER_TOKEN</code> در wp-config.php خوانده می‌شود.</p>
+                            <?php else : ?>
+                                <input type="password" name="pam_wallet_provider_token" class="regular-text" autocomplete="off" placeholder="<?php echo $w_has_token ? 'ذخیره شده — برای تغییر مقدار جدید بگذارید' : 'از @botfather ← کیف پول'; ?>">
+                                <?php if ($w_has_token) : ?>
+                                    <label style="margin-right:12px"><input type="checkbox" name="pam_wallet_clear_token" value="1"> پاک کردن توکن ذخیره‌شده</label>
+                                <?php endif; ?>
+                                <p class="description">هرگز نمایش داده نمی‌شود و در لاگ نوشته نمی‌شود. تا وقتی «حالت آزمایشی» روشن است استفاده نمی‌شود.</p>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th>نام کاربری بازو</th>
+                        <td><input type="text" name="pam_bale_bot_username" class="regular-text" dir="ltr" value="<?php echo esc_attr(Pam_Wallet::bot_username()); ?>">
+                            <p class="description">برای لینک <code dir="ltr">https://ble.ir/<?php echo esc_html(Pam_Wallet::bot_username()); ?>?start=pay_…</code>؛ با «تست اتصال» خودکار به‌روز می‌شود.</p></td>
+                    </tr>
+                </table>
+                <p>وضعیت: <strong><?php echo Pam_Wallet::enabled() ? ($w_test ? 'فعال — آزمایشی' : 'فعال — واقعی') : 'خاموش'; ?></strong></p>
+                <?php submit_button('ذخیره‌ی تنظیمات کیف پول'); ?>
+            </form>
+            <hr>
             <h2>اتصال</h2>
             <p>آدرس Webhook (محرمانه): <code><?php echo esc_html(preg_replace('#/[A-Za-z0-9]{40}$#', '/••••', Pam_Webhook::url())); ?></code></p>
             <?php foreach (['test' => 'تست اتصال (getMe)', 'set' => 'ثبت Webhook', 'info' => 'وضعیت Webhook', 'delete' => 'حذف Webhook'] as $key => $label) : ?>
@@ -104,6 +149,9 @@ final class Pam_Admin
 
         if ($do === 'test') {
             $me = $api->call('getMe');
+            if ($me && !empty($me['username'])) {
+                update_option('pam_bale_bot_username', preg_replace('/[^A-Za-z0-9_]/', '', (string) $me['username']), false);
+            }
             self::back($me ? 'اتصال برقرار است: @' . ($me['username'] ?? '') : 'اتصال ناموفق بود (توکن یا دسترسی سرور به tapi.bale.ai را بررسی کنید).');
         }
         if ($do === 'set') {
@@ -123,6 +171,36 @@ final class Pam_Admin
             self::back($ok !== null ? 'Webhook حذف شد.' : 'حذف Webhook ناموفق بود.');
         }
         self::back('');
+    }
+
+    public static function save_wallet(): void
+    {
+        if (!current_user_can('manage_options')) {
+            wp_die('دسترسی ندارید.', 403);
+        }
+        check_admin_referer('pam_wallet_save');
+        $token = isset($_POST['pam_wallet_provider_token']) ? trim((string) wp_unslash($_POST['pam_wallet_provider_token'])) : '';
+        if ($token !== '') {
+            if (!Pam_Wallet::valid_token_format($token)) {
+                self::back('قالب توکن کیف پول درست نیست (بدون فاصله، ۸ تا ۲۵۶ نویسه).');
+            }
+            update_option('pam_wallet_provider_token', $token, false);
+        } elseif (!empty($_POST['pam_wallet_clear_token'])) {
+            delete_option('pam_wallet_provider_token');
+        }
+        $user = isset($_POST['pam_bale_bot_username']) ? preg_replace('/[^A-Za-z0-9_]/', '', ltrim(sanitize_text_field(wp_unslash($_POST['pam_bale_bot_username'])), '@')) : '';
+        if ($user !== '') {
+            update_option('pam_bale_bot_username', $user, false);
+        }
+        $test    = empty($_POST['pam_wallet_test_mode']) ? 0 : 1;
+        $enabled = empty($_POST['pam_wallet_enabled']) ? 0 : 1;
+        update_option('pam_wallet_test_mode', $test, false);
+        if ($enabled && !$test && Pam_Wallet::stored_token() === '') {
+            update_option('pam_wallet_enabled', 0, false);
+            self::back('برای حالت واقعی ابتدا توکن کیف پول را وارد کنید؛ کیف پول خاموش ماند.');
+        }
+        update_option('pam_wallet_enabled', $enabled, false);
+        self::back('تنظیمات کیف پول ذخیره شد.');
     }
 
     private static function back(string $notice): void

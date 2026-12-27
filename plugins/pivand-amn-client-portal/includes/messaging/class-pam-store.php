@@ -65,6 +65,10 @@ final class Pam_Store
             UNIQUE KEY channel_update (channel,update_id)
         ) $charset;");
 
+        if (class_exists('Pam_Wallet_Store')) {
+            Pam_Wallet_Store::install(); // ۱.۱۸.۰
+        }
+
         update_option('pam_msg_db_version', PAM_MSG_DB_VERSION, false);
     }
 

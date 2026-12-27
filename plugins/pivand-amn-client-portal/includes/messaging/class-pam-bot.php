@@ -32,15 +32,36 @@ class Pam_Bot
 
     private Pam_Bale_Api $api;
 
-    public function __construct(?Pam_Bale_Api $api = null)
+    /** @var Pam_Wallet|null کیف پول بله (۱.۱۸.۰)؛ در آزمون‌ها تزریق می‌شود. */
+    private ?object $wallet;
+
+    public function __construct(?Pam_Bale_Api $api = null, ?object $wallet = null)
     {
-        $this->api = $api ?? new Pam_Bale_Api();
+        $this->api    = $api ?? new Pam_Bale_Api();
+        $this->wallet = $wallet;
+    }
+
+    private function wallet(): ?object
+    {
+        if ($this->wallet === null && class_exists('Pam_Wallet') && class_exists('Pam_Wallet_Store')) {
+            $this->wallet = new Pam_Wallet($this->api, new Pam_Wallet_Store());
+        }
+
+        return $this->wallet;
     }
 
     // ── ورودی ───────────────────────────────────────────────────────────
 
     public function handle_update(array $update): void
     {
+        // ۱.۱۸.۰ — کیف پول بله: پاسخ pre_checkout باید زیر ۱۰ ثانیه برود؛ بدون محدودیت نرخ.
+        if (isset($update['pre_checkout_query']) && is_array($update['pre_checkout_query'])) {
+            if ($this->wallet() !== null) {
+                $this->wallet()->handle_pre_checkout($update['pre_checkout_query']);
+            }
+
+            return;
+        }
         if (isset($update['callback_query']) && is_array($update['callback_query'])) {
             $this->handle_callback($update['callback_query']);
 
@@ -64,6 +85,15 @@ class Pam_Bot
             return;
         }
 
+        // رسید پرداخت موفق کیف پول هرگز نباید با محدودیت نرخ دور ریخته شود.
+        if (isset($msg['successful_payment']) && is_array($msg['successful_payment'])) {
+            if ($this->wallet() !== null) {
+                $this->wallet()->handle_successful_payment($msg);
+            }
+
+            return;
+        }
+
         if (!$this->rate_ok($chat_id)) {
             return;
         }
@@ -74,6 +104,13 @@ class Pam_Bot
         $data    = $session['data'];
 
         // دستورهای سراسری
+        if (str_starts_with($text, '/start ' . 'pay_')) {
+            if ($this->wallet() !== null) {
+                $this->wallet()->start($chat_id, substr($text, 7 + 4));
+            }
+
+            return;
+        }
         if ($text === '/start' || str_starts_with($text, '/start ') || $text === self::BTN_CANCEL || $text === '/menu') {
             if (str_starts_with($text, '/start ')) {
                 $data['start_param'] = sanitize_key(substr($text, 7));
@@ -195,6 +232,12 @@ class Pam_Bot
         }
 
         switch ($kind) {
+            case 'wpay': // پرداخت نوبت با کیف پول بله
+                if ($this->wallet() !== null) {
+                    $this->wallet()->start_for(Pam_Wallet::KIND_BOOKING, (int) $value, $user_id, $chat_id);
+                }
+
+                return;
             case 's': // انتخاب خدمت
                 $service = $this->find_service($value);
                 if (!$service) {
@@ -486,6 +529,11 @@ class Pam_Bot
                 . 'مبلغ ' . $this->money((string) ($service['price'] ?? '')) . " را به یکی از کارت‌های زیر واریز کنید:\n\n"
                 . $this->cards_text((array) ($result['data']['cards'] ?? []))
                 . "\n\nسپس همین‌جا عکس رسید را بفرستید. بعد از بررسی رسید و تأیید نهایی پذیرش، نتیجه از همین ربات به شما اعلام می‌شود.", $this->main_menu());
+            if ($booking_id > 0 && class_exists('Pam_Wallet') && Pam_Wallet::enabled()) {
+                $this->api->send($chat_id, 'یا بدون کارت‌به‌کارت، مستقیم از کیف پول بله بپردازید:', ['inline_keyboard' => [
+                    [['text' => '👛 پرداخت با کیف پول بله', 'callback_data' => 'wpay:' . $booking_id]],
+                ]]);
+            }
 
             return;
         }

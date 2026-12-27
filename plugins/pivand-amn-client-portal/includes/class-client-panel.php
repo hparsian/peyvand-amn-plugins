@@ -661,6 +661,7 @@ final class Client_Panel
                         <?php endforeach; ?>
                     </ul>
                 <?php endif; ?>
+                <?php do_action('zdp_pending_manual_payment_extra', $pending_manual, $user_id); ?>
 
                 <?php $rejected = empty($pending_manual->receipt_path) ? Booking_Receipts::latest_rejection((int) $pending_manual->id) : null; ?>
                 <?php if ($rejected) : ?>

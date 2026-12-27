@@ -1082,6 +1082,10 @@
                             + (c.iban ? ('شبا: <span dir="ltr">' + escapeHtml(c.iban) + '</span><br>') : '')
                             + 'به‌نام: ' + escapeHtml(c.holder_name) + '</div>';
                     });
+                    if (res.data.bale_wallet_url && /^https:\/\/ble\.ir\//.test(res.data.bale_wallet_url)) {
+                        html += '<div class="zdp-bale-wallet-box"><p><strong>یا پرداخت با کیف پول بله:</strong> ربات پیوند امن در بله باز می‌شود و صورتحساب را می‌فرستد.</p>'
+                            + '<a class="zdp-btn-primary zdp-bale-wallet-btn" target="_blank" rel="noopener noreferrer" href="' + escapeHtml(res.data.bale_wallet_url) + '">👛 پرداخت با کیف پول بله</a></div>';
+                    }
                     cardsEl.innerHTML = html;
                     cardsEl.hidden = false;
                     return;
