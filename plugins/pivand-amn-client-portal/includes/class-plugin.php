@@ -125,6 +125,9 @@ final class Plugin
         $this->booking      = new Booking($this->security, $this->leads);
         // بسته‌های جلسات: فقط از طریق فیلتر/اکشن به Booking وصل است.
         $this->packages     = new Packages($this->security, $this->booking);
+        // ۱.۱۷.۰: ماشین حالت نوبت + نقش «پذیرش».
+        Booking_State::boot($this->booking);
+        Reception_Role::boot();
         $this->messages     = new Messages($this->security);
         $this->survey       = new Survey($this->security);
         $this->intake       = new Intake($this->security);
@@ -253,7 +256,7 @@ final class Plugin
             return;
         }
 
-        if (current_user_can('manage_options') || current_user_can('edit_posts')) {
+        if (current_user_can('manage_options') || current_user_can('edit_posts') || current_user_can(Reception_Role::CAP)) {
             return;
         }
 
@@ -288,7 +291,7 @@ final class Plugin
 
     public function hide_admin_bar_for_clients(bool $show): bool
     {
-        if (is_user_logged_in() && zdp_get_user_mobile(get_current_user_id()) !== '') {
+        if (is_user_logged_in() && zdp_get_user_mobile(get_current_user_id()) !== '' && !current_user_can(Reception_Role::CAP)) {
             return false;
         }
 

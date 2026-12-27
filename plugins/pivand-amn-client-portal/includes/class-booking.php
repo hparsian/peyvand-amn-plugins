@@ -705,6 +705,7 @@ final class Booking
             $ref_id = $this->generate_manual_tracking_code();
             $wpdb->update($table, ['ref_id' => $ref_id], ['id' => $booking_id], ['%s'], ['%d']);
             audit_log('booking_created_with_package_credit', ['booking_id' => $booking_id, 'user_id' => $user_id, 'package_id' => (int) $credit_pkg['id']]);
+            Booking_State::sync_from_legacy($booking_id, 'نوبت با اعتبار بسته ثبت شد');
             $this->notify_client_booking_confirmed($user_id, $ref_id);
             $this->notify_admin_new_booking($service_name, '0', $date, $time);
 
@@ -723,6 +724,7 @@ final class Booking
         // کارت‌های تعریف‌شده در پیشخوان به مراجع نمایش داده می‌شود؛ مدیر بعداً
         // بعد از دیدن رسید، وضعیت را از تب «نوبت‌ها» به «تایید شده» تغییر می‌دهد.
         if ($payment_method === 'manual') {
+            Booking_State::sync_from_legacy($booking_id, 'نوبت ثبت شد (کارت‌به‌کارت)');
             $this->notify_admin_new_booking($service_name, $price, $date, $time);
             audit_log('booking_created_manual_payment', ['booking_id' => $booking_id, 'user_id' => $user_id]);
 
@@ -767,6 +769,7 @@ final class Booking
 
         $wpdb->update($table, ['authority' => $payment['authority']], ['id' => $booking_id], ['%s'], ['%d']);
         audit_log('booking_payment_started', ['booking_id' => $booking_id, 'user_id' => $user_id]);
+        Booking_State::sync_from_legacy($booking_id, 'نوبت ثبت شد (درگاه)');
 
         return ['success' => true, 'data' => ['redirect' => $payment['gateway_url']]];
     }
@@ -801,18 +804,21 @@ final class Booking
         // تایید دوباره ارسال می‌شد. حالا هیچ تغییری روی نوبت غیرمعلق انجام نمی‌شود.
         if ($booking && $booking->status !== 'در انتظار پرداخت') {
             audit_log('booking_payment_callback_ignored', ['booking_id' => $booking_id, 'status' => (string) $booking->status]);
-            $flag = $booking->status === 'تایید شده' ? 'success' : 'failed';
+            $flag = in_array($booking->status, ['تایید شده', Booking_State::LEGACY_AWAITING_RECEPTION], true) ? 'success' : 'failed';
             wp_safe_redirect(add_query_arg('zdp_payment', $flag, $redirect_base));
             exit;
         }
 
         if (!$booking || $status !== 'OK') {
             if ($booking) {
-                $wpdb->query($wpdb->prepare(
+                $n = $wpdb->query($wpdb->prepare(
                     "UPDATE $table SET status = 'ناموفق' WHERE id = %d AND status = 'در انتظار پرداخت'",
                     $booking_id
                 ));
                 audit_log('booking_payment_cancelled', ['booking_id' => $booking_id]);
+                if ((int) $n === 1) {
+                    Booking_State::sync_from_legacy($booking_id, 'پرداخت در درگاه لغو شد', 'gateway');
+                }
             }
             wp_safe_redirect(add_query_arg('zdp_payment', 'failed', $redirect_base));
             exit;
@@ -821,29 +827,78 @@ final class Booking
         $verification = $this->gateway->verify_payment($authority, (int) $booking->price);
 
         if ($verification['success']) {
-            // UPDATE شرطی: اگر دو درخواست callback هم‌زمان برسند، فقط یکی ردیف را
-            // تغییر می‌دهد و فقط همان یکی پیامک می‌فرستد.
-            $affected = (int) $wpdb->query($wpdb->prepare(
-                "UPDATE $table SET status = 'تایید شده', ref_id = %s WHERE id = %d AND status = 'در انتظار پرداخت'",
-                (string) $verification['ref_id'],
-                $booking_id
-            ));
-            if ($affected === 1) {
-                audit_log('booking_payment_verified', ['booking_id' => $booking_id, 'ref_id' => $verification['ref_id']]);
-                $this->notify_client_booking_confirmed((int) $booking->user_id, $verification['ref_id']);
-                $this->notify_admin_new_booking($booking->service_name, $booking->price, $booking->booking_date, $booking->booking_time);
-            }
+            $this->mark_gateway_paid($booking_id, (string) $verification['ref_id']);
             wp_safe_redirect(add_query_arg('zdp_payment', 'success', $redirect_base));
         } else {
-            $wpdb->query($wpdb->prepare(
+            $n = $wpdb->query($wpdb->prepare(
                 "UPDATE $table SET status = 'ناموفق' WHERE id = %d AND status = 'در انتظار پرداخت'",
                 $booking_id
             ));
             audit_log('booking_payment_verification_failed', ['booking_id' => $booking_id]);
+            if ((int) $n === 1) {
+                Booking_State::sync_from_legacy($booking_id, 'تأیید پرداخت درگاه ناموفق بود', 'gateway');
+            }
             wp_safe_redirect(add_query_arg('zdp_payment', 'failed', $redirect_base));
         }
 
         exit;
+    }
+
+    /**
+     * پرداخت درگاه تأیید شد (verify موفق). UPDATE شرطی: اگر دو callback هم‌زمان
+     * برسند فقط یکی ردیف را تغییر می‌دهد و فقط همان یکی اعلان می‌فرستد.
+     *
+     * ۱.۱۷.۰ — پرداخت ≠ تأیید: با zdp_reception_gate (پیش‌فرض روشن) نوبت به
+     * status «در انتظار بررسی» (= منتظر تأیید پذیرش) می‌رود، نه «تایید شده». پیامک
+     * تأیید نوبت تا تأیید نهایی پذیرش نمی‌رود؛ مراجع در پنل/بله پیام «پرداخت
+     * دریافت شد» می‌گیرد. با خاموش‌کردن گزینه، رفتار ۱.۱۶ برمی‌گردد.
+     */
+    public function mark_gateway_paid(int $booking_id, string $ref_id): bool
+    {
+        global $wpdb;
+        $table   = Installer::table('bookings');
+        $gate    = Booking_State::reception_gate_enabled();
+        $target  = $gate ? Booking_State::LEGACY_AWAITING_RECEPTION : 'تایید شده';
+        $affected = (int) $wpdb->query($wpdb->prepare(
+            "UPDATE $table SET status = %s, ref_id = %s WHERE id = %d AND status = 'در انتظار پرداخت'",
+            $target,
+            $ref_id,
+            $booking_id
+        ));
+        if ($affected !== 1) {
+            return false;
+        }
+        $booking = $this->get_booking($booking_id);
+        audit_log('booking_payment_verified', ['booking_id' => $booking_id, 'ref_id' => $ref_id]);
+        Booking_State::apply($booking_id, ['payment_state' => Booking_State::PAY_PAID], 'پرداخت درگاه تأیید شد', ['source' => 'gateway']);
+        Booking_State::sync_from_legacy($booking_id, $gate ? 'پرداخت شد؛ منتظر تأیید پذیرش' : 'پرداخت شد', 'gateway');
+        if ($booking) {
+            if ($gate) {
+                $this->notify_client_payment_received((int) $booking->user_id, $booking_id, $ref_id);
+            } else {
+                $this->notify_client_booking_confirmed((int) $booking->user_id, $ref_id);
+            }
+            $this->notify_admin_new_booking($booking->service_name, $booking->price, $booking->booking_date, $booking->booking_time);
+        }
+
+        return true;
+    }
+
+    /** اعلان «پرداخت دریافت شد، منتظر تأیید پذیرش»: صندوق پیام پنل + بله (اگر متصل). */
+    private function notify_client_payment_received(int $user_id, int $booking_id, string $ref_id): void
+    {
+        global $wpdb;
+        $text = 'پرداخت نوبت شماره ' . $booking_id . ' دریافت شد (کد پیگیری ' . $ref_id . '). نوبت پس از تأیید نهایی پذیرش قطعی می‌شود و نتیجه به شما اطلاع داده می‌شود.';
+        $wpdb->insert(Installer::table('messages'), [
+            'user_id'      => $user_id,
+            'message_text' => '[پذیرش] ' . $text,
+            'admin_reply'  => null,
+            'status'       => 'پاسخ داده شده',
+            'created_at'   => now_utc(),
+        ]);
+        if (class_exists('Pam_Bot') && method_exists('Pam_Bot', 'notify_user')) {
+            \Pam_Bot::notify_user($user_id, '💳 ' . $text);
+        }
     }
 
     /**
@@ -882,6 +937,7 @@ final class Booking
 
         foreach ($expired_ids as $id) {
             audit_log('booking_pending_payment_expired', ['booking_id' => (int) $id]);
+            Booking_State::sync_from_legacy((int) $id, 'مهلت پرداخت تمام شد', 'cron');
         }
     }
 
@@ -1046,7 +1102,7 @@ final class Booking
     }
 
     /** ذخیره‌ی مسیر نسبی (نسبت به uploads/) فایل رسید آپلودشده روی یک نوبت. */
-    public function save_receipt(int $booking_id, string $relative_path): void
+    public function save_receipt(int $booking_id, string $relative_path, string $channel = 'site'): void
     {
         global $wpdb;
         $table = Installer::table('bookings');
@@ -1060,6 +1116,10 @@ final class Booking
         );
 
         audit_log('booking_receipt_uploaded', ['booking_id' => $booking_id]);
+
+        // ۱.۱۷.۰: هر رسید یک ردیف جدا (چند رسید برای یک پرداخت) + «منتظر تأیید پذیرش».
+        $row = $this->get_booking($booking_id);
+        Booking_Receipts::record($booking_id, $row ? (int) $row->user_id : 0, $relative_path, $channel);
     }
 
     /** ساخت URL کامل و قابل‌نمایش رسید از مسیر نسبی ذخیره‌شده در دیتابیس. */
@@ -1671,6 +1731,7 @@ final class Booking
 
         $booking_id = (int) $wpdb->insert_id;
         audit_log('manual_booking_created', ['booking_id' => $booking_id, 'user_id' => $user_id, 'source' => $source]);
+        Booking_State::sync_from_legacy($booking_id, 'نوبت دستی در پیشخوان ثبت شد');
 
         $message = 'نوبت با موفقیت ثبت شد.';
         if ($conflict > 0) {

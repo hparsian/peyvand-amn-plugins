@@ -212,6 +212,8 @@ namespace {
 
     $bot->handle_update(msg('/unlink'));
     check('unlink works', Pam_Store::linked_user('bale', '900') === 0);
+    // ۱.۱۷.۰: اعلان آزاد (رد رسید / دریافت پرداخت) فقط به گفتگوهای متصل.
+    check('notify_user: no linked chat → nothing sent', Pam_Bot::notify_user(42, 'x') === 0 && Pam_Bot::notify_user(0, 'x') === 0);
 
     echo "\n$pass passed, $fail failed\n";
     exit($fail > 0 ? 1 : 0);

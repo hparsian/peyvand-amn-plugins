@@ -31,6 +31,11 @@ final class Admin
         add_action('admin_post_zdp_create_manual_booking', [$this, 'handle_create_manual_booking']);
         add_action('admin_post_zdp_update_booking_details', [$this, 'handle_update_booking_details']);
         add_action('admin_post_zdp_delete_booking', [$this, 'handle_delete_booking']);
+        // ۱.۱۷.۰: تأیید نهایی پذیرش، رسیدهای متعدد، گزینه‌ی «پرداخت ≠ تأیید».
+        add_action('admin_post_zdp_reception_approve', [$this, 'handle_reception_approve']);
+        add_action('admin_post_zdp_receipt_accept', [$this, 'handle_receipt_accept']);
+        add_action('admin_post_zdp_receipt_reject', [$this, 'handle_receipt_reject']);
+        add_action('admin_post_zdp_save_reception_gate', [$this, 'handle_save_reception_gate']);
         add_action('admin_post_zdp_set_survey_approved', [$this, 'handle_set_survey_approved']);
         add_action('admin_post_zdp_delete_survey', [$this, 'handle_delete_survey']);
         add_action('admin_post_zdp_add_service', [$this, 'handle_add_service']);
@@ -49,7 +54,8 @@ final class Admin
         add_menu_page(
             'پیوند امن — مدیریت زوج‌درمانی',
             'پیوند امن — زوج‌درمانی',
-            Security::CAPABILITY,
+            Reception_Role::CAP, // مدیران از طریق user_has_cap خودکار این قابلیت را دارند
+
             'zdp-admin',
             [$this, 'render_dashboard'],
             'dashicons-groups',
@@ -72,18 +78,20 @@ final class Admin
 
     public function render_dashboard(): void
     {
-        if (!current_user_can(Security::CAPABILITY) && !current_user_can('manage_options')) {
-            wp_die(esc_html('شما مجاز به دسترسی به این بخش نیستید.'), 403);
-        }
+        Reception_Role::require_can();
 
         $tab = isset($_GET['tab']) ? sanitize_key($_GET['tab']) : 'bookings';
+        $reception_only = Reception_Role::is_reception_only();
+        if ($reception_only && !in_array($tab, Reception_Role::TABS, true)) {
+            $tab = 'bookings';
+        }
         $notice = isset($_GET['zdp_notice']) ? sanitize_key($_GET['zdp_notice']) : '';
 
         // دلیل دقیق خطای ثبت/ویرایش نوبت در یک transient کوتاه‌عمر ذخیره می‌شود
         // (به‌ازای هر کاربر) تا بعد از ریدایرکت هم قابل نمایش باشد؛ بدون آن
         // فقط یک پیام کلی باقی می‌ماند.
         $flash = '';
-        if (in_array($notice, ['manual_booking_failed', 'booking_update_invalid', 'booking_status_refused'], true)) {
+        if (in_array($notice, ['manual_booking_failed', 'booking_update_invalid', 'booking_status_refused', 'reception_ok', 'reception_failed'], true)) {
             $flash = $this->take_flash_notice();
         }
         ?>
@@ -99,6 +107,10 @@ final class Admin
                 <div class="notice notice-error is-dismissible"><p><?php echo esc_html($flash !== '' ? $flash : 'ثبت نوبت ناموفق بود — لطفاً فیلدها (به‌خصوص شماره موبایل و تاریخ) را بررسی کنید.'); ?></p></div>
             <?php elseif ($notice === 'booking_status_refused') : ?>
                 <div class="notice notice-error is-dismissible"><p><?php echo esc_html($flash !== '' ? $flash : 'تغییر وضعیت نوبت انجام نشد.'); ?></p></div>
+            <?php elseif ($notice === 'reception_ok') : ?>
+                <div class="notice notice-success is-dismissible"><p><?php echo esc_html($flash !== '' ? $flash : 'انجام شد.'); ?></p></div>
+            <?php elseif ($notice === 'reception_failed') : ?>
+                <div class="notice notice-error is-dismissible"><p><?php echo esc_html($flash !== '' ? $flash : 'انجام نشد.'); ?></p></div>
             <?php elseif ($notice === 'booking_updated') : ?>
                 <div class="notice notice-success is-dismissible"><p>نوبت به‌روزرسانی شد.</p></div>
             <?php elseif ($notice === 'booking_update_invalid') : ?>
@@ -131,7 +143,12 @@ final class Admin
             <?php endif; ?>
 
             <h2 class="nav-tab-wrapper">
-                <?php foreach (['bookings' => 'نوبت‌ها', 'messages' => 'پیام‌ها', 'surveys' => 'نظرسنجی', 'intake' => 'فرم‌های ارزیابی مراجع', 'leads' => 'لیدها', 'packages' => 'بسته‌های جلسات', 'services' => 'خدمات و پرداخت', 'security_log' => 'لاگ امنیتی', 'legacy_cleanup' => 'پاک‌سازی جداول قدیمی', 'settings' => 'تنظیمات'] as $key => $label) : ?>
+                <?php
+                $tabs = ['bookings' => 'نوبت‌ها', 'messages' => 'پیام‌ها', 'surveys' => 'نظرسنجی', 'intake' => 'فرم‌های ارزیابی مراجع', 'leads' => 'لیدها', 'packages' => 'بسته‌های جلسات', 'services' => 'خدمات و پرداخت', 'security_log' => 'لاگ امنیتی', 'legacy_cleanup' => 'پاک‌سازی جداول قدیمی', 'settings' => 'تنظیمات'];
+                if ($reception_only) {
+                    $tabs = array_intersect_key($tabs, array_flip(Reception_Role::TABS));
+                }
+                foreach ($tabs as $key => $label) : ?>
                     <a href="<?php echo esc_url(admin_url('admin.php?page=zdp-admin&tab=' . $key)); ?>" class="nav-tab <?php echo $tab === $key ? 'nav-tab-active' : ''; ?>"><?php echo esc_html($label); ?></a>
                 <?php endforeach; ?>
             </h2>
@@ -255,6 +272,16 @@ final class Admin
     {
         $search   = isset($_GET['s']) ? sanitize_text_field(wp_unslash($_GET['s'])) : '';
         $bookings = $this->booking->get_all_bookings_with_client_names(200, $search);
+        // ۱.۱۷.۰: فیلتر «منتظر تأیید پذیرش» + رسیدها و تاریخچه با یک کوئری برای همه‌ی ردیف‌ها.
+        $state_filter  = isset($_GET['state']) ? sanitize_key(wp_unslash($_GET['state'])) : '';
+        $awaiting_cnt  = count(array_filter($bookings, static fn ($b) => ($b->booking_state ?? '') === Booking_State::AWAITING_RECEPTION));
+        if ($state_filter !== '' && isset(Booking_State::BOOKING_LABELS[$state_filter])) {
+            $bookings = array_values(array_filter($bookings, static fn ($b) => ($b->booking_state ?? '') === $state_filter));
+        }
+        $ids          = array_map(static fn ($b) => (int) $b->id, $bookings);
+        $receipts_by  = Booking_Receipts::for_bookings($ids);
+        $history_by   = Booking_State::history_for($ids);
+        $can_manage   = current_user_can(Security::CAPABILITY) || current_user_can('manage_options');
         // فرم تاریخ با «امروز» پر می‌شود؛ پیش‌تر فقط یک نمونهٔ ثابت و قدیمی
         // (1405/05/01) به‌عنوان placeholder داشت.
         $today_jalali = Jalali::gregorian_to_jalali_ymd(current_time('Y-m-d'));
@@ -312,6 +339,22 @@ final class Admin
             </form>
         </details>
 
+        <p style="margin:12px 0;">
+            <a class="button <?php echo $state_filter === Booking_State::AWAITING_RECEPTION ? 'button-primary' : ''; ?>" href="<?php echo esc_url(admin_url('admin.php?page=zdp-admin&tab=bookings&state=' . Booking_State::AWAITING_RECEPTION)); ?>">منتظر تأیید پذیرش (<?php echo (int) $awaiting_cnt; ?>)</a>
+            <?php if ($state_filter !== '') : ?>
+                <a class="button" href="<?php echo esc_url(admin_url('admin.php?page=zdp-admin&tab=bookings')); ?>">همه‌ی نوبت‌ها</a>
+            <?php endif; ?>
+        </p>
+        <?php if ($can_manage) : ?>
+            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="margin:8px 0 16px;">
+                <input type="hidden" name="action" value="zdp_save_reception_gate">
+                <?php wp_nonce_field('zdp_save_reception_gate', 'zdp_gate_nonce'); ?>
+                <label><input type="checkbox" name="zdp_reception_gate" value="1" <?php checked(Booking_State::reception_gate_enabled()); ?>>
+                    پرداخت آنلاین (درگاه) نوبت را قطعی نکند؛ نوبت «منتظر تأیید پذیرش» بماند و پیامک تأیید بعد از تأیید پذیرش برود.</label>
+                <button class="button button-small">ذخیره</button>
+            </form>
+        <?php endif; ?>
+
         <form method="get" style="margin:16px 0;">
             <input type="hidden" name="page" value="zdp-admin">
             <input type="hidden" name="tab" value="bookings">
@@ -340,17 +383,64 @@ final class Admin
                     <td dir="ltr"><?php echo !empty($b->ref_id) ? esc_html($b->ref_id) : '—'; ?></td>
                     <td><?php echo $b->reminder_sent_at ? '✅ ارسال شد' : '—'; ?></td>
                     <td>
-                        <?php if (!empty($b->receipt_path)) : ?>
+                        <?php $rlist = $receipts_by[(int) $b->id] ?? []; ?>
+                        <?php if (empty($rlist) && !empty($b->receipt_path)) : ?>
                             <a href="<?php echo esc_url(Booking::receipt_url($b)); ?>" target="_blank" rel="noopener noreferrer">
                                 <img src="<?php echo esc_url(Booking::receipt_url($b)); ?>" alt="رسید واریز" style="max-width:48px; max-height:48px; border-radius:4px; border:1px solid #dcdcde; display:block;">
                             </a>
-                        <?php else : ?>
+                        <?php elseif (empty($rlist)) : ?>
                             —
                         <?php endif; ?>
+                        <?php foreach ($rlist as $i => $rc) :
+                            $rurl = Receipt_Access::url('booking_receipt', (int) $rc->id);
+                            ?>
+                            <div class="zdp-receipt-item" style="margin-bottom:8px; padding-bottom:6px; border-bottom:1px dashed #dcdcde;">
+                                <a href="<?php echo esc_url($rurl); ?>" target="_blank" rel="noopener noreferrer">
+                                    <img src="<?php echo esc_url($rurl); ?>" alt="<?php echo esc_attr('رسید ' . ($i + 1)); ?>" style="max-width:48px; max-height:48px; border-radius:4px; border:1px solid #dcdcde; display:block;">
+                                </a>
+                                <small>رسید <?php echo (int) ($i + 1); ?>: <?php echo esc_html(Booking_Receipts::LABELS[$rc->status] ?? $rc->status); ?></small>
+                                <?php if ($rc->status === Booking_Receipts::REJECTED && $rc->rejection_reason !== '') : ?>
+                                    <br><small style="color:#b32d2e;">دلیل: <?php echo esc_html($rc->rejection_reason); ?></small>
+                                <?php endif; ?>
+                                <?php if ($rc->status === Booking_Receipts::PENDING) : ?>
+                                    <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="margin-top:4px;">
+                                        <input type="hidden" name="action" value="zdp_receipt_accept">
+                                        <input type="hidden" name="receipt_id" value="<?php echo (int) $rc->id; ?>">
+                                        <input type="hidden" name="confirm_booking" value="1">
+                                        <?php wp_nonce_field('zdp_receipt_review_' . $rc->id, 'zdp_receipt_nonce'); ?>
+                                        <button class="button button-primary button-small">✅ تأیید واریز و نوبت</button>
+                                    </form>
+                                    <details style="margin-top:4px;">
+                                        <summary style="cursor:pointer; color:#b32d2e;">رد رسید</summary>
+                                        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+                                            <input type="hidden" name="action" value="zdp_receipt_reject">
+                                            <input type="hidden" name="receipt_id" value="<?php echo (int) $rc->id; ?>">
+                                            <?php wp_nonce_field('zdp_receipt_review_' . $rc->id, 'zdp_receipt_nonce'); ?>
+                                            <textarea name="reason" rows="2" style="width:100%;" required minlength="3" placeholder="دلیل رد (برای مراجع فرستاده می‌شود)"></textarea>
+                                            <button class="button button-small">رد و اطلاع به مراجع</button>
+                                        </form>
+                                    </details>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
                     </td>
-                    <td><?php echo self::status_badge($b->status); ?></td>
                     <td>
-                        <?php if ($b->status === 'در انتظار تایید واریز' && !empty($b->receipt_path)) : ?>
+                        <?php echo self::status_badge($b->status); ?>
+                        <?php if (!empty($b->booking_state)) : ?>
+                            <br><small>مرحله: <strong><?php echo esc_html(Booking_State::booking_label($b->booking_state)); ?></strong></small>
+                            <br><small>پرداخت: <?php echo esc_html(Booking_State::payment_label($b->payment_state)); ?></small>
+                        <?php endif; ?>
+                    </td>
+                    <td>
+                        <?php if (($b->booking_state ?? '') === Booking_State::AWAITING_RECEPTION && in_array((string) $b->payment_state, [Booking_State::PAY_PAID, Booking_State::PAY_PACKAGE_CREDIT, Booking_State::PAY_NONE], true)) : ?>
+                            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="margin-bottom:6px;">
+                                <input type="hidden" name="action" value="zdp_reception_approve">
+                                <input type="hidden" name="booking_id" value="<?php echo (int) $b->id; ?>">
+                                <?php wp_nonce_field('zdp_reception_approve_' . $b->id, 'zdp_reception_nonce'); ?>
+                                <button class="button button-primary">✅ تأیید نهایی پذیرش</button>
+                            </form>
+                        <?php endif; ?>
+                        <?php if (empty($rlist) && $b->status === 'در انتظار تایید واریز' && !empty($b->receipt_path)) : ?>
                             <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="margin-bottom:6px;">
                                 <input type="hidden" name="action" value="zdp_update_booking_status">
                                 <input type="hidden" name="booking_id" value="<?php echo (int) $b->id; ?>">
@@ -400,6 +490,7 @@ final class Admin
                                 <button class="button button-primary" style="margin-top:6px;">ذخیره</button>
                             </form>
 
+                            <?php if ($can_manage) : ?>
                             <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>"
                                   style="margin-top:8px;"
                                   onsubmit="return confirm('این نوبت کاملاً حذف شود؟ این کار قابل بازگشت نیست — اگر فقط می‌خواهید لغوش کنید، بهتر است از فیلد «وضعیت» بالا استفاده کنید.');">
@@ -408,7 +499,26 @@ final class Admin
                                 <?php wp_nonce_field('zdp_delete_booking_' . $b->id, 'zdp_delete_nonce'); ?>
                                 <button class="button button-link-delete" style="color:#b32d2e;">حذف کامل نوبت</button>
                             </form>
+                            <?php endif; ?>
                         </details>
+                        <?php $hist = $history_by[(int) $b->id] ?? []; ?>
+                        <?php if ($hist) : ?>
+                            <details style="margin-top:6px;">
+                                <summary style="cursor:pointer;">تاریخچه (<?php echo count($hist); ?>)</summary>
+                                <ol style="margin:6px 18px 0 0; font-size:12px;">
+                                    <?php foreach ($hist as $h) :
+                                        $actor = (int) $h->actor_id > 0 ? get_userdata((int) $h->actor_id) : null;
+                                        $labels = $h->field === 'payment' ? Booking_State::PAYMENT_LABELS : Booking_State::BOOKING_LABELS;
+                                        ?>
+                                        <li>
+                                            <?php echo esc_html(($h->field === 'payment' ? 'پرداخت: ' : 'مرحله: ') . ($labels[$h->from_state] ?? '—') . ' ← ' . ($labels[$h->to_state] ?? $h->to_state)); ?>
+                                            <br><span style="color:#646970;"><?php echo esc_html(Jalali::gregorian_to_jalali_string(get_date_from_gmt((string) $h->created_at, 'Y-m-d')) . ' ' . get_date_from_gmt((string) $h->created_at, 'H:i') . ' — ' . ($actor ? $actor->display_name : 'سیستم') . ' (' . $h->source . ')'); ?></span>
+                                            <?php if ($h->reason !== '') : ?><br><span><?php echo esc_html($h->reason); ?></span><?php endif; ?>
+                                        </li>
+                                    <?php endforeach; ?>
+                                </ol>
+                            </details>
+                        <?php endif; ?>
                     </td>
                 </tr>
             <?php endforeach; ?>
@@ -419,9 +529,7 @@ final class Admin
 
     public function handle_update_booking_status(): void
     {
-        if (!current_user_can(Security::CAPABILITY) && !current_user_can('manage_options')) {
-            wp_die('دسترسی غیرمجاز', 403);
-        }
+        Reception_Role::require_can();
         $booking_id = (int) ($_POST['booking_id'] ?? 0);
         check_admin_referer('zdp_update_booking_' . $booking_id, 'zdp_booking_nonce');
 
@@ -467,7 +575,7 @@ final class Admin
     /** ثبت نوبتی که درمانگر برای رزروی خارج از سایت (تلفنی/واتساپ/اینستاگرام/حضوری) وارد کرده. */
     public function handle_create_manual_booking(): void
     {
-        $this->assert_can_manage();
+        Reception_Role::require_can();
         check_admin_referer('zdp_create_manual_booking', 'zdp_manual_booking_nonce');
 
         // ارقام فارسی هم پذیرفته شود؛ بدون این، ورودی «۱۴۰۵/۰۵/۰۱» بی‌صدا
@@ -510,7 +618,7 @@ final class Admin
     /** ویرایش نوبت موجود توسط درمانگر: تاریخ/ساعت/نوع جلسه/نحوه رزرو/یادداشت/وضعیت. */
     public function handle_update_booking_details(): void
     {
-        $this->assert_can_manage();
+        Reception_Role::require_can();
         $booking_id = (int) ($_POST['booking_id'] ?? 0);
         check_admin_referer('zdp_edit_booking_' . $booking_id, 'zdp_edit_nonce');
 
@@ -1450,6 +1558,54 @@ final class Admin
 
         wp_safe_redirect(admin_url('admin.php?page=zdp-admin&tab=settings&zdp_notice=saved'));
         exit;
+    }
+
+    // ───────────── ۱.۱۷.۰: پذیرش و رسیدها ─────────────
+
+    private function reception_redirect(bool $ok, string $message): void
+    {
+        $this->set_flash_notice($message);
+        wp_safe_redirect(admin_url('admin.php?page=zdp-admin&tab=bookings&zdp_notice=' . ($ok ? 'reception_ok' : 'reception_failed')));
+        exit;
+    }
+
+    public function handle_reception_approve(): void
+    {
+        Reception_Role::require_can();
+        $booking_id = (int) ($_POST['booking_id'] ?? 0);
+        check_admin_referer('zdp_reception_approve_' . $booking_id, 'zdp_reception_nonce');
+        $note = sanitize_text_field(wp_unslash($_POST['note'] ?? ''));
+        $r    = Booking_State::reception_approve($booking_id, $note);
+        $this->reception_redirect($r['success'], $r['message']);
+    }
+
+    public function handle_receipt_accept(): void
+    {
+        Reception_Role::require_can();
+        $receipt_id = (int) ($_POST['receipt_id'] ?? 0);
+        check_admin_referer('zdp_receipt_review_' . $receipt_id, 'zdp_receipt_nonce');
+        $confirm = !empty($_POST['confirm_booking']);
+        $r       = Booking_Receipts::accept($receipt_id, $confirm);
+        $this->reception_redirect($r['success'], $r['message']);
+    }
+
+    public function handle_receipt_reject(): void
+    {
+        Reception_Role::require_can();
+        $receipt_id = (int) ($_POST['receipt_id'] ?? 0);
+        check_admin_referer('zdp_receipt_review_' . $receipt_id, 'zdp_receipt_nonce');
+        $r = Booking_Receipts::reject($receipt_id, (string) wp_unslash($_POST['reason'] ?? ''));
+        $this->reception_redirect($r['success'], $r['message']);
+    }
+
+    /** فقط مدیر: روشن/خاموش «پرداخت درگاه ≠ تأیید نوبت». */
+    public function handle_save_reception_gate(): void
+    {
+        $this->assert_can_manage();
+        check_admin_referer('zdp_save_reception_gate', 'zdp_gate_nonce');
+        update_option('zdp_reception_gate', !empty($_POST['zdp_reception_gate']) ? 1 : 0);
+        audit_log('reception_gate_changed', ['enabled' => !empty($_POST['zdp_reception_gate'])]);
+        $this->reception_redirect(true, 'تنظیم تأیید پذیرش ذخیره شد.');
     }
 
     private function assert_can_manage(): void

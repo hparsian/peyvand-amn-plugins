@@ -97,7 +97,7 @@ final class Channel_Gateway
         }
 
         $user = get_user_by('id', (int) $user_id);
-        if ($user && ($user->has_cap('edit_posts') || $user->has_cap('manage_options'))) {
+        if ($user && Reception_Role::is_staff_user($user)) {
             // حساب کارکنان هرگز از طریق ربات به یک گفتگو متصل نمی‌شود.
             audit_log('channel_link_refused_staff', ['user_id' => (int) $user_id]);
 
@@ -157,7 +157,7 @@ final class Channel_Gateway
             audit_log('booking_receipt_replaced', ['booking_id' => $booking_id, 'previous_path' => (string) $booking->receipt_path]);
         }
 
-        Plugin::instance()->booking()->save_receipt($booking_id, ltrim($sub . '/' . $name, '/'));
+        Plugin::instance()->booking()->save_receipt($booking_id, ltrim($sub . '/' . $name, '/'), $channel === 'بله' ? 'bale' : $channel);
         audit_log('booking_receipt_via_channel', ['booking_id' => $booking_id, 'channel' => $channel]);
 
         $admin_email = get_option('admin_email');

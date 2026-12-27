@@ -48,9 +48,12 @@ final class Installer
             reminder_sent_at datetime NULL DEFAULT NULL,
             receipt_path varchar(255) NOT NULL DEFAULT '',
             receipt_uploaded_at datetime NULL DEFAULT NULL,
+            booking_state varchar(32) NULL DEFAULT NULL,
+            payment_state varchar(32) NULL DEFAULT NULL,
             PRIMARY KEY  (id),
             KEY user_id (user_id),
-            KEY booking_slot (booking_date,booking_time)
+            KEY booking_slot (booking_date,booking_time),
+            KEY booking_state (booking_state)
         ) $charset_collate;");
 
         // اگر از نسخه‌ای که uniq_slot را به‌عنوان UNIQUE KEY داشت آپگرید شده،
@@ -168,6 +171,45 @@ final class Installer
             KEY package_id (package_id),
             KEY booking_id (booking_id)
         ) $charset_collate;");
+
+        // 1.0.8 (۱.۱۷.۰): ماشین حالت نوبت. دو ستون افزایشی بالا (booking_state،
+        // payment_state؛ NULL تا پرکردن اولیه) + تاریخچه‌ی انتقال‌ها + رسیدهای
+        // متعدد. status قدیمی دست نمی‌خورد.
+        $state_log = self::table('booking_state_log');
+        dbDelta("CREATE TABLE $state_log (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            booking_id bigint(20) unsigned NOT NULL,
+            field varchar(16) NOT NULL DEFAULT 'booking',
+            from_state varchar(32) NOT NULL DEFAULT '',
+            to_state varchar(32) NOT NULL DEFAULT '',
+            actor_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            source varchar(20) NOT NULL DEFAULT '',
+            reason varchar(255) NOT NULL DEFAULT '',
+            legacy_status varchar(50) NOT NULL DEFAULT '',
+            forced tinyint(1) NOT NULL DEFAULT 0,
+            created_at datetime NOT NULL DEFAULT '1970-01-01 00:00:00',
+            PRIMARY KEY  (id),
+            KEY booking_id (booking_id)
+        ) $charset_collate;");
+
+        $receipts = self::table('booking_receipts');
+        dbDelta("CREATE TABLE $receipts (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            booking_id bigint(20) unsigned NOT NULL,
+            user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            file_path varchar(255) NOT NULL DEFAULT '',
+            channel varchar(20) NOT NULL DEFAULT 'site',
+            status varchar(20) NOT NULL DEFAULT 'pending',
+            rejection_reason varchar(500) NOT NULL DEFAULT '',
+            reviewed_by bigint(20) unsigned NOT NULL DEFAULT 0,
+            reviewed_at datetime NULL DEFAULT NULL,
+            created_at datetime NOT NULL DEFAULT '1970-01-01 00:00:00',
+            PRIMARY KEY  (id),
+            KEY booking_id (booking_id),
+            KEY status (status)
+        ) $charset_collate;");
+
+        Booking_State::backfill();
 
         update_option('zdp_db_version', ZDP_DB_VERSION);
         Security::register_capability();

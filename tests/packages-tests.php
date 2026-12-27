@@ -81,6 +81,8 @@ namespace {
     function wp_json_encode($v) { return json_encode($v, JSON_UNESCAPED_UNICODE); }
     function wp_unique_id($p = '') { static $i = 0; return $p . (++$i); }
     function is_wp_error($x) { return false; }
+    function current_user_can($c) { return !empty($GLOBALS["__caps"][$c]); }
+    function wp_doing_cron() { return false; }
 
     spl_autoload_register(function (string $class): void {
         $prefix = 'ZoojDarman\\ClientPortal\\';
@@ -196,8 +198,8 @@ namespace {
 
         // DDL از خودِ Installer خوانده و به SQLite تبدیل می‌شود تا ستون‌های واقعی آزموده شوند.
         $installer = file_get_contents(ZDP_PLUGIN_DIR . 'includes/class-installer.php');
-        foreach (['bookings', 'packages', 'package_ledger'] as $name) {
-            if (!preg_match('/\$' . ($name === 'package_ledger' ? 'ledger' : $name) . ' = self::table\(\'' . $name . '\'\);\s*dbDelta\("CREATE TABLE \$\w+ \((.*?)\) \$charset_collate;"\);/s', $installer, $m)) {
+        foreach (['bookings', 'packages', 'package_ledger', 'booking_state_log', 'booking_receipts', 'messages'] as $name) {
+            if (!preg_match('/\$\w+ = self::table\(\'' . $name . '\'\);\s*dbDelta\("CREATE TABLE \$\w+ \((.*?)\) \$charset_collate;"\);/s', $installer, $m)) {
                 check("installer DDL for $name found", false);
                 continue;
             }

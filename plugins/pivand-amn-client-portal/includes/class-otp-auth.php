@@ -853,7 +853,7 @@ final class OTP_Auth
 
             if ($existing_id) {
                 $existing_user = get_user_by('id', $existing_id);
-                if ($existing_user && !$existing_user->has_cap('edit_posts') && !$existing_user->has_cap('manage_options')) {
+                if ($existing_user && !Reception_Role::is_staff_user($existing_user)) {
                     zdp_set_user_mobile((int) $existing_id, $mobile);
                     audit_log('client_account_relinked', ['mobile' => $mobile, 'user_id' => $existing_id]);
 
@@ -925,7 +925,7 @@ final class OTP_Auth
         // شماره موبایل هم دارد (جلوگیری از وصل‌شدن ناخواسته به حساب کارکنان).
         $existing = get_user_by('email', $email);
         if ($existing) {
-            if ($existing->has_cap('edit_posts') || $existing->has_cap('manage_options')) {
+            if (Reception_Role::is_staff_user($existing)) {
                 return new \WP_Error('zdp_email_owned', 'این ایمیل قبلاً به یک حساب دیگر تعلق دارد. لطفاً با پشتیبانی تماس بگیرید.');
             }
 
@@ -971,7 +971,7 @@ final class OTP_Auth
 
             if ($existing_id) {
                 $existing_user = get_user_by('id', $existing_id);
-                if ($existing_user && !$existing_user->has_cap('edit_posts') && !$existing_user->has_cap('manage_options')) {
+                if ($existing_user && !Reception_Role::is_staff_user($existing_user)) {
                     if (!get_user_meta($existing_id, 'zdp_email', true)) {
                         update_user_meta($existing_id, 'zdp_email', $email);
                     }
