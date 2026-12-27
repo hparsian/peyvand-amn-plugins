@@ -31,6 +31,7 @@ final class Plugin
     private Quiz_Funnel $quiz_funnel;
     private Admin $admin;
     private Client_Error_Log $client_error_log;
+    private ?Channel_Gateway $channel_gateway = null;
 
     /**
      * توسط enqueue_frontend_assets() (هوک wp_enqueue_scripts) ست می‌شود و
@@ -69,6 +70,16 @@ final class Plugin
     }
 
     /** دسترسی‌دهندهٔ عمومی پیام‌ها برای داشبورد یکپارچه. */
+    /** ۱.۱۶.۰ — دسترسی کانال‌های پیام‌رسان (بله/تلگرام) به OTP و هویت، بدون کپی منطق. */
+    public function channel_gateway(): Channel_Gateway
+    {
+        if ($this->channel_gateway === null) {
+            $this->channel_gateway = new Channel_Gateway($this->security, $this->otp_auth);
+        }
+
+        return $this->channel_gateway;
+    }
+
     public function messages(): Messages
     {
         return $this->messages;
