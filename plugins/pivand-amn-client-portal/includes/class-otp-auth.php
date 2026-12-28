@@ -127,6 +127,14 @@ final class OTP_Auth
             ],
         ]);
 
+        // ۱.۲۳.۰ — توکن تازه‌ی «زمان رندر فرم» (برای وقتی فرم ورود توکن ندارد یا توکنش
+        // کهنه شده). عمومی و بدون nonce (پیش از ورود)، بدون کش، با سقف نرخ سبک برای هر IP.
+        register_rest_route('zdp/v1', '/otp-form-token', [
+            'methods'             => 'GET',
+            'callback'            => [$this, 'rest_form_token'],
+            'permission_callback' => '__return_true',
+        ]);
+
         register_rest_route('zdp/v1', '/verify-otp-email', [
             'methods'             => 'POST',
             'callback'            => [$this, 'rest_verify_otp_email'],
@@ -184,11 +192,39 @@ final class OTP_Auth
      * ناموفق را ثبت می‌کند معمولاً کافی است.
      */
 
+    /**
+     * ۱.۲۳.۰ — توکن فرم تازه. سازگار با کش صفحه: فرم ورود خودش از panel-state (بدون کش)
+     * می‌آید و توکن را دارد؛ این مسیر فقط پشتیبان است (فرم بدون توکن یا توکن قدیمی‌تر از ~۲ ساعت).
+     */
+    public function rest_form_token(\WP_REST_Request $request): \WP_REST_Response
+    {
+        Cache_Guard::no_store();
+        if (!$this->security->allow('otp_ft_ip_' . md5(get_client_ip()), 30, 60)) {
+            return new \WP_REST_Response(['success' => false, 'data' => ['message' => 'تعداد درخواست‌ها زیاد است. کمی بعد دوباره تلاش کنید.']], 429);
+        }
+
+        return new \WP_REST_Response(['success' => true, 'data' => ['token' => Anti_Abuse::mint_form_token()]], 200);
+    }
+
+    /**
+     * ۱.۲۳.۰ — فیلد تله + حداقل زمان بین رندر فرم و درخواست کد. فقط ورودی‌های فرم سایت
+     * (REST و admin-ajax قدیمی)؛ ربات بله از Channel_Gateway می‌آید و این بررسی را ندارد.
+     *
+     * @return array{success: bool, data: array<string, mixed>}|null
+     */
+    private function form_guard(string $token, string $honeypot, string $channel): ?array
+    {
+        $reason = Anti_Abuse::check_form($token, $honeypot);
+
+        return $reason === null ? null : Anti_Abuse::form_rejection($reason, $channel);
+    }
+
     public function rest_send_otp(\WP_REST_Request $request): \WP_REST_Response
     {
         Cache_Guard::no_store();
 
-        $result = $this->process_send_otp((string) $request->get_param('mobile'));
+        $result = $this->form_guard((string) $request->get_param(Anti_Abuse::FORM_TOKEN_PARAM), (string) $request->get_param(Anti_Abuse::HONEYPOT_PARAM), 'sms')
+            ?? $this->process_send_otp((string) $request->get_param('mobile'));
 
         return new \WP_REST_Response(
             ['success' => $result['success'], 'data' => $result['data']],
@@ -216,7 +252,8 @@ final class OTP_Auth
     {
         Cache_Guard::no_store();
 
-        $result = $this->process_send_otp_email((string) $request->get_param('email'));
+        $result = $this->form_guard((string) $request->get_param(Anti_Abuse::FORM_TOKEN_PARAM), (string) $request->get_param(Anti_Abuse::HONEYPOT_PARAM), 'email')
+            ?? $this->process_send_otp_email((string) $request->get_param('email'));
 
         return new \WP_REST_Response(
             ['success' => $result['success'], 'data' => $result['data']],
@@ -284,7 +321,9 @@ final class OTP_Auth
         $this->security->verify_ajax_nonce();
 
         $mobile = isset($_POST['mobile']) ? sanitize_text_field(wp_unslash($_POST['mobile'])) : '';
-        $result = $this->process_send_otp($mobile);
+        $token  = isset($_POST[Anti_Abuse::FORM_TOKEN_PARAM]) ? sanitize_text_field(wp_unslash($_POST[Anti_Abuse::FORM_TOKEN_PARAM])) : '';
+        $hp     = isset($_POST[Anti_Abuse::HONEYPOT_PARAM]) ? sanitize_text_field(wp_unslash($_POST[Anti_Abuse::HONEYPOT_PARAM])) : '';
+        $result = $this->form_guard($token, $hp, 'sms_ajax') ?? $this->process_send_otp($mobile);
 
         if ($result['success']) {
             wp_send_json_success($result['data']);
@@ -358,6 +397,29 @@ final class OTP_Auth
             ]];
         }
 
+        // ۱.۲۳.۰ — سقف روزانه (موبایل: کلید مشترک با بله؛ IP: فقط سایت) و بودجه‌ی ساعتی پیامک.
+        $day_mobile = Anti_Abuse::key_day_mobile($mobile);
+        $day_ip     = Anti_Abuse::key_day_ip($ip);
+        $day        = Anti_Abuse::daily_reserve($this->security, $day_mobile, $day_ip);
+        if ($day !== null) {
+            audit_log('otp_daily_cap_hit', ['mobile' => $mobile, 'scope' => $day === 'ip_day' ? 'ip' : 'mobile', 'channel' => 'site']);
+
+            return ['success' => false, 'data' => $day === 'ip_day'
+                ? ['message' => 'تعداد درخواست کد از این اتصال اینترنتی امروز بیش از حد مجاز است. لطفاً فردا دوباره تلاش کنید یا با پذیرش تماس بگیرید.']
+                : ['message' => 'برای این شماره امروز بیش از حد مجاز کد پیامکی درخواست شده است. لطفاً فردا دوباره تلاش کنید یا با ایمیل وارد شوید.', 'switch_channel' => 'email'],
+            ];
+        }
+        $budget = Anti_Abuse::budget_reserve();
+        if ($budget === null) {
+            Anti_Abuse::daily_release($this->security, $day_mobile, $day_ip);
+            Anti_Abuse::budget_exceeded($this->security, 'site');
+
+            return ['success' => false, 'data' => [
+                'message'        => 'ارسال پیامک در این لحظه موقتاً محدود شده است. لطفاً با ایمیل وارد شوید یا کمی بعد دوباره تلاش کنید.',
+                'switch_channel' => 'email',
+            ]];
+        }
+
         try {
             $otp_code = random_int(10000, 99999);
         } catch (\Exception $e) {
@@ -371,6 +433,8 @@ final class OTP_Auth
 
         if (!$sms_sent) {
             $this->security->reset('otp_mobile_' . $mobile);
+            Anti_Abuse::daily_release($this->security, $day_mobile, $day_ip);
+            Anti_Abuse::budget_release($budget);
 
             // ارسال شکست خورد (اعتبار درگاه، قطعی موقت و...): همان رفتار
             // «شماره‌ی خارجی» — راهنمایی و سوئیچ به ورود با ایمیل تا مراجع
@@ -579,6 +643,18 @@ final class OTP_Auth
             return ['success' => false, 'data' => ['message' => 'لطفاً برای ارسال مجدد کد کمی صبر کنید (یک بار در هر ۶۰ ثانیه).']];
         }
 
+        // ۱.۲۳.۰ — سقف روزانه‌ی کد ایمیلی، جدا از پیامک (هر ایمیل و هر IP). بودجه‌ی پیامک شامل ایمیل نیست.
+        $day_email = Anti_Abuse::key_day_email($email);
+        $day_ip    = Anti_Abuse::key_day_email_ip($ip);
+        $day       = Anti_Abuse::daily_reserve($this->security, $day_email, $day_ip);
+        if ($day !== null) {
+            audit_log('otp_daily_cap_hit', ['email' => $email, 'scope' => $day === 'ip_day' ? 'ip' : 'email', 'channel' => 'site_email']);
+
+            return ['success' => false, 'data' => ['message' => $day === 'ip_day'
+                ? 'تعداد درخواست کد از این اتصال اینترنتی امروز بیش از حد مجاز است. لطفاً فردا دوباره تلاش کنید یا با پذیرش تماس بگیرید.'
+                : 'برای این ایمیل امروز بیش از حد مجاز کد درخواست شده است. لطفاً فردا دوباره تلاش کنید.']];
+        }
+
         try {
             $otp_code = random_int(10000, 99999);
         } catch (\Exception $e) {
@@ -595,6 +671,7 @@ final class OTP_Auth
 
         if (!$mail_sent) {
             $this->security->reset('otp_email_' . md5($email));
+            Anti_Abuse::daily_release($this->security, $day_email, $day_ip);
             audit_log('otp_email_send_failed', ['email' => $email]);
 
             return ['success' => false, 'data' => ['message' => 'خطا در ارسال ایمیل. لطفاً کمی بعد دوباره تلاش کنید.']];

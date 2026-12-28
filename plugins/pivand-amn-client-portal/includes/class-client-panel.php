@@ -250,7 +250,15 @@ final class Client_Panel
             </aside>
 
             <div class="zdp-login-main">
-            <div class="zdp-panel zdp-login" dir="rtl">
+            <?php
+            // ۱.۲۳.۰ — توکن «زمان نمایش فرم» (امضاشده). این HTML از panel-state بدون کش می‌آید،
+            // پس توکن همیشه تازه است؛ panel.js اگر توکن نبود یا کهنه شد از /otp-form-token می‌گیرد.
+            ?>
+            <div class="zdp-panel zdp-login" dir="rtl" data-zdp-form-token="<?php echo esc_attr(Anti_Abuse::mint_form_token()); ?>">
+            <div class="zdp-hp-wrap" aria-hidden="true" style="position:absolute !important; left:-10000px !important; top:auto !important; width:1px !important; height:1px !important; overflow:hidden !important;">
+                <label for="zdp-hp">این فیلد را خالی بگذارید</label>
+                <input type="text" id="zdp-hp" name="<?php echo esc_attr(Anti_Abuse::HONEYPOT_PARAM); ?>" value="" tabindex="-1" autocomplete="off">
+            </div>
             <div class="zdp-login-mobile-brand">
                 <?php echo $this->site_brand_markup(); ?>
                 <span><?php echo esc_html($this->site_brand_name()); ?></span>

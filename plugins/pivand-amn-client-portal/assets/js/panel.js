@@ -309,6 +309,41 @@
         var stepsEl = document.querySelector('.zdp-login-steps');
         var otpBoxes = Array.prototype.slice.call(document.querySelectorAll('.zdp-otp-box'));
 
+        // ۱.۲۳.۰ — محافظت فرم درخواست کد: توکن امضاشده‌ی «زمان نمایش فرم» + فیلد تله.
+        // فرم ورود از panel-state بدون کش می‌آید و توکن تازه دارد؛ اگر نبود (HTML کش‌شده/قدیمی)
+        // یا کهنه شد (~۲ ساعت)، از zdp/v1/otp-form-token (بدون کش) گرفته می‌شود و ارسال
+        // چند ثانیه بعد انجام می‌شود تا شرط «حداقل ۳ ثانیه» رعایت شود.
+        var FORM_TOKEN_MAX_AGE_MS = 110 * 60 * 1000;
+        var loginRoot = document.querySelector('[data-zdp-form-token]');
+        var hpInput = document.getElementById('zdp-hp');
+        var formToken = loginRoot ? (loginRoot.getAttribute('data-zdp-form-token') || '') : '';
+        var formTokenAt = formToken ? Date.now() : 0;
+
+        function refreshFormToken() {
+            return getRest('otp-form-token', true).then(function (res) {
+                if (res && res.success && res.data && res.data.token) {
+                    formToken = res.data.token;
+                    formTokenAt = Date.now();
+                    return true;
+                }
+                return false;
+            });
+        }
+
+        function withFormToken(cb) {
+            if (formToken && (Date.now() - formTokenAt) < FORM_TOKEN_MAX_AGE_MS) {
+                cb();
+                return;
+            }
+            refreshFormToken().then(function () {
+                setTimeout(cb, 3200);
+            });
+        }
+
+        if (!formToken) {
+            refreshFormToken();
+        }
+
         // باگ: کیبورد فارسی (پیش‌فرض روی اکثر گوشی‌های ایرانی) رقم فارسی/عربی
         // تایپ می‌کند، اما isValidMobileInput فقط ارقام لاتین را قبول دارد؛
         // بدون این تبدیل، چنین کاربری همیشه پیام «شماره معتبر نیست» می‌گرفت
@@ -581,7 +616,14 @@
                 activeStep = mobileStep;
             }
 
+            payload.zdp_hp = hpInput ? hpInput.value : '';
+
+            withFormToken(function () {
+            payload.zdp_ft = formToken;
             postRest(endpoint, payload).then(function (res) {
+                if (!res.success && res.data && res.data.refresh_form_token) {
+                    refreshFormToken();
+                }
                 if (res.success) {
                     setMessage(msgEl, res.data.message, false);
                     activeStep.style.display = 'none';
@@ -599,6 +641,7 @@
                     setMessage(msgEl, res.data.message, true);
                 }
                 if (onDone) onDone(res.success);
+            });
             });
         }
 

@@ -152,8 +152,10 @@ namespace {
     $bot->handle_update(msg('', ['contact' => ['phone_number' => '989121234567', 'user_id' => 111]]));
     check('foreign contact rejected', str_contains($api->last()['text'], 'شماره‌ی خودتان'));
 
-    $bot->handle_update(msg('', ['contact' => ['phone_number' => '+989121234567', 'user_id' => 900]]));
-    check('own contact → otp step', Pam_Store::$sessions['500']['step'] === 'await_otp');
+    // ۱.۲۳.۰: contact با user_id برابر فرستنده بدون پیامک وصل می‌شود (tests/anti-abuse-tests.php)؛
+    // contact بی‌user_id همچنان مسیر کد پیامکی را می‌رود.
+    $bot->handle_update(msg('', ['contact' => ['phone_number' => '+989121234567']]));
+    check('contact without user_id → otp step', Pam_Store::$sessions['500']['step'] === 'await_otp');
 
     $bot->handle_update(msg('99999'));
     check('wrong otp rejected', str_contains($api->last()['text'], 'درست نیست') && Pam_Store::linked_user('bale', '900') === 0);

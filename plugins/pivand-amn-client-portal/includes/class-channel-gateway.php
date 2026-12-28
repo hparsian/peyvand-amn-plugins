@@ -44,6 +44,21 @@ final class Channel_Gateway
             return ['success' => false, 'message' => 'برای ارسال دوباره‌ی کد یک دقیقه صبر کنید.'];
         }
 
+        // ۱.۲۳.۰ — سقف روزانه‌ی هر موبایل (همان کلید سایت، پس جمع سایت + بله) و بودجه‌ی ساعتی پیامک.
+        $day_key = Anti_Abuse::key_day_mobile($mobile);
+        if (Anti_Abuse::daily_reserve($this->security, $day_key) !== null) {
+            audit_log('otp_daily_cap_hit', ['mobile' => $mobile, 'scope' => 'mobile', 'channel' => 'bot']);
+
+            return ['success' => false, 'message' => 'سقف روزانه‌ی کد پیامکی برای این شماره پر شده است. با دکمه‌ی «📱 ارسال شماره موبایل» شماره‌ی خودتان را بفرستید تا بدون پیامک وصل شوید، یا فردا دوباره تلاش کنید.'];
+        }
+        $budget = Anti_Abuse::budget_reserve();
+        if ($budget === null) {
+            Anti_Abuse::daily_release($this->security, $day_key);
+            Anti_Abuse::budget_exceeded($this->security, 'bot');
+
+            return ['success' => false, 'message' => 'ارسال پیامک در این لحظه موقتاً محدود شده است. لطفاً با دکمه‌ی «📱 ارسال شماره موبایل» شماره‌ی خودتان را بفرستید تا بدون پیامک وصل شوید.'];
+        }
+
         try {
             $code = (string) random_int(10000, 99999);
         } catch (\Exception $e) {
@@ -53,6 +68,8 @@ final class Channel_Gateway
         $sent = $this->otp_auth->send_sms_pattern($mobile, (string) get_option('zdp_sms_body_id', ''), $code);
         if (!$sent) {
             $this->security->reset('otp_mobile_' . $mobile);
+            Anti_Abuse::daily_release($this->security, $day_key);
+            Anti_Abuse::budget_release($budget);
 
             return ['success' => false, 'message' => 'ارسال پیامک ناموفق بود. لطفاً کمی بعد دوباره تلاش کنید یا با پذیرش تماس بگیرید.'];
         }
@@ -91,6 +108,52 @@ final class Channel_Gateway
         delete_transient('zdp_otp_' . $mobile);
         delete_transient('zdp_otp_attempts_' . $mobile);
 
+        $account = $this->client_account($mobile);
+        if (!$account['success']) {
+            return $account;
+        }
+
+        audit_log('otp_verified_channel', ['user_id' => (int) $account['user_id']]);
+
+        return ['success' => true, 'message' => 'شماره تأیید شد.', 'user_id' => (int) $account['user_id']];
+    }
+
+    /**
+     * ۱.۲۳.۰ — اتصال بدون پیامک: مراجع شماره‌ی «خودش» را با دکمه‌ی request_contact بله
+     * فرستاده (Pam_Bot بررسی کرده contact.user_id وجود دارد و برابر from_id است؛ یعنی
+     * بله مالکیت شماره را تضمین می‌کند). فقط شماره‌ی ایرانی 09xxxxxxxxx؛ برای بقیه
+     * 'fallback' برمی‌گردد تا ربات مسیر کد پیامکی را برود. هیچ پیامکی و هیچ بودجه‌ای مصرف نمی‌شود.
+     *
+     * @return array{success: bool, message: string, user_id?: int, mobile?: string, fallback?: bool}
+     */
+    public function link_verified_contact(string $phone, string $channel_key): array
+    {
+        $mobile = to_local_format($phone);
+        if (!preg_match('/^09[0-9]{9}$/', $mobile)) {
+            return ['success' => false, 'fallback' => true, 'message' => ''];
+        }
+        if (!$this->security->allow('contact_link_' . md5($channel_key), 10, 600)) {
+            return ['success' => false, 'message' => 'تعداد درخواست‌ها زیاد بوده. لطفاً ده دقیقه دیگر دوباره تلاش کنید.'];
+        }
+
+        $account = $this->client_account($mobile);
+        if (!$account['success']) {
+            return $account;
+        }
+
+        audit_log('bot_link_contact', ['user_id' => (int) $account['user_id'], 'mobile' => $mobile, 'channel' => substr($channel_key, 0, 12)]);
+
+        return ['success' => true, 'message' => 'شماره تأیید شد.', 'user_id' => (int) $account['user_id'], 'mobile' => $mobile];
+    }
+
+    /**
+     * پیدا/ساخت حساب مراجع با همان OTP_Auth::find_or_create_user؛ حساب کارکنان هرگز
+     * از طریق ربات به یک گفتگو متصل نمی‌شود (مشترک بین مسیر کد پیامکی و دکمه‌ی شماره).
+     *
+     * @return array{success: bool, message: string, user_id?: int}
+     */
+    private function client_account(string $mobile): array
+    {
         $user_id = $this->otp_auth->find_or_create_user($mobile);
         if (is_wp_error($user_id)) {
             return ['success' => false, 'message' => 'ساخت حساب ممکن نشد. لطفاً با پذیرش تماس بگیرید.'];
@@ -98,15 +161,12 @@ final class Channel_Gateway
 
         $user = get_user_by('id', (int) $user_id);
         if ($user && Reception_Role::is_staff_user($user)) {
-            // حساب کارکنان هرگز از طریق ربات به یک گفتگو متصل نمی‌شود.
             audit_log('channel_link_refused_staff', ['user_id' => (int) $user_id]);
 
             return ['success' => false, 'message' => 'این شماره قابل اتصال به ربات نیست.'];
         }
 
-        audit_log('otp_verified_channel', ['user_id' => (int) $user_id]);
-
-        return ['success' => true, 'message' => 'شماره تأیید شد.', 'user_id' => (int) $user_id];
+        return ['success' => true, 'message' => '', 'user_id' => (int) $user_id];
     }
 
     /**
