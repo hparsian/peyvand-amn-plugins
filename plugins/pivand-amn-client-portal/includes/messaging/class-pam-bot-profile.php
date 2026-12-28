@@ -42,6 +42,42 @@ final class Pam_Bot_Profile
         . "از دکمه‌های زیر نوبت بگیرید، نوبت‌هایتان را ببینید یا با پذیرش در ارتباط باشید.\n"
         . '🔒 اطلاعات شما محرمانه می‌ماند و فقط در اختیار کلینیک است.';
 
+    /**
+     * ۱.۲۴.۱ — متن‌های پیش‌فرض تلگرام: «ربات» به‌جای «بازو» و بدون کیف پول بله.
+     * همان متن‌هایی که مالک مستقیم با API روی ربات تلگرام گذاشته است.
+     */
+    public const TG_SHORT = 'نوبت‌دهی آنلاین کلینیک پیوند امن، زیر نظر مهناز خوینی — زوج‌درمانی، مشاوره فردی و خانواده. peyvandamn.ir';
+    public const TG_DESC  = "به ربات رسمی کلینیک پیوند امن (peyvandamn.ir) خوش آمدید.\n"
+        . "اینجا می‌توانید:\n"
+        . "• نوبت حضوری، آنلاین یا تلفنی رزرو کنید\n"
+        . "• کارت‌به‌کارت پرداخت کنید و رسید را همین‌جا بفرستید\n"
+        . "• نوبت‌هایتان را پیگیری کنید و یادآوری بگیرید\n"
+        . "• با پذیرش گفتگو کنید\n\n"
+        . "🔒 اطلاعات شما محرمانه می‌ماند و فقط در اختیار کلینیک است.\n"
+        . 'برای شروع «شروع» را بزنید.';
+    public const TG_CAPTION = "سلام، به ربات کلینیک پیوند امن خوش آمدید 🌿\n"
+        . "کلینیک پیوند امن، زیر نظر مهناز خوینی، روان‌شناس و زوج‌درمانگر\n"
+        . "زوج‌درمانی، مشاوره خانواده و مشاوره فردی — حضوری در تهران (پونک)، آنلاین و تلفنی.\n\n"
+        . "از دکمه‌های زیر نوبت بگیرید، نوبت‌هایتان را ببینید یا با پذیرش در ارتباط باشید.\n"
+        . '🔒 اطلاعات شما محرمانه می‌ماند و فقط در اختیار کلینیک است.';
+
+    /** ۱.۲۴.۱ — عکس خوش‌آمد پیش‌فرض داخل افزونه (لوگوی کلینیک روی زمینه‌ی سفید، ۶۴۰×۶۴۰). */
+    public const DEFAULT_WELCOME_ASSET = 'assets/bot/welcome-logo.jpg';
+
+    /** فرمان‌های منوی «/» تلگرام: فقط شروع و منو (بقیه همچنان کار می‌کنند ولی در فهرست نیستند). */
+    public static function telegram_commands(): array
+    {
+        return [
+            ['command' => 'start', 'description' => 'شروع و منوی اصلی'],
+            ['command' => 'menu', 'description' => 'نمایش منو'],
+        ];
+    }
+
+    private static function is_tg(string $channel): bool
+    {
+        return $channel === 'telegram';
+    }
+
     /** @return array<int, array{command:string, description:string}> */
     public static function default_commands(): array
     {
@@ -57,29 +93,36 @@ final class Pam_Bot_Profile
 
     // ───────────────────────────── متن‌ها ─────────────────────────────
 
-    public static function name(): string
+    /*
+     * ۱.۲۴.۱ — هر متن به تفکیک کانال. بله: optionهای pam_bale_* (پیشخوان) و پیش‌فرض‌های بله.
+     * تلگرام: optionهای اختیاری pam_telegram_* و پیش‌فرض‌های TG_*؛ هرگز متن بله (بازو/کیف پول) را نمی‌گیرد.
+     */
+    public static function name(string $channel = 'bale'): string
     {
-        return self::opt('pam_bale_profile_name', self::DEFAULT_NAME);
+        return self::is_tg($channel) ? self::opt('pam_telegram_profile_name', self::DEFAULT_NAME) : self::opt('pam_bale_profile_name', self::DEFAULT_NAME);
     }
 
-    public static function short_description(): string
+    public static function short_description(string $channel = 'bale'): string
     {
-        return self::opt('pam_bale_profile_short', self::DEFAULT_SHORT);
+        return self::is_tg($channel) ? self::opt('pam_telegram_profile_short', self::TG_SHORT) : self::opt('pam_bale_profile_short', self::DEFAULT_SHORT);
     }
 
-    public static function description(): string
+    public static function description(string $channel = 'bale'): string
     {
-        return self::opt('pam_bale_profile_desc', self::DEFAULT_DESC);
+        return self::is_tg($channel) ? self::opt('pam_telegram_profile_desc', self::TG_DESC) : self::opt('pam_bale_profile_desc', self::DEFAULT_DESC);
     }
 
-    public static function caption(): string
+    public static function caption(string $channel = 'bale'): string
     {
-        return self::opt('pam_bale_welcome_caption', self::DEFAULT_CAPTION);
+        return self::is_tg($channel) ? self::opt('pam_telegram_welcome_caption', self::TG_CAPTION) : self::opt('pam_bale_welcome_caption', self::DEFAULT_CAPTION);
     }
 
     /** @return array<int, array{command:string, description:string}> */
-    public static function commands(): array
+    public static function commands(string $channel = 'bale'): array
     {
+        if (self::is_tg($channel)) {
+            return self::telegram_commands();
+        }
         $raw = get_option('pam_bale_profile_commands', '');
         if (!is_string($raw) || trim($raw) === '') {
             return self::default_commands();
@@ -124,13 +167,13 @@ final class Pam_Bot_Profile
      *
      * @return array<string, array<string, mixed>>
      */
-    public static function payloads(): array
+    public static function payloads(string $channel = 'bale'): array
     {
         return [
-            'setMyName'             => ['name' => mb_substr(self::name(), 0, self::NAME_MAX)],
-            'setMyShortDescription' => ['short_description' => mb_substr(self::short_description(), 0, self::SHORT_MAX)],
-            'setMyDescription'      => ['description' => mb_substr(self::description(), 0, self::DESC_MAX)],
-            'setMyCommands'         => ['commands' => self::commands()],
+            'setMyName'             => ['name' => mb_substr(self::name($channel), 0, self::NAME_MAX)],
+            'setMyShortDescription' => ['short_description' => mb_substr(self::short_description($channel), 0, self::SHORT_MAX)],
+            'setMyDescription'      => ['description' => mb_substr(self::description($channel), 0, self::DESC_MAX)],
+            'setMyCommands'         => ['commands' => self::commands($channel)],
         ];
     }
 
@@ -264,7 +307,7 @@ final class Pam_Bot_Profile
     public static function sync(Pam_Bale_Api $api): array
     {
         $results = [];
-        foreach (self::payloads() as $method => $params) {
+        foreach (self::payloads($api->channel()) as $method => $params) {
             $r                = $api->call_detailed($method, $params);
             $results[$method] = ['ok' => (bool) $r['ok'], 'error' => $api->redact_own((string) $r['error'])];
         }
@@ -330,17 +373,30 @@ final class Pam_Bot_Profile
 
     // ───────────────────────────── عکس خوش‌آمد ─────────────────────────────
 
+    /** مسیر لوگوی JPEG داخل افزونه، یا '' اگر نیست. */
+    public static function default_welcome_path(): string
+    {
+        $path = dirname(__DIR__, 2) . '/' . self::DEFAULT_WELCOME_ASSET;
+
+        return is_readable($path) ? $path : '';
+    }
+
     /**
      * عکس + زیرنویس + صفحه‌کلید inline. اول file_id ذخیره‌شده (بدون آپلود دوباره)،
      * وگرنه آپلود multipart و نگه‌داشتن file_id. ناموفق → false (فراخواننده متن می‌فرستد).
      */
     public static function send_welcome_photo(Pam_Bale_Api $api, string $chat_id, string $caption, array $markup): bool
     {
+        // ۱.۲۴.۱: بدون تصویر انتخابی/لوگو (یا تبدیل ناموفق) → لوگوی JPEG داخل افزونه، برای هر دو کانال.
         $att = self::welcome_attachment_id();
+        $key = $att > 0 ? $att . '|' . (function_exists('get_attached_file') ? (string) @filemtime((string) get_attached_file($att)) : '') : '';
+        $default = self::default_welcome_path();
         if ($att <= 0) {
-            return false;
+            if ($default === '') {
+                return false;
+            }
+            $key = 'asset|' . (string) @filemtime($default) . '|' . (string) @filesize($default);
         }
-        $key   = $att . '|' . (function_exists('get_attached_file') ? (string) @filemtime((string) get_attached_file($att)) : '');
         // ۱.۲۴.۰: file_id هر پیام‌رسان فقط در همان معتبر است → کش جدا برای هر کانال.
         $cache_opt = $api->channel() === 'bale' ? self::OPTION_PHOTO_CACHE : self::OPTION_PHOTO_CACHE . '_' . $api->channel();
         $cache     = get_option($cache_opt, []);
@@ -351,8 +407,12 @@ final class Pam_Bot_Profile
                 return true;
             }
         }
-        $photo = self::square_jpeg($att);
-        if ($photo === null) {
+        $photo = $att > 0 ? self::square_jpeg($att) : null;
+        if ($photo === null && $default !== '') {
+            $photo = ['peyvandamn-welcome.jpg', (string) file_get_contents($default)];
+            $key   = 'asset|' . (string) @filemtime($default) . '|' . (string) @filesize($default);
+        }
+        if ($photo === null || $photo[1] === '') {
             return false;
         }
         $fields = [

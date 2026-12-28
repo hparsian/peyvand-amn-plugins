@@ -30,6 +30,15 @@ class Pam_Bot
     private const BTN_CANCEL   = '❌ انصراف';
     private const BTN_PHONE    = '📱 ارسال شماره موبایل';
 
+    /** ۱.۲۴.۱ — دکمه‌ی inline «انصراف» (با شکلک، مثل بقیه‌ی دکمه‌ها). */
+    private const BTN_X = '✖️ انصراف';
+
+    /** ۱.۲۴.۱ — جداکننده‌ی خلاصه‌ها. */
+    private const SEP = '— — —';
+
+    /** ۱.۲۴.۱ — سقف نویسه‌ی متن دکمه‌های inline (تا روی گوشی بریده نشوند). */
+    public const BTN_MAX = 28;
+
     /** متن دکمه‌های منوی پایین؛ در مرحله‌های متنی (نظر بعد از جلسه) به‌جای متن آزاد پذیرفته می‌شوند. */
     private const MENU_TEXTS = [self::BTN_BOOK, self::BTN_PRICES, self::BTN_RECEIPT, self::BTN_TRACK, self::BTN_SERVICES, self::BTN_CONTACT, self::BTN_ADDRESS, self::BTN_HELP];
 
@@ -626,17 +635,20 @@ class Pam_Bot
 
     private function send_service_picker(string $chat_id): void
     {
-        $rows = [];
+        // ۱.۲۴.۱: دکمه فقط نام کوتاه خدمت؛ مبلغ‌ها در متن پیام (تا دکمه روی گوشی بریده نشود).
+        $rows   = [];
+        $prices = [];
         foreach ($this->services() as $s) {
-            $rows[] = [['text' => $s['name'] . ' — ' . $this->money((string) $s['price']), 'callback_data' => 's:' . $s['id']]];
+            $rows[]   = [['text' => self::btn('🩺 ' . $s['name']), 'callback_data' => 's:' . $s['id']]];
+            $prices[] = '• ' . $s['name'] . ': ' . $this->money((string) $s['price']);
         }
         if (!$rows) {
             $this->api->send($chat_id, 'فعلاً خدمتی برای رزرو آنلاین تعریف نشده. لطفاً با پذیرش تماس بگیرید.', $this->main_menu());
 
             return;
         }
-        $rows[] = [['text' => 'انصراف', 'callback_data' => 'x']];
-        $this->api->send($chat_id, "مرحله ۱ از ۴ — نوع جلسه را انتخاب کنید:\n(جلسه فردی ۴۵ دقیقه، جلسه مشترک ۹۰ دقیقه)", ['inline_keyboard' => $rows]);
+        $rows[] = [['text' => self::BTN_X, 'callback_data' => 'x']];
+        $this->api->send($chat_id, "مرحله ۱ از ۴ — نوع جلسه را انتخاب کنید:\n\n" . implode("\n", $prices) . "\n\n(جلسه فردی ۴۵ دقیقه، جلسه مشترک ۹۰ دقیقه)", ['inline_keyboard' => $rows]);
     }
 
     private function send_day_picker(string $chat_id, array $service): void
@@ -662,7 +674,7 @@ class Pam_Bot
 
             return;
         }
-        $rows[] = [['text' => '↩️ تغییر نوع جلسه', 'callback_data' => 'back'], ['text' => 'انصراف', 'callback_data' => 'x']];
+        $rows[] = [['text' => '↩️ تغییر نوع جلسه', 'callback_data' => 'back'], ['text' => self::BTN_X, 'callback_data' => 'x']];
         $this->api->send($chat_id, 'مرحله ۲ از ۴ — «' . $service['name'] . "»\nروز را انتخاب کنید:", ['inline_keyboard' => $rows]);
     }
 
@@ -692,7 +704,7 @@ class Pam_Bot
         foreach (array_chunk($times, 3) as $chunk) {
             $rows[] = array_map(fn ($t) => ['text' => $this->fa_digits($t), 'callback_data' => 't:' . $t], $chunk);
         }
-        $rows[] = [['text' => '↩️ تغییر روز', 'callback_data' => 's:' . $service['id']], ['text' => 'انصراف', 'callback_data' => 'x']];
+        $rows[] = [['text' => '↩️ تغییر روز', 'callback_data' => 's:' . $service['id']], ['text' => self::BTN_X, 'callback_data' => 'x']];
         $this->api->send($chat_id, 'مرحله ۳ از ۴ — ' . $label . "\nساعت شروع جلسه را انتخاب کنید:", ['inline_keyboard' => $rows]);
     }
 
@@ -717,8 +729,8 @@ class Pam_Bot
         if ($service && $this->is_online_service($service) && empty($data['online_app'])) {
             Pam_Store::save_session($this->channel, $chat_id, 'pick_app', $data);
             $this->api->send($chat_id, 'جلسه‌ی آنلاین از طریق کدام برنامه؟', ['inline_keyboard' => [
-                [['text' => 'بله', 'callback_data' => 'app:bale'], ['text' => 'واتساپ', 'callback_data' => 'app:whatsapp']],
-                [['text' => 'انصراف', 'callback_data' => 'x']],
+                [['text' => '📱 بله', 'callback_data' => 'app:bale'], ['text' => '💬 واتساپ', 'callback_data' => 'app:whatsapp']],
+                [['text' => self::BTN_X, 'callback_data' => 'x']],
             ]]);
 
             return;
@@ -757,17 +769,17 @@ class Pam_Bot
 
             return;
         }
-        $text = "مرحله ۴ از ۴ — خلاصه‌ی درخواست:\n"
+        $text = "مرحله ۴ از ۴ — خلاصه‌ی درخواست:\n" . self::SEP . "\n"
             . '• خدمت: ' . $service['name'] . "\n"
             . '• روز: ' . $this->jalali((string) $data['date']) . "\n"
             . '• ساعت: ' . $this->fa_digits((string) $data['time']) . "\n"
             . '• مبلغ: ' . $this->money((string) $service['price']) . "\n"
             . (!empty($data['online_app']) ? '• تماس جلسه از طریق: ' . self::app_label((string) $data['online_app']) . "\n" : '')
-            . '• به نام: ' . $data['full_name'] . "\n\n"
+            . '• به نام: ' . $data['full_name'] . "\n" . self::SEP . "\n"
             . 'با تأیید، درخواست نوبت ثبت می‌شود. نوبت بعد از بررسی پرداخت و تأیید نهایی پذیرش قطعی می‌شود.';
         $this->api->send($chat_id, $text, ['inline_keyboard' => [
             [['text' => '✅ تأیید و ثبت درخواست', 'callback_data' => 'ok:1']],
-            [['text' => '↩️ تغییر', 'callback_data' => 'back'], ['text' => 'انصراف', 'callback_data' => 'x']],
+            [['text' => '↩️ تغییر', 'callback_data' => 'back'], ['text' => self::BTN_X, 'callback_data' => 'x']],
         ]]);
     }
 
@@ -848,7 +860,7 @@ class Pam_Bot
 
         if (!empty($result['data']['redirect'])) {
             $this->reset($chat_id, $data['start_param'] ?? null);
-            $this->api->send($chat_id, "✅ درخواست ثبت شد. برای پرداخت روی دکمه بزنید:", ['inline_keyboard' => [[['text' => 'پرداخت آنلاین', 'url' => (string) $result['data']['redirect']]]]]);
+            $this->api->send($chat_id, "✅ درخواست ثبت شد. برای پرداخت روی دکمه بزنید:", ['inline_keyboard' => [[['text' => '💳 پرداخت آنلاین', 'url' => (string) $result['data']['redirect']]]]]);
 
             return;
         }
@@ -986,7 +998,7 @@ class Pam_Bot
 
             return;
         }
-        $lines   = ['آخرین نوبت‌های شما:'];
+        $lines   = ['🗓 آخرین نوبت‌های شما:'];
         $buttons = [];
         $can_rs  = class_exists('\\ZoojDarman\\ClientPortal\\Booking');
         foreach ($rows as $b) {
@@ -995,7 +1007,7 @@ class Pam_Bot
             // ۱.۲۲.۰: جابه‌جایی یک‌باره تا ۲۴ ساعت پیش از جلسه؛ لغو توسط مراجع وجود ندارد.
             $why = $can_rs ? \ZoojDarman\ClientPortal\Booking::reschedule_eligibility($b) : 'state';
             if ($why === 'ok') {
-                $buttons[] = [['text' => '🔁 جابه‌جایی — ' . $when, 'callback_data' => 'rs:' . (int) $b->id]];
+                $buttons[] = [['text' => self::btn('🔁 جابه‌جایی ' . $this->jalali_day_month((string) $b->booking_date) . '، ' . $this->fa_digits(substr((string) $b->booking_time, 0, 5))), 'callback_data' => 'rs:' . (int) $b->id]];
             } elseif ($why === 'too_late' && \ZoojDarman\ClientPortal\Booking::session_ts($b) > time()) {
                 $line .= "\n  کمتر از ۲۴ ساعت به جلسه مانده؛ برای جابه‌جایی با پذیرش تماس بگیرید: " . $this->reception_phone();
             } elseif ($why === 'used' && \ZoojDarman\ClientPortal\Booking::session_ts($b) > time()) {
@@ -1165,7 +1177,7 @@ class Pam_Bot
             return $b;
         }
         $msg = [
-            'too_late' => 'کمتر از ۲۴ ساعت به این جلسه مانده است و جابه‌جایی از بازو ممکن نیست. لطفاً با پذیرش تماس بگیرید: ' . $this->reception_phone(),
+            'too_late' => 'کمتر از ۲۴ ساعت به این جلسه مانده است و جابه‌جایی از ' . $this->bot_word() . ' ممکن نیست. لطفاً با پذیرش تماس بگیرید: ' . $this->reception_phone(),
             'used'     => 'این نوبت یک‌بار جابه‌جا شده است. برای تغییر دوباره با پذیرش تماس بگیرید: ' . $this->reception_phone(),
         ][$why] ?? 'این نوبت قابل جابه‌جایی نیست.';
         $this->api->send($chat_id, $msg, $this->main_menu());
@@ -1183,7 +1195,7 @@ class Pam_Bot
         $rows = [];
         $row  = [];
         foreach (array_keys($open) as $date) {
-            $row[] = ['text' => $this->jalali((string) $date), 'callback_data' => 'rd:' . $date];
+            $row[] = ['text' => $this->jalali_short((string) $date), 'callback_data' => 'rd:' . $date];
             if (count($row) === 2) {
                 $rows[] = $row;
                 $row    = [];
@@ -1200,7 +1212,7 @@ class Pam_Bot
         $keep               = $this->keep($data);
         $keep['rs_booking'] = (int) $b->id;
         Pam_Store::save_session($this->channel, $chat_id, 'rs_day', $keep);
-        $rows[] = [['text' => 'انصراف', 'callback_data' => 'x']];
+        $rows[] = [['text' => self::BTN_X, 'callback_data' => 'x']];
         $this->api->send($chat_id, '🔁 جابه‌جایی نوبت «' . (string) $b->service_name . '» — ' . $this->jalali((string) $b->booking_date) . ' ساعت ' . $this->fa_digits(substr((string) $b->booking_time, 0, 5))
             . "\nهر نوبت فقط یک‌بار جابه‌جا می‌شود؛ مبلغ و پرداخت همان می‌ماند.\nروز تازه را انتخاب کنید:", ['inline_keyboard' => $rows]);
     }
@@ -1224,7 +1236,7 @@ class Pam_Bot
         foreach (array_chunk($times, 3) as $chunk) {
             $rows[] = array_map(fn ($t) => ['text' => $this->fa_digits($t), 'callback_data' => 'rt:' . $t], $chunk);
         }
-        $rows[] = [['text' => '↩️ تغییر روز', 'callback_data' => 'rs:' . (int) $b->id], ['text' => 'انصراف', 'callback_data' => 'x']];
+        $rows[] = [['text' => '↩️ تغییر روز', 'callback_data' => 'rs:' . (int) $b->id], ['text' => self::BTN_X, 'callback_data' => 'x']];
         $this->api->send($chat_id, $this->jalali($date) . "\nساعت تازه را انتخاب کنید:", ['inline_keyboard' => $rows]);
     }
 
@@ -1238,9 +1250,9 @@ class Pam_Bot
         Pam_Store::save_session($this->channel, $chat_id, 'rs_confirm', $data);
         $this->api->send($chat_id, "جابه‌جایی نوبت:\n• از: " . $this->jalali((string) $b->booking_date) . ' ساعت ' . $this->fa_digits(substr((string) $b->booking_time, 0, 5))
             . "\n• به: " . $this->jalali((string) $data['rs_date']) . ' ساعت ' . $this->fa_digits($time)
-            . "\n\nبعد از تأیید، زمان قبلی آزاد می‌شود و این نوبت دیگر از بازو جابه‌جا نمی‌شود.", ['inline_keyboard' => [
+            . "\n\nبعد از تأیید، زمان قبلی آزاد می‌شود و این نوبت دیگر از " . $this->bot_word() . ' جابه‌جا نمی‌شود.', ['inline_keyboard' => [
                 [['text' => '✅ تأیید جابه‌جایی', 'callback_data' => 'rk:1']],
-                [['text' => '↩️ تغییر روز', 'callback_data' => 'rs:' . (int) $b->id], ['text' => 'انصراف', 'callback_data' => 'x']],
+                [['text' => '↩️ تغییر روز', 'callback_data' => 'rs:' . (int) $b->id], ['text' => self::BTN_X, 'callback_data' => 'x']],
             ]]);
     }
 
@@ -1344,7 +1356,7 @@ class Pam_Bot
         }
         $this->api->send($chat_id, 'ممنون از امتیاز شما 🌿' . "\nاگر دوست دارید، نظر یا پیشنهادتان را در یک پیام بنویسید (اختیاری؛ لطفاً جزئیات درمانی ننویسید).", ['inline_keyboard' => [
             [['text' => '📅 رزرو جلسه‌ی بعد', 'callback_data' => 'm:book']],
-            [['text' => 'نظری ندارم', 'callback_data' => 'svx']],
+            [['text' => '🙂 نظری ندارم', 'callback_data' => 'svx']],
         ]]);
     }
 
@@ -1408,12 +1420,18 @@ class Pam_Bot
         $keep                = $this->keep($data);
         $keep['pkg_service'] = (string) $service['id'];
         Pam_Store::save_session($this->channel, $chat_id, 'pkg_pick', $keep);
-        $rows = [];
+        // ۱.۲۴.۱: دکمه‌ها کوتاه («🎁 ۱۰ جلسه · ۸+۲ هدیه»)، دو تا در هر ردیف؛ متن کامل و مبلغ در خود پیام.
+        $btns  = [];
+        $lines = ['🎁 بسته‌های «' . (string) $service['name'] . '»', ''];
         foreach ($offers as $o) {
-            $rows[] = [['text' => $o['label'] . ' — ' . $this->money((string) $o['amount']), 'callback_data' => 'pko:' . (int) $o['total']]];
+            $btns[]  = ['text' => $this->offer_button($o), 'callback_data' => 'pko:' . (int) $o['total']];
+            $lines[] = '• ' . $o['label'] . "\n   مبلغ: " . $this->money((string) $o['amount']);
         }
-        $rows[] = [['text' => 'انصراف', 'callback_data' => 'x']];
-        $this->api->send($chat_id, '🎁 بسته‌های «' . (string) $service['name'] . "»\nیکی را انتخاب کنید:", ['inline_keyboard' => $rows]);
+        $lines[] = '';
+        $lines[] = 'یکی را انتخاب کنید:';
+        $rows    = array_chunk($btns, 2);
+        $rows[]  = [['text' => self::BTN_X, 'callback_data' => 'x']];
+        $this->api->send($chat_id, implode("\n", $lines), ['inline_keyboard' => $rows]);
     }
 
     private function package_offer(string $service_id, int $total): ?array
@@ -1438,10 +1456,10 @@ class Pam_Bot
 
             return;
         }
-        $this->api->send($chat_id, "خلاصه‌ی خرید بسته:\n• " . $offer['label'] . ' — ' . (string) $service['name'] . "\n• مبلغ: " . $this->money((string) $offer['amount'])
-            . "\n\nپرداخت کارت‌به‌کارت است؛ بعد از ثبت، عکس رسید را همین‌جا بفرستید. بسته بعد از تأیید پذیرش فعال می‌شود.", ['inline_keyboard' => [
+        $this->api->send($chat_id, "🧾 خلاصه‌ی خرید بسته\n" . self::SEP . "\n• " . $offer['label'] . "\n• خدمت: " . (string) $service['name'] . "\n• مبلغ: " . $this->money((string) $offer['amount'])
+            . "\n" . self::SEP . "\nپرداخت کارت‌به‌کارت است؛ بعد از ثبت، عکس رسید را همین‌جا بفرستید. بسته بعد از تأیید پذیرش فعال می‌شود.", ['inline_keyboard' => [
                 [['text' => '✅ ثبت درخواست خرید', 'callback_data' => 'pky:' . $total]],
-                [['text' => 'انصراف', 'callback_data' => 'x']],
+                [['text' => self::BTN_X, 'callback_data' => 'x']],
             ]]);
     }
 
@@ -1483,14 +1501,14 @@ class Pam_Bot
         $this->api->send($chat_id, ($created ? '✅ درخواست خرید بسته ثبت شد (شماره ' . $this->fa_digits((string) (int) $pkg->id) . ").\n\n" : '')
             . 'مبلغ ' . $this->money((string) $pkg->amount) . ' برای بسته‌ی ' . $this->fa_digits((string) (int) $pkg->sessions_total) . ' جلسه‌ای «' . (string) $pkg->service_name . "» را به یکی از کارت‌های زیر واریز کنید:\n\n"
             . $this->cards_text(is_array($cards) ? $cards : [])
-            . "\n\nسپس همین‌جا عکس رسید را بفرستید. بسته بعد از تأیید پذیرش فعال می‌شود و نتیجه از همین بازو اعلام می‌شود.", $this->main_menu());
+            . "\n\nسپس همین‌جا عکس رسید را بفرستید. بسته بعد از تأیید پذیرش فعال می‌شود و نتیجه از همین " . $this->bot_word() . ' اعلام می‌شود.', $this->main_menu());
     }
 
     private function handle_package_receipt_file(string $chat_id, int $user_id, int $package_id, string $file_id, array $data): void
     {
         $plugin = ZdpPlugin::instance();
         if (!method_exists($plugin, 'packages') || !method_exists($plugin->packages(), 'store_receipt_bytes')) {
-            $this->api->send($chat_id, 'ارسال رسید بسته از بازو فعلاً ممکن نیست. لطفاً از پنل سایت ارسال کنید.', $this->main_menu());
+            $this->api->send($chat_id, 'ارسال رسید بسته از ' . $this->bot_word() . ' فعلاً ممکن نیست. لطفاً از پنل سایت ارسال کنید.', $this->main_menu());
 
             return;
         }
@@ -1507,7 +1525,7 @@ class Pam_Bot
             return;
         }
         $this->reset($chat_id, $data['start_param'] ?? null);
-        $this->api->send($chat_id, "🧾 رسید بسته دریافت شد و برای بررسی به پذیرش رفت.\nبسته بعد از تأیید پذیرش فعال می‌شود و نتیجه از همین بازو اعلام می‌شود.", $this->main_menu());
+        $this->api->send($chat_id, "🧾 رسید بسته دریافت شد و برای بررسی به پذیرش رفت.\nبسته بعد از تأیید پذیرش فعال می‌شود و نتیجه از همین " . $this->bot_word() . ' اعلام می‌شود.', $this->main_menu());
     }
 
     // ── متن‌ها و کمکی‌ها ───────────────────────────────────────────
@@ -1524,18 +1542,18 @@ class Pam_Bot
 
             return;
         }
-        $caption = class_exists('Pam_Bot_Profile') ? Pam_Bot_Profile::caption() : $this->default_caption();
+        $caption = class_exists('Pam_Bot_Profile') ? Pam_Bot_Profile::caption($this->channel) : $this->default_caption();
         $markup  = $this->welcome_keyboard();
         $sent    = !$text_only && class_exists('Pam_Bot_Profile') && Pam_Bot_Profile::send_welcome_photo($this->api, $chat_id, $caption, $markup);
         if (!$sent) {
             $this->api->send($chat_id, $caption, $markup);
         }
-        $this->api->send($chat_id, 'منوی بازو پایین صفحه است؛ هر زمان /start یا /menu را بزنید.', $this->main_menu());
+        $this->api->send($chat_id, '👇 منوی ' . $this->bot_word() . " پایین صفحه است.\nهر زمان /start یا /menu را بزنید.", $this->main_menu());
     }
 
     private function default_caption(): string
     {
-        return "سلام، به بازوی کلینیک پیوند امن خوش آمدید 🌿\nکلینیک پیوند امن، زیر نظر مهناز خوینی، روان‌شناس و زوج‌درمانگر\n🔒 اطلاعات شما محرمانه می‌ماند و فقط در اختیار کلینیک است.";
+        return 'سلام، به ' . ($this->channel === self::CHANNEL ? 'بازوی' : 'ربات') . " کلینیک پیوند امن خوش آمدید 🌿\nکلینیک پیوند امن، زیر نظر مهناز خوینی، روان‌شناس و زوج‌درمانگر\n🔒 اطلاعات شما محرمانه می‌ماند و فقط در اختیار کلینیک است.";
     }
 
     /** دکمه‌های inline پیام خوش‌آمد. */
@@ -1585,14 +1603,13 @@ class Pam_Bot
     private function send_contact(string $chat_id): void
     {
         $this->api->send($chat_id, $this->address_text(), ['inline_keyboard' => [
-            [['text' => '✉️ پیام به پذیرش در همین بازو', 'callback_data' => 'm:msg']],
-            [['text' => '🌐 صفحه تماس در سایت', 'url' => home_url('/contact-us/')]],
+            [['text' => '✉️ پیام به پذیرش', 'callback_data' => 'm:msg'], ['text' => '🌐 صفحه‌ی تماس', 'url' => home_url('/contact-us/')]],
         ]]);
     }
 
     private function send_packages(string $chat_id, string $from_id): void
     {
-        $lines = ['🎁 بسته‌های جلسات پیوند امن'];
+        $lines = ['🎁 بسته‌های جلسات پیوند امن', ''];
         $offers = class_exists('\\ZoojDarman\\ClientPortal\\Packages') ? \ZoojDarman\ClientPortal\Packages::offers() : [];
         $enabled = class_exists('\\ZoojDarman\\ClientPortal\\Packages') ? \ZoojDarman\ClientPortal\Packages::enabled() : false;
         if ($enabled && $offers) {
@@ -1600,7 +1617,7 @@ class Pam_Bot
                 $free    = (int) ($o['free'] ?? 0);
                 $lines[] = '• بسته ' . $this->fa_digits((string) (int) $o['total']) . ' جلسه‌ای' . ($free > 0 ? ' (' . $this->fa_digits((string) $free) . ' جلسه هدیه)' : '');
             }
-            $lines[] = 'بسته برای همان نوع جلسه خریده می‌شود و بعد از تأیید پرداخت توسط پذیرش فعال می‌شود.';
+            $lines[] = "\nبسته برای همان نوع جلسه خریده می‌شود و بعد از تأیید پرداخت توسط پذیرش فعال می‌شود.";
         } else {
             $lines[] = 'برای اطلاع از بسته‌های فعلی با پذیرش تماس بگیرید: ' . $this->reception_phone();
         }
@@ -1627,15 +1644,17 @@ class Pam_Bot
         $rows = [];
         if ($this->packages_core() !== null) {
             foreach ($this->services() as $s) {
-                $rows[] = [['text' => '🛒 خرید بسته — ' . $s['name'], 'callback_data' => 'pks:' . $s['id']]];
+                $rows[] = [['text' => self::btn('🛒 بسته‌ی ' . $s['name']), 'callback_data' => 'pks:' . $s['id']]];
+            }
+            if ($rows) {
+                $lines[] = "\nبرای خرید در همین " . $this->bot_word() . '، نوع جلسه را از دکمه‌ها انتخاب کنید.';
             }
             $waiting = $user_id > 0 ? $this->pending_package_without_receipt($user_id) : null;
             if ($waiting) {
-                $rows[] = [['text' => '🧾 ارسال رسید بسته‌ی در انتظار', 'callback_data' => 'pkr:' . (int) $waiting->id]];
+                $rows[] = [['text' => '🧾 رسید بسته‌ی در انتظار', 'callback_data' => 'pkr:' . (int) $waiting->id]];
             }
         }
-        $rows[] = [['text' => '🛒 خرید بسته در سایت', 'url' => home_url('/checkout/')]];
-        $rows[] = [['text' => '👤 پنل مراجعان', 'url' => home_url('/panel/')]];
+        $rows[] = [['text' => '🛒 خرید در سایت', 'url' => home_url('/checkout/')], ['text' => '👤 پنل مراجعان', 'url' => home_url('/panel/')]];
         $this->api->send($chat_id, implode("\n", $lines), ['inline_keyboard' => $rows]);
     }
 
@@ -1663,7 +1682,7 @@ class Pam_Bot
 
     private function help_text(): string
     {
-        return "راهنما:\n• «" . self::BTN_BOOK . "»: انتخاب نوع جلسه، روز و ساعت از تقویم سایت.\n• بعد از ثبت، مبلغ را کارت‌به‌کارت کنید و عکس رسید را همین‌جا بفرستید.\n• نوبت بعد از بررسی رسید و تأیید نهایی پذیرش قطعی می‌شود و نتیجه همین‌جا اعلام می‌شود.\n• «" . self::BTN_TRACK . "»: وضعیت نوبت‌ها؛ نوبت تأییدشده را تا ۲۴ ساعت پیش از جلسه یک‌بار می‌توانید جابه‌جا کنید (لغو فقط با پذیرش).\n• «🎁 بسته‌های جلسات»: خرید بسته با کارت‌به‌کارت و ارسال رسید در همین بازو.\n• فرمان‌ها: /book رزرو، /mybookings نوبت‌های من، /packages بسته‌ها، /contact تماس با پذیرش.\n• /unlink: قطع اتصال این گفتگو از حساب شما.\n• «" . self::BTN_CANCEL . "» یا /menu: بازگشت به منو.";
+        return "❓ راهنما\n\n• «" . self::BTN_BOOK . "»: انتخاب نوع جلسه، روز و ساعت از تقویم سایت.\n• بعد از ثبت، مبلغ را کارت‌به‌کارت کنید و عکس رسید را همین‌جا بفرستید.\n• نوبت بعد از بررسی رسید و تأیید نهایی پذیرش قطعی می‌شود و نتیجه همین‌جا اعلام می‌شود.\n• «" . self::BTN_TRACK . "»: وضعیت نوبت‌ها؛ نوبت تأییدشده را تا ۲۴ ساعت پیش از جلسه یک‌بار می‌توانید جابه‌جا کنید (لغو فقط با پذیرش).\n• «🎁 بسته‌های جلسات»: خرید بسته با کارت‌به‌کارت و ارسال رسید در همین " . $this->bot_word() . ".\n• فرمان‌ها: /book رزرو، /mybookings نوبت‌های من، /packages بسته‌ها، /contact تماس با پذیرش.\n• /unlink: قطع اتصال این گفتگو از حساب شما.\n• «" . self::BTN_CANCEL . "» یا /menu: بازگشت به منو.";
     }
 
     private function cards_text(array $cards): string
@@ -1706,6 +1725,50 @@ class Pam_Bot
         ];
 
         return $map[$status] ?? $status;
+    }
+
+    /** ۱.۲۴.۱ — «بازو» در بله، «ربات» در تلگرام. */
+    public function bot_word(): string
+    {
+        return $this->channel === self::CHANNEL ? 'بازو' : 'ربات';
+    }
+
+    /** ۱.۲۴.۱ — کوتاه‌کردن متن دکمه تا سقف (با «…»). */
+    public static function btn(string $text, int $max = self::BTN_MAX): string
+    {
+        $text = trim(preg_replace('/\s+/u', ' ', $text) ?? $text);
+
+        return mb_strlen($text) <= $max ? $text : rtrim(mb_substr($text, 0, $max - 1)) . '…';
+    }
+
+    /** ۱.۲۴.۱ — برچسب کوتاه دکمه‌ی بسته: «🎁 ۱۰ جلسه · ۸+۲ هدیه» (متن کامل در پیام). */
+    public function offer_button(array $o): string
+    {
+        $total = (int) ($o['total'] ?? 0);
+        $free  = (int) ($o['free'] ?? 0);
+        $label = '🎁 ' . $this->fa_digits((string) $total) . ' جلسه';
+        if ($free > 0) {
+            $label .= ' · ' . $this->fa_digits((string) max(0, $total - $free)) . '+' . $this->fa_digits((string) $free) . ' هدیه';
+        }
+
+        return self::btn($label);
+    }
+
+    /** ۱.۲۴.۱ — تاریخ کوتاه برای دکمه‌ها: «یکشنبه ۷ دی» (بدون سال). */
+    public function jalali_short(string $gregorian): string
+    {
+        $full  = $this->jalali($gregorian);
+        $parts = explode(' ', $full);
+
+        return count($parts) === 4 ? $parts[0] . ' ' . $parts[1] . ' ' . $parts[2] : $full;
+    }
+
+    /** ۱.۲۴.۱ — «۱۰ دی» برای دکمه‌های فشرده. */
+    public function jalali_day_month(string $gregorian): string
+    {
+        $parts = explode(' ', $this->jalali($gregorian));
+
+        return count($parts) === 4 ? $parts[1] . ' ' . $parts[2] : implode(' ', $parts);
     }
 
     private function main_menu(): array

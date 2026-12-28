@@ -336,15 +336,16 @@ final class Pam_Staff
 
             return true;
         }
-        $api->send($chat_id, self::help_text());
+        $api->send($chat_id, self::help_text($api->channel()));
 
         return true;
     }
 
-    public static function help_text(): string
+    /** ۱.۲۴.۱ — در تلگرام بدون اشاره به کیف پول بله. */
+    public static function help_text(string $bot_channel = 'bale'): string
     {
         return "این گفتگو «گفتگوی پذیرش» کلینیک است.\n"
-            . "• هشدار نوبت تازه، رسید، پرداخت کیف پول، خرید بسته، جابه‌جایی نوبت و پیام تازه‌ی مراجع اینجا می‌آید.\n"
+            . '• هشدار نوبت تازه، رسید، ' . ($bot_channel === Pam_Bot::TELEGRAM ? 'پرداخت' : 'پرداخت کیف پول') . "، خرید بسته، جابه‌جایی نوبت و پیام تازه‌ی مراجع اینجا می‌آید.\n"
             . "• «✅ تأیید» و «❌ رد» زیر هر هشدار همان کار پیشخوان را انجام می‌دهند.\n"
             . "• «✉️ نمایش و پاسخ» زیر هشدار پیام: متن پیام را همین‌جا می‌بینید و پاسخ‌تان مثل پاسخ پیشخوان برای مراجع می‌رود.\n"
             . "• /unlink: قطع اتصال این گفتگو.";
@@ -367,7 +368,7 @@ final class Pam_Staff
         }
         self::link($from_id, $chat_id, $uid, self::staff_channel($bc));
         Pam_Store::save_session($bc, $chat_id, '', []);
-        $api->send($chat_id, "✅ این گفتگو به‌عنوان گفتگوی پذیرش متصل شد.\n\n" . self::help_text());
+        $api->send($chat_id, "✅ این گفتگو به‌عنوان گفتگوی پذیرش متصل شد.\n\n" . self::help_text($api->channel()));
     }
 
     /** دکمه‌های sa:/sr: (تأیید/رد) و sm: (۱.۲۲.۱، نمایش و پاسخ پیام) از هشدارها. */
@@ -459,7 +460,7 @@ final class Pam_Staff
             $lines[] = 'پاسخ تازه جای پاسخ فعلی را می‌گیرد (مثل پیشخوان).';
         }
         $lines[] = '';
-        $lines[] = 'پاسخ خود را بنویسید (دست‌کم ' . self::fa((string) self::REPLY_MIN) . ' حرف؛ برای مراجع در پنل و بله فرستاده می‌شود). برای انصراف «انصراف» را بفرستید. مهلت: ۳۰ دقیقه.';
+        $lines[] = 'پاسخ خود را بنویسید (دست‌کم ' . self::fa((string) self::REPLY_MIN) . ' حرف؛ برای مراجع در پنل و گفتگوهای متصلش فرستاده می‌شود). برای انصراف «انصراف» را بفرستید. مهلت: ۳۰ دقیقه.';
         Pam_Store::save_session($api->channel(), $chat_id, '', []); // ردِ در انتظار کنار گذاشته می‌شود
         Pam_Store::save_session(self::staff_channel($api->channel()), $chat_id, self::REPLY_STEP, ['id' => $msg_id, 'exp' => time() + self::REPLY_TTL]);
         self::log('bale_staff_message_viewed', ['user_id' => $staff, 'msg_id' => $msg_id]);

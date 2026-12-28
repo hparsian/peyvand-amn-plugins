@@ -8,6 +8,8 @@
  * - اتصال گفتگوی پذیرش تلگرام (telegram_staff) و هشدار به هر دو کانال؛ یادآوری/پاسخ پذیرش به هر دو کانال.
  * هسته‌ی واقعی (Booking، Channel_Gateway، Pam_Staff، Pam_Reminders، Pam_Webhook) روی SQLite؛ فقط HTTP،
  * ذخیره‌ی گفتگو/اتصال مراجع (Pam_Store با تفکیک کانال) و پیامک بدل حافظه‌ای‌اند.
+ * ۱.۲۴.۱: واژه‌ی «ربات» (نه «بازو») و بدون کیف پول در خروجی تلگرام، دکمه‌های کوتاه بسته (≤ ۳۲ نویسه)،
+ * پروفایل تلگرام (نام/توضیح‌ها/فقط /start و /menu)، عکس خوش‌آمد پیش‌فرض داخل افزونه با کش file_id جدا.
  * اجرا: php tests/telegram-bot-tests.php
  */
 
@@ -201,7 +203,7 @@ namespace {
 
     // ───── ۰. نسخه، بارگذاری ─────
     $main = file_get_contents(ZDP_PLUGIN_DIR . 'pivand-amn-client-portal.php');
-    check('version 1.24.0 (header = ZDP_VERSION)', str_contains($main, "define('ZDP_VERSION', '1.24.0')") && str_contains($main, 'Version: 1.24.0'));
+    check('version 1.24.1 (header = ZDP_VERSION)', str_contains($main, "define('ZDP_VERSION', '1.24.1')") && str_contains($main, 'Version: 1.24.1'));
     check('class-pam-telegram-api.php loaded by main file', str_contains($main, "includes/messaging/class-pam-telegram-api.php"));
     check('ZDP_DB_VERSION unchanged (no schema change)', str_contains($main, "define('ZDP_DB_VERSION', '1.0.11')"));
     check("Booking source «ربات تلگرام» exists", (Booking::ALL_SOURCES['telegram'] ?? '') === 'ربات تلگرام');
@@ -265,6 +267,26 @@ namespace {
     $out = Pam_Admin::run_telegram_action('sync', $tg_real);
     $methods = array_map(fn ($h) => substr($h[1], strrpos($h[1], '/') + 1), $GLOBALS['__http']);
     check('profile sync on Telegram: name/descriptions/commands, no setMyProfilePhoto', in_array('setMyCommands', $methods, true) && in_array('setMyDescription', $methods, true) && !in_array('setMyProfilePhoto', $methods, true) && str_contains($out, 'همگام شد'));
+    // ۱.۲۴.۱ — همان متن‌هایی که مالک روی ربات تلگرام گذاشته؛ متن‌های بله (حتی سفارشی) به تلگرام نمی‌رسند.
+    $body = [];
+    foreach ($GLOBALS['__http'] as $h) { $body[substr($h[1], strrpos($h[1], '/') + 1)] = json_decode($h[2], true); }
+    check('Telegram sync: setMyName «کلینیک زوج‌درمانی پیوند امن»', ($body['setMyName']['name'] ?? '') === 'کلینیک زوج‌درمانی پیوند امن');
+    check('Telegram sync: short description (owner text)', ($body['setMyShortDescription']['short_description'] ?? '') === 'نوبت‌دهی آنلاین کلینیک پیوند امن، زیر نظر مهناز خوینی — زوج‌درمانی، مشاوره فردی و خانواده. peyvandamn.ir');
+    $tgdesc = (string) ($body['setMyDescription']['description'] ?? '');
+    check('Telegram sync: description = Telegram variant (حضوری/آنلاین/تلفنی، کارت‌به‌کارت و رسید، پیگیری و یادآوری، پذیرش)',
+        str_contains($tgdesc, 'ربات رسمی') && str_contains($tgdesc, 'حضوری، آنلاین یا تلفنی') && str_contains($tgdesc, 'کارت‌به‌کارت') && str_contains($tgdesc, 'رسید')
+        && str_contains($tgdesc, 'یادآوری') && str_contains($tgdesc, 'پذیرش') && !str_contains($tgdesc, 'بازو') && !str_contains($tgdesc, 'کیف پول') && mb_strlen($tgdesc) <= 512);
+    check('Telegram sync: commands only /start «شروع و منوی اصلی» and /menu «نمایش منو»', ($body['setMyCommands']['commands'] ?? null) === [['command' => 'start', 'description' => 'شروع و منوی اصلی'], ['command' => 'menu', 'description' => 'نمایش منو']]);
+    update_option('pam_bale_profile_desc', 'متن سفارشی بازوی بله با کیف پول بله');
+    update_option('pam_bale_profile_commands', "book - رزرو\nhelp - راهنما");
+    $tp = Pam_Bot_Profile::payloads('telegram');
+    $bp = Pam_Bot_Profile::payloads('bale');
+    check('custom Bale profile texts never leak into Telegram payloads', $tp['setMyDescription']['description'] === Pam_Bot_Profile::TG_DESC && count($tp['setMyCommands']['commands']) === 2
+        && $bp['setMyDescription']['description'] === 'متن سفارشی بازوی بله با کیف پول بله' && $bp['setMyCommands']['commands'][0]['command'] === 'book');
+    check('Bale default texts unchanged (بازو + کیف پول بله kept on Bale)', str_contains(Pam_Bot_Profile::DEFAULT_DESC, 'بازوی رسمی') && str_contains(Pam_Bot_Profile::DEFAULT_DESC, 'کیف پول بله') && Pam_Bot_Profile::caption('bale') === Pam_Bot_Profile::DEFAULT_CAPTION);
+    check('Telegram welcome caption says «ربات»', str_contains(Pam_Bot_Profile::caption('telegram'), 'به ربات کلینیک پیوند امن') && !str_contains(Pam_Bot_Profile::caption('telegram'), 'بازو'));
+    delete_option('pam_bale_profile_desc');
+    delete_option('pam_bale_profile_commands');
 
     // ───── ۳. Webhook: secret مسیر + سرآیند، حذف تکرار ─────
     Pam_Webhook::routes();
@@ -444,6 +466,82 @@ namespace {
     }
     check('rate limit (30/min per chat) applies on Telegram', count($tg->to('8800')) === 30 && get_transient('pam_rl_' . md5('telegram8800')) === 30);
     check('rate-limit key is per channel (Bale key untouched)', get_transient('pam_rl_' . md5('bale8800')) === false);
+
+    // ───── ۷ب. ۱.۲۴.۱ — طراحی و واژگان تلگرام ─────
+    $btn_texts = function (?array $markup): array {
+        $o = [];
+        foreach (['inline_keyboard', 'keyboard'] as $k) { foreach ((array) ($markup[$k] ?? []) as $row) { foreach ($row as $b) { $o[] = (string) ($b['text'] ?? ''); } } }
+        return $o;
+    };
+    check('bundled welcome logo exists (640×640 JPEG)', ($inf = @getimagesize(ZDP_PLUGIN_DIR . 'assets/bot/welcome-logo.jpg')) && $inf[0] === 640 && $inf[1] === 640 && $inf['mime'] === 'image/jpeg' && Pam_Bot_Profile::default_welcome_path() !== '');
+    delete_option('pam_bale_welcome_photo_cache_telegram');
+    delete_option('pam_bale_welcome_photo_cache');
+    $GLOBALS['__http_res']['sendPhoto'] = ['ok' => true, 'result' => ['message_id' => 1, 'photo' => [['file_id' => 'TG-SMALL'], ['file_id' => 'TG-BIG']]]];
+    $tg->sent = [];
+    $GLOBALS['__http'] = [];
+    $msg('9300', '/start');
+    $photos = array_values(array_filter($GLOBALS['__http'], fn ($h) => str_ends_with($h[1], '/sendPhoto')));
+    check('Telegram /start: no image configured → bundled logo uploaded once (multipart) with Telegram caption',
+        count($photos) === 1 && str_starts_with($photos[0][1], $RELAY . '/tg/bot') && str_contains($photos[0][2], 'filename="peyvandamn-welcome.jpg"')
+        && str_contains($photos[0][2], 'به ربات کلینیک پیوند امن') && str_contains($photos[0][2], 'inline_keyboard'));
+    check('Telegram welcome photo file_id cached per channel (Bale cache untouched)', (get_option('pam_bale_welcome_photo_cache_telegram')['file_id'] ?? '') === 'TG-BIG' && get_option('pam_bale_welcome_photo_cache', []) === []);
+    $GLOBALS['__http'] = [];
+    $msg('9300', '/start');
+    $photos = array_values(array_filter($GLOBALS['__http'], fn ($h) => str_ends_with($h[1], '/sendPhoto')));
+    check('second Telegram /start reuses cached file_id (no re-upload)', count($photos) === 1 && (json_decode($photos[0][2], true)['photo'] ?? '') === 'TG-BIG');
+    check('menu hint says «منوی ربات»', (bool) array_filter($tg->to('9300'), fn ($m) => str_contains($m['text'], 'منوی ربات')));
+    $menu = $tg->last_to('9300')['markup'];
+    check('reply keyboard: 2 buttons per row', !empty($menu['keyboard']) && !array_filter($menu['keyboard'], fn ($r) => count($r) !== 2));
+
+    // همه‌ی خروجی‌های مراجع در تلگرام: بدون «بازو» و «کیف پول»، دکمه‌ها کوتاه.
+    Pam_Store::link('telegram', '9400', '9400', 50, '09121110050');
+    $tg->sent = [];
+    $GLOBALS['__http'] = [];
+    $msg('9400', '/start');
+    $msg('9400', '/menu');
+    $msg('9400', '❓ راهنما');
+    $msg('9400', '📍 آدرس و تماس');
+    $msg('9400', '💳 تعرفه‌ها');
+    $cb('9400', 'm:contact');
+    $msg('9400', '🔎 پیگیری نوبت');
+    $msg('9400', '📅 رزرو نوبت');
+    $svc_msg = $tg->last_to('9400');
+    $cb('9400', 'x');
+    $msg('9400', '/packages');
+    $pk_list = $tg->last_to('9400');
+    $cb('9400', 'pks:svc_a');
+    $offers_msg = $tg->last_to('9400');
+    $offer_cbs  = array_values(array_filter($cbs($offers_msg['markup']), fn ($c) => str_starts_with($c, 'pko:')));
+    if ($offer_cbs) { $cb('9400', $offer_cbs[0]); }
+    $pk_summary = $tg->last_to('9400');
+    $outs = array_merge(array_column($tg->to('9400'), 'text'), array_map(fn ($h) => $h[2], array_filter($GLOBALS['__http'], fn ($h) => str_ends_with($h[1], '/sendPhoto'))));
+    $btns = [];
+    foreach ($tg->to('9400') as $m) { $btns = array_merge($btns, $btn_texts($m['markup'])); }
+    $all = implode("\n", array_merge($outs, $btns));
+    check('Telegram client outputs (welcome, menu, help, contact, prices, tracking, booking, packages): no «بازو»', count($tg->to('9400')) >= 10 && !str_contains($all, 'بازو'));
+    check('Telegram client outputs: no «کیف پول»', !str_contains($all, 'کیف پول'));
+    check('help on Telegram says «همین ربات»', (bool) array_filter($tg->to('9400'), fn ($m) => str_contains($m['text'], 'در همین ربات')));
+    check('package offers shown with short buttons (pko:)', $offer_cbs !== []);
+    $offer_btns = array_values(array_filter($btn_texts($offers_msg['markup']), fn ($t) => str_starts_with($t, '🎁')));
+    check('package button labels ≤ 32 chars, «🎁 N جلسه · P+F هدیه» style', $offer_btns && !array_filter($offer_btns, fn ($t) => mb_strlen($t) > 32) && !array_filter($offer_btns, fn ($t) => str_contains($t, 'تومان')));
+    check('package offer buttons two per row', count($offers_msg['markup']['inline_keyboard'][0]) === min(2, count($offer_btns)));
+    check('full package labels + amounts kept in the offers message', str_contains($offers_msg['text'], 'بسته‌ی') && str_contains($offers_msg['text'], 'جلسه‌ای') && str_contains($offers_msg['text'], 'تومان'));
+    check('package purchase summary keeps full label + separator', str_contains($pk_summary['text'], 'خلاصه‌ی خرید بسته') && str_contains($pk_summary['text'], '— — —') && str_contains($pk_summary['text'], 'جلسه‌ای'));
+    check('service picker: short buttons, prices in text', str_contains($svc_msg['text'], 'مرحله ۱ از ۴') && str_contains($svc_msg['text'], '۱٬۸۰۰٬۰۰۰ تومان') && !array_filter($btn_texts($svc_msg['markup']), fn ($t) => str_contains($t, 'تومان')));
+    $long = array_filter($btns, fn ($t) => mb_strlen($t) > 32);
+    check('every Telegram inline/reply button ≤ 32 chars, none cut with «…»', $long === [] && !array_filter($btns, fn ($t) => str_ends_with($t, '…')));
+    check('inline buttons start with an emoji', !array_filter($btns, fn ($t) => $t !== '' && preg_match('/^[\p{Arabic}A-Za-z0-9]/u', $t)));
+    check('amounts/dates in Persian digits in Telegram texts', !preg_match('/\d{1,3},\d{3}/', implode("\n", array_column($tg->to('9400'), 'text'))));
+
+    // دکمه‌ی کوتاه بسته: همان قالب در هر دو کانال.
+    $bb = new Pam_Bot($bale, null, 'bale');
+    $tb = new Pam_Bot($tg, null, 'telegram');
+    $o10 = ['total' => 10, 'free' => 2, 'amount' => 14400000, 'label' => 'بسته‌ی ۱۰ جلسه‌ای (۸ جلسه پرداخت + ۲ جلسه هدیه)'];
+    check('offer_button: «🎁 ۱۰ جلسه · ۸+۲ هدیه» on both channels', $tb->offer_button($o10) === '🎁 ۱۰ جلسه · ۸+۲ هدیه' && $bb->offer_button($o10) === '🎁 ۱۰ جلسه · ۸+۲ هدیه' && mb_strlen($tb->offer_button($o10)) <= 32);
+    check('offer_button without gift: «🎁 ۵ جلسه»', $tb->offer_button(['total' => 5, 'free' => 0]) === '🎁 ۵ جلسه');
+    check('bot_word: Bale «بازو», Telegram «ربات»', $bb->bot_word() === 'بازو' && $tb->bot_word() === 'ربات');
+    check('btn() trims long labels to ≤ 28 with «…»', mb_strlen(Pam_Bot::btn('🩺 ' . str_repeat('زوج‌درمانی ', 6))) === 28 && str_ends_with(Pam_Bot::btn('🩺 ' . str_repeat('زوج‌درمانی ', 6)), '…'));
+    check('staff help on Telegram: no wallet mention; Bale keeps it', !str_contains(Pam_Staff::help_text('telegram'), 'کیف پول') && str_contains(Pam_Staff::help_text('bale'), 'کیف پول'));
 
     // ───── ۸. فایل‌ها ─────
     $src = file_get_contents(ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-telegram-api.php') . file_get_contents(ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-admin.php');
