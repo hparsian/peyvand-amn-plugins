@@ -633,6 +633,8 @@ final class Client_Panel
         // وضعیت فعلی + فرم آپلود رسید نشان داده می‌شود — چون تا این نوبت
         // مشخص نشده، مراجع نباید بتواند یک نوبت دیگر هم‌زمان رزرو کند.
         $pending_manual = $user_id > 0 ? $this->booking->get_pending_manual_payment_booking($user_id) : null;
+        // ۱.۲۱.۰: نوبتی که مهلت پرداختش تمام شده؛ رسید دیرهنگام هنوز پذیرفته می‌شود.
+        $late_booking = (!$pending_manual && $user_id > 0) ? $this->booking->get_late_receipt_booking($user_id) : null;
 
         ob_start();
         ?>
@@ -650,6 +652,9 @@ final class Client_Panel
                     مبلغ قابل‌پرداخت: <strong><?php echo esc_html(number_format((float) $pending_manual->price)); ?> تومان</strong>
                 </p>
                 <p>مبلغ بالا را به یکی از کارت‌های زیر واریز کرده و رسید را از طریق فرم زیر آپلود کنید. بعد از تایید ادمین، نوبت شما قطعی می‌شود و می‌توانید دوباره از این تب نوبت جدید رزرو کنید.</p>
+                <?php if (empty($pending_manual->receipt_path) && !empty($pending_manual->hold_expires_at) && Payment_Hold::enabled()) : ?>
+                    <p class="zdp-hold-deadline" role="note"><strong>⏳ <?php echo esc_html(Payment_Hold::creation_text((string) $pending_manual->hold_expires_at)); ?></strong></p>
+                <?php endif; ?>
                 <?php $cards = get_option('zdp_manual_payment_cards', []); ?>
                 <?php if (!empty($cards)) : ?>
                     <ul class="zdp-card-list">
@@ -701,6 +706,24 @@ final class Client_Panel
                             </form>
                         </details>
                     </div>
+                <?php endif; ?>
+            <?php elseif ($late_booking) : ?>
+                <h3><span class="zdp-icon-inline"><?php echo $this->icon('clock'); ?></span> مهلت پرداخت تمام شد</h3>
+                <p><?php echo esc_html(Payment_Hold::expired_text($late_booking)); ?></p>
+                <p>اگر مبلغ را پیش‌تر واریز کرده‌اید، عکس رسید را اینجا بفرستید تا پذیرش بررسی کند.</p>
+                <form id="zdp-receipt-upload-form" class="zdp-receipt-upload-form" enctype="multipart/form-data">
+                    <input type="hidden" name="booking_id" value="<?php echo (int) $late_booking->id; ?>">
+                    <label for="zdp-receipt-file">تصویر رسید واریز (jpg یا png)</label>
+                    <input type="file" id="zdp-receipt-file" name="receipt" accept="image/png,image/jpeg" required>
+                    <button type="submit" id="zdp-receipt-submit-btn" class="zdp-btn-primary zdp-receipt-submit">
+                        <span class="zdp-btn-label">آپلود رسید</span>
+                        <span class="zdp-btn-spinner" aria-hidden="true"></span>
+                    </button>
+                    <p id="zdp-receipt-result" role="status"></p>
+                </form>
+                <?php if (!empty($services)) : ?>
+                    <h3 style="margin-top:18px;">رزرو نوبت جدید</h3>
+                    <?php echo $this->booking->render_grid_widget_markup(true, '', $full_name); ?>
                 <?php endif; ?>
             <?php elseif (empty($services)) : ?>
                 <h3>رزرو نوبت جدید</h3>

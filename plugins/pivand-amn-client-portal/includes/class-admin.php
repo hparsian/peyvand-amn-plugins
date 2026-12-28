@@ -426,6 +426,10 @@ final class Admin
                     </td>
                     <td>
                         <?php echo self::status_badge($b->status); ?>
+                        <?php $hold_label = Payment_Hold::admin_label($b); ?>
+                        <?php if ($hold_label !== '') : ?>
+                            <br><small class="zdp-hold-label">⏳ <?php echo esc_html($hold_label); ?></small>
+                        <?php endif; ?>
                         <?php if (!empty($b->booking_state)) : ?>
                             <br><small>مرحله: <strong><?php echo esc_html(Booking_State::booking_label($b->booking_state)); ?></strong></small>
                             <br><small>پرداخت: <?php echo esc_html(Booking_State::payment_label($b->payment_state)); ?></small>
@@ -1324,6 +1328,30 @@ final class Admin
                 </tr>
             </table>
 
+            <?php if (current_user_can('manage_options')) : ?>
+            <h2>مهلت پرداخت نوبت</h2>
+            <p class="description">
+                نوبتی که پرداخت لازم دارد (کارت‌به‌کارت یا درگاه) فقط تا این مدت بازه را نگه می‌دارد. اگر تا پایان مهلت رسید یا پرداختی نرسد، نوبت «ناموفق» و زمان برای دیگران آزاد می‌شود.
+                با ارسال رسید یا پرداخت موفق، مهلت برداشته می‌شود و بازه تا تصمیم پذیرش می‌ماند. نوبت‌های اعتبار بسته و نوبت‌های ثبت دستی مهلت ندارند.
+            </p>
+            <table class="form-table">
+                <tr>
+                    <th><label for="zdp_payment_hold_minutes">مهلت پرداخت (دقیقه)</label></th>
+                    <td>
+                        <input type="number" id="zdp_payment_hold_minutes" name="<?php echo esc_attr(Payment_Hold::OPTION_MINUTES); ?>" min="0" max="<?php echo (int) Payment_Hold::MAX_MINUTES; ?>" value="<?php echo esc_attr((string) Payment_Hold::minutes()); ?>" style="width:100px;"> دقیقه
+                        <p class="description">پیش‌فرض ۳۰. بین ۵ تا ۱۴۴۰، یا ۰ برای خاموش‌کردن کامل (رفتار پیش از ۱.۲۱.۰). یادآوری حدود ۱۰ دقیقه پیش از پایان مهلت به پنل و بله فرستاده می‌شود.</p>
+                    </td>
+                </tr>
+                <tr>
+                    <th><label for="zdp_max_unpaid_bookings_per_client">سقف نوبت پرداخت‌نشده‌ی هم‌زمان برای هر مراجع</label></th>
+                    <td>
+                        <input type="number" id="zdp_max_unpaid_bookings_per_client" name="<?php echo esc_attr(Payment_Hold::OPTION_CAP); ?>" min="0" max="<?php echo (int) Payment_Hold::MAX_CAP; ?>" value="<?php echo esc_attr((string) Payment_Hold::cap()); ?>" style="width:100px;">
+                        <p class="description">پیش‌فرض ۱: تا وقتی مراجع یک نوبت پرداخت‌نشده با مهلت باز دارد، نوبت پرداختی تازه نمی‌گیرد. ۰ = بدون سقف.</p>
+                    </td>
+                </tr>
+            </table>
+            <?php endif; ?>
+
             <h2>یادآوری خودکار نوبت</h2>
             <p class="description">
                 پیامک یادآوری به‌صورت خودکار قبل از هر نوبتِ «فعال» یا «تایید شده» ارسال می‌شود (نوبت‌های ثبت‌شده هم از سایت، هم دستی توسط درمانگر).
@@ -1662,6 +1690,16 @@ final class Admin
                 $hours_before = 24;
             }
             update_option('zdp_appointment_reminder_hours_before', $hours_before);
+
+            // ۱.۲۱.۰ — مهلت پرداخت و سقف نوبت پرداخت‌نشده: فقط مدیر کل (manage_options).
+            if (current_user_can('manage_options')) {
+                if (isset($_POST[Payment_Hold::OPTION_MINUTES])) {
+                    update_option(Payment_Hold::OPTION_MINUTES, Payment_Hold::sanitize_minutes(wp_unslash($_POST[Payment_Hold::OPTION_MINUTES]), Payment_Hold::minutes()));
+                }
+                if (isset($_POST[Payment_Hold::OPTION_CAP])) {
+                    update_option(Payment_Hold::OPTION_CAP, Payment_Hold::sanitize_cap(wp_unslash($_POST[Payment_Hold::OPTION_CAP]), Payment_Hold::cap()));
+                }
+            }
         }
 
         if (!empty($_POST['zdp_payment_form']) && isset($_POST['zdp_payment_method']) && in_array($_POST['zdp_payment_method'], ['zarinpal', 'manual'], true)) {

@@ -112,6 +112,32 @@ final class Booking
         if (!wp_next_scheduled('zdp_expire_stale_pending_bookings')) {
             wp_schedule_event(time(), 'hourly', 'zdp_expire_stale_pending_bookings');
         }
+
+        // ۱.۲۱.۰ — مهلت پرداخت: کرون ۵ دقیقه‌ای (انقضا + یادآوری). هوک ساعتی
+        // قدیمی هم همان Payment_Hold::run را صدا می‌زند؛ همه‌ی UPDATEها شرطی‌اند،
+        // پس اجرای هر دو هیچ نوبتی را دوبار پردازش نمی‌کند.
+        add_filter('cron_schedules', [self::class, 'add_cron_schedule']);
+        add_action(Payment_Hold::CRON_HOOK, [$this, 'run_payment_hold_cron']);
+        if (!wp_next_scheduled(Payment_Hold::CRON_HOOK)) {
+            wp_schedule_event(time() + 60, Payment_Hold::CRON_SCHEDULE, Payment_Hold::CRON_HOOK);
+        }
+    }
+
+    /** @param array<string, array<string, mixed>> $schedules */
+    public static function add_cron_schedule($schedules): array
+    {
+        $schedules = is_array($schedules) ? $schedules : [];
+        if (!isset($schedules[Payment_Hold::CRON_SCHEDULE])) {
+            $schedules[Payment_Hold::CRON_SCHEDULE] = ['interval' => 5 * MINUTE_IN_SECONDS, 'display' => 'هر ۵ دقیقه (مهلت پرداخت نوبت)'];
+        }
+
+        return $schedules;
+    }
+
+    /** @return array{expired: int[], reminded: int[], legacy_expired: int[]} */
+    public function run_payment_hold_cron(): array
+    {
+        return Payment_Hold::run();
     }
 
     /**
@@ -501,7 +527,8 @@ final class Booking
             wp_send_json_error(['message' => 'نوبت مورد نظر یافت نشد.']);
         }
 
-        if ($booking->status !== 'در انتظار تایید واریز') {
+        // ۱.۲۱.۰: رسید دیرهنگام برای نوبتی که با پایان مهلت پرداخت ناموفق شده هم پذیرفته می‌شود.
+        if (!Payment_Hold::accepts_receipt($booking)) {
             wp_send_json_error(['message' => 'این نوبت در وضعیت انتظار تایید واریز نیست.']);
         }
 
@@ -584,7 +611,11 @@ final class Booking
         }
 
         Receipt_Access::protect_directory();
-        $this->save_receipt($booking_id, $relative_path);
+        $outcome = $this->save_receipt($booking_id, $relative_path);
+
+        if ($outcome === 'late_slot_taken') {
+            wp_send_json_success(['message' => 'رسید شما ثبت شد، اما مهلت پرداخت این نوبت تمام شده بود و این زمان دیگر آزاد نیست. همکاران پذیرش برای بازگرداندن وجه یا تعیین زمان دیگر با شما تماس می‌گیرند.', 'late' => true]);
+        }
 
         wp_send_json_success(['message' => 'رسید با موفقیت آپلود شد و در انتظار تایید ادمین است.']);
     }
@@ -678,6 +709,14 @@ final class Booking
             }
         }
 
+        // ۱.۲۱.۰ — سقف نوبت پرداخت‌نشده‌ی هم‌زمان برای هر مراجع (پیش‌فرض ۱؛ ۰ = خاموش).
+        if ($credit_pkg === null) {
+            $cap_error = Payment_Hold::cap_error($user_id);
+            if ($cap_error !== null) {
+                return ['success' => false, 'data' => ['message' => $cap_error, 'unpaid_cap' => true]];
+            }
+        }
+
         global $wpdb;
         $table = Installer::table('bookings');
 
@@ -690,6 +729,9 @@ final class Booking
             $initial_status = 'تایید شده';
             $insert_price   = '0';
         }
+        // ۱.۲۱.۰ — مهلت پرداخت فقط برای نوبتی که پرداخت لازم دارد (نه اعتبار بسته).
+        $hold_expires_at = $credit_pkg === null ? Payment_Hold::new_expiry() : null;
+        $freed_holds     = [];
 
         // قفل نام‌دار MySQL برای جلوگیری از رزرو هم‌زمان یک بازه‌ی زمانی توسط
         // دو مراجع. برخلاف نسخه‌ی قبلی که با UNIQUE KEY دیتابیس این کار را
@@ -703,8 +745,11 @@ final class Booking
         }
 
         try {
+            // ۱.۲۱.۰: نوبتِ پرداخت‌نشده‌ای که مهلتش گذشته، پیش از درج همین‌جا (داخل قفل) منقضی می‌شود.
+            $freed_holds = Payment_Hold::expire_due_in_slot($date, $time);
+
             $already_taken = (int) $wpdb->get_var($wpdb->prepare(
-                "SELECT COUNT(*) FROM $table WHERE booking_date = %s AND booking_time = %s AND status NOT IN ('ناموفق', 'لغو شده')",
+                "SELECT COUNT(*) FROM $table WHERE booking_date = %s AND booking_time = %s AND " . Payment_Hold::occupied_clause(),
                 $date,
                 $time
             ));
@@ -721,18 +766,18 @@ final class Booking
             }
 
             $inserted = $wpdb->query($wpdb->prepare(
-                "INSERT INTO $table (user_id, service_name, price, booking_date, booking_time, status, created_at)
-                 VALUES (%d, %s, %s, %s, %s, %s, %s)",
-                $user_id,
-                $service_name,
-                $insert_price,
-                $date,
-                $time,
-                $initial_status,
-                now_utc()
+                "INSERT INTO $table (user_id, service_name, price, booking_date, booking_time, status, created_at, hold_expires_at)
+                 VALUES (%d, %s, %s, %s, %s, %s, %s, " . ($hold_expires_at === null ? 'NULL' : '%s') . ')',
+                ...array_merge(
+                    [$user_id, $service_name, $insert_price, $date, $time, $initial_status, now_utc()],
+                    $hold_expires_at === null ? [] : [$hold_expires_at]
+                )
             ));
         } finally {
             $wpdb->query($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name));
+            foreach ($freed_holds as $freed_id) {
+                Payment_Hold::notify_expired((int) $freed_id);
+            }
         }
 
         if ($inserted === false) {
@@ -792,6 +837,8 @@ final class Booking
             // خودش نشان دهد. برای رزرو معمولی از داخل پنل (کاربر از قبل لاگین
             // است) هم بی‌ضرر است، چون آن مسیر خودش با جاوااسکریپت همان لحظه
             // کارت‌ها را نشان می‌دهد و هیچ‌وقت به این ترنزینت نگاه نمی‌کند.
+            $hold_text = $hold_expires_at !== null ? Payment_Hold::creation_text($hold_expires_at) : '';
+
             set_transient('zdp_pending_payment_' . $user_id, [
                 'booking_id'   => $booking_id,
                 'service_name' => $service_name,
@@ -806,7 +853,9 @@ final class Booking
                     'manual_payment' => true,
                     'booking_id'     => $booking_id,
                     'cards'          => $cards,
-                    'message'        => 'نوبت شما ثبت شد. لطفاً مبلغ را به یکی از کارت‌های زیر واریز کرده و رسید را برای پشتیبانی ارسال کنید.',
+                    'message'        => 'نوبت شما ثبت شد. لطفاً مبلغ را به یکی از کارت‌های زیر واریز کرده و رسید را برای پشتیبانی ارسال کنید.' . ($hold_text !== '' ? ' ' . $hold_text : ''),
+                    'hold_expires_at' => $hold_expires_at,
+                    'hold_text'       => $hold_text,
                 ], $booking_id, $user_id),
             ];
         }
@@ -915,7 +964,7 @@ final class Booking
         $gate    = Booking_State::reception_gate_enabled();
         $target  = $gate ? Booking_State::LEGACY_AWAITING_RECEPTION : 'تایید شده';
         $affected = (int) $wpdb->query($wpdb->prepare(
-            "UPDATE $table SET status = %s, ref_id = %s WHERE id = %d AND status = 'در انتظار پرداخت'",
+            "UPDATE $table SET status = %s, ref_id = %s, hold_expires_at = NULL WHERE id = %d AND status = 'در انتظار پرداخت'",
             $target,
             $ref_id,
             $booking_id
@@ -968,32 +1017,9 @@ final class Booking
      */
     public function expire_stale_pending_bookings(): void
     {
-        global $wpdb;
-        $table  = Installer::table('bookings');
-        $cutoff = gmdate('Y-m-d H:i:s', time() - self::PENDING_PAYMENT_EXPIRE_MINUTES * 60);
-
-        // created_at با now_utc() ذخیره می‌شود (نگاه کن به create_booking_internal)،
-        // پس مقایسه هم باید بر همان مبنای UTC انجام شود، نه current_time محلی.
-        $expired_ids = $wpdb->get_col($wpdb->prepare(
-            "SELECT id FROM $table WHERE status = 'در انتظار پرداخت' AND created_at < %s",
-            $cutoff
-        ));
-
-        if (empty($expired_ids)) {
-            return;
-        }
-
-        $ids_sql = implode(',', array_map('intval', $expired_ids));
-        // شرط status در UPDATE هم عمداً تکرار شده (نه فقط در SELECT بالا) تا
-        // اگر بین این دو کوئری وضعیت نوبتی توسط کاربر تغییر کرده باشد
-        // (مثلاً همین لحظه پرداخت را با موفقیت کامل کرد)، این کوئری آن را
-        // بازنویسی نکند.
-        $wpdb->query("UPDATE $table SET status = 'ناموفق' WHERE id IN ($ids_sql) AND status = 'در انتظار پرداخت'");
-
-        foreach ($expired_ids as $id) {
-            audit_log('booking_pending_payment_expired', ['booking_id' => (int) $id]);
-            Booking_State::sync_from_legacy((int) $id, 'مهلت پرداخت تمام شد', 'cron');
-        }
+        // ۱.۲۱.۰: منطق به Payment_Hold::run منتقل شد (قاعده‌ی قدیمی ۳۰ دقیقه‌ای
+        // زرین‌پال برای ردیف‌های بدون مهلت + انقضای مهلت پرداخت). شرطی و idempotent.
+        Payment_Hold::run();
     }
 
     /**
@@ -1156,11 +1182,46 @@ final class Booking
         return $row ?: null;
     }
 
-    /** ذخیره‌ی مسیر نسبی (نسبت به uploads/) فایل رسید آپلودشده روی یک نوبت. */
-    public function save_receipt(int $booking_id, string $relative_path, string $channel = 'site'): void
+    /**
+     * ۱.۲۱.۰ — آخرین نوبتِ این مراجع که با پایان مهلت پرداخت ناموفق شده و هنوز
+     * رسید دیرهنگام برایش پذیرفته می‌شود (برای ربات/پنل وقتی نوبت منتظر رسید ندارد).
+     */
+    public function get_late_receipt_booking(int $user_id): ?object
     {
         global $wpdb;
         $table = Installer::table('bookings');
+        $row   = $wpdb->get_row($wpdb->prepare(
+            "SELECT * FROM $table WHERE user_id = %d AND status = 'ناموفق' AND hold_expired_at IS NOT NULL AND receipt_path = '' AND hold_expired_at >= %s AND booking_date >= %s ORDER BY hold_expired_at DESC LIMIT 1",
+            $user_id,
+            gmdate('Y-m-d H:i:s', time() - Payment_Hold::LATE_RECEIPT_WINDOW_HOURS * 3600),
+            current_time('Y-m-d')
+        ));
+
+        return $row ?: null;
+    }
+
+    /**
+     * ذخیره‌ی مسیر نسبی (نسبت به uploads/) فایل رسید آپلودشده روی یک نوبت.
+     *
+     * ۱.۲۱.۰: مهلت پرداخت برداشته می‌شود. رسید دیرهنگام (نوبتِ منقضی‌شده با مهلت):
+     * اگر بازه هنوز آزاد باشد نوبت برمی‌گردد (late_revived)، وگرنه رسید ذخیره،
+     * نوبت ناموفق می‌ماند و پذیرش باخبر می‌شود (late_slot_taken).
+     *
+     * @return string normal | late_revived | late_slot_taken
+     */
+    public function save_receipt(int $booking_id, string $relative_path, string $channel = 'site'): string
+    {
+        global $wpdb;
+        $table = Installer::table('bookings');
+
+        $before  = $this->get_booking($booking_id);
+        $outcome = 'normal';
+        if ($before && Payment_Hold::is_expired_row($before) && !Payment_Hold::clear_expired_under_lock($before)) {
+            $before = $this->get_booking($booking_id); // در همین فاصله منقضی شد
+        }
+        if ($before && Payment_Hold::is_hold_expired_failure($before)) {
+            $outcome = Payment_Hold::handle_late_receipt($before) === 'revived' ? 'late_revived' : 'late_slot_taken';
+        }
 
         $wpdb->update(
             $table,
@@ -1172,9 +1233,23 @@ final class Booking
 
         audit_log('booking_receipt_uploaded', ['booking_id' => $booking_id]);
 
-        // ۱.۱۷.۰: هر رسید یک ردیف جدا (چند رسید برای یک پرداخت) + «منتظر تأیید پذیرش».
         $row = $this->get_booking($booking_id);
+        if ($outcome === 'late_slot_taken') {
+            // نوبت ناموفق می‌ماند؛ رسید (شواهد مالی) ثبت می‌شود تا پذیرش برگشت وجه/زمان دیگر را پیگیری کند.
+            Booking_Receipts::record_late($booking_id, $row ? (int) $row->user_id : 0, $relative_path, $channel);
+            if ($row) {
+                Payment_Hold::notify_late_receipt_slot_taken($row);
+            }
+
+            return $outcome;
+        }
+
+        Payment_Hold::clear($booking_id);
+
+        // ۱.۱۷.۰: هر رسید یک ردیف جدا (چند رسید برای یک پرداخت) + «منتظر تأیید پذیرش».
         Booking_Receipts::record($booking_id, $row ? (int) $row->user_id : 0, $relative_path, $channel);
+
+        return $outcome;
     }
 
     /** ساخت URL کامل و قابل‌نمایش رسید از مسیر نسبی ذخیره‌شده در دیتابیس. */
@@ -1210,7 +1285,7 @@ final class Booking
         $table = Installer::table('bookings');
 
         return $wpdb->get_col($wpdb->prepare(
-            "SELECT booking_time FROM $table WHERE booking_date = %s AND status NOT IN ('ناموفق', 'لغو شده')",
+            "SELECT booking_time FROM $table WHERE booking_date = %s AND " . Payment_Hold::occupied_clause(),
             $date
         ));
     }
@@ -1759,7 +1834,7 @@ final class Booking
         $table = Installer::table('bookings');
 
         $conflict = (int) $wpdb->get_var($wpdb->prepare(
-            "SELECT COUNT(*) FROM $table WHERE booking_date = %s AND booking_time = %s AND status NOT IN ('ناموفق', 'لغو شده')",
+            "SELECT COUNT(*) FROM $table WHERE booking_date = %s AND booking_time = %s AND " . Payment_Hold::occupied_clause(),
             $date,
             $time
         ));

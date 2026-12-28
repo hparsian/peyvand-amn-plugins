@@ -120,7 +120,8 @@ final class Channel_Gateway
         if (!$booking || (int) $booking->user_id !== $user_id) {
             return ['success' => false, 'message' => 'نوبت پیدا نشد.'];
         }
-        if ($booking->status !== 'در انتظار تایید واریز') {
+        // ۱.۲۱.۰: رسید دیرهنگام برای نوبتِ منقضی‌شده با مهلت پرداخت هم پذیرفته می‌شود.
+        if (!Payment_Hold::accepts_receipt($booking)) {
             return ['success' => false, 'message' => 'این نوبت منتظر رسید واریز نیست.'];
         }
         if ($bytes === '' || strlen($bytes) > 5 * 1024 * 1024) {
@@ -157,11 +158,12 @@ final class Channel_Gateway
             audit_log('booking_receipt_replaced', ['booking_id' => $booking_id, 'previous_path' => (string) $booking->receipt_path]);
         }
 
-        Plugin::instance()->booking()->save_receipt($booking_id, ltrim($sub . '/' . $name, '/'), $channel === 'بله' ? 'bale' : $channel);
+        $outcome = Plugin::instance()->booking()->save_receipt($booking_id, ltrim($sub . '/' . $name, '/'), $channel === 'بله' ? 'bale' : $channel);
         audit_log('booking_receipt_via_channel', ['booking_id' => $booking_id, 'channel' => $channel]);
 
         $admin_email = get_option('admin_email');
-        if ($admin_email) {
+        // رسید دیرهنگامِ بی‌بازه ایمیل جداگانه‌ی خودش را در save_receipt دارد.
+        if ($admin_email && $outcome !== 'late_slot_taken') {
             wp_mail(
                 $admin_email,
                 'رسید واریز جدید (' . $channel . ')',
@@ -169,7 +171,7 @@ final class Channel_Gateway
             );
         }
 
-        return ['success' => true, 'message' => 'رسید ذخیره شد.'];
+        return ['success' => true, 'message' => 'رسید ذخیره شد.', 'outcome' => (string) $outcome];
     }
 
     /** ثبت پیام مراجع برای پذیرش در همان صندوق پیام‌های پنل. */

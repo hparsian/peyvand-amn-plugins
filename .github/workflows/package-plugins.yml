@@ -111,6 +111,7 @@ jobs:
           php tests/packages-tests.php
           php tests/messaging-bot-tests.php
           php tests/booking-state-tests.php
+          php tests/booking-payment-hold-tests.php
 
       - name: Build missing plugin zips in dist/
         run: |

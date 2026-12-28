@@ -104,6 +104,10 @@ final class Pam_Wallet_Store implements Pam_Wallet_Repo
             if ((string) $b['booking_date'] < current_time('Y-m-d')) {
                 return null;
             }
+            // ۱.۲۱.۰: نوبتی که مهلت پرداختش گذشته (حتی پیش از اجرای کرون) قابل پرداخت نیست.
+            if (class_exists('\\ZoojDarman\\ClientPortal\\Payment_Hold') && \ZoojDarman\ClientPortal\Payment_Hold::is_expired_row((object) $b)) {
+                return null;
+            }
             $price = (int) preg_replace('/\D+/', '', (string) $b['price']);
 
             return [
@@ -255,7 +259,7 @@ final class Pam_Wallet_Store implements Pam_Wallet_Repo
             $t = Installer::table('bookings');
             // پرداخت ≠ تأیید: همیشه «منتظر تأیید پذیرش»، مستقل از zdp_reception_gate.
             $n = (int) $wpdb->query($wpdb->prepare(
-                "UPDATE $t SET status = %s, ref_id = %s WHERE id = %d AND status IN ('در انتظار تایید واریز', 'در انتظار پرداخت')",
+                "UPDATE $t SET status = %s, ref_id = %s, hold_expires_at = NULL WHERE id = %d AND status IN ('در انتظار تایید واریز', 'در انتظار پرداخت')",
                 Booking_State::LEGACY_AWAITING_RECEPTION,
                 mb_substr($ref, 0, 100),
                 $ref_id

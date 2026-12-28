@@ -50,10 +50,14 @@ final class Installer
             receipt_uploaded_at datetime NULL DEFAULT NULL,
             booking_state varchar(32) NULL DEFAULT NULL,
             payment_state varchar(32) NULL DEFAULT NULL,
+            hold_expires_at datetime NULL DEFAULT NULL,
+            hold_reminder_sent_at datetime NULL DEFAULT NULL,
+            hold_expired_at datetime NULL DEFAULT NULL,
             PRIMARY KEY  (id),
             KEY user_id (user_id),
             KEY booking_slot (booking_date,booking_time),
-            KEY booking_state (booking_state)
+            KEY booking_state (booking_state),
+            KEY hold_expires_at (hold_expires_at)
         ) $charset_collate;");
 
         // اگر از نسخه‌ای که uniq_slot را به‌عنوان UNIQUE KEY داشت آپگرید شده،
