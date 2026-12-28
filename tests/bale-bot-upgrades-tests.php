@@ -481,7 +481,9 @@ namespace {
     check('packages list has in-bot buy buttons per service', in_array('pks:' . $SVC, $pk_ids, true));
     $cb('900', 'pks:' . $SVC);
     $offers = $cbs($api->last_to('900')['markup']);
-    check('offers listed with amounts (pko:)', $offers && str_starts_with($offers[0], 'pko:') && str_contains($api->last_to('900')['markup']['inline_keyboard'][0][0]['text'], 'تومان'));
+    // ۱.۲۴.۱: مبلغ‌ها و متن کامل در پیام؛ دکمه‌ها کوتاه (≤ ۳۲ نویسه) تا روی گوشی بریده نشوند.
+    check('offers listed with amounts (pko:)', $offers && str_starts_with($offers[0], 'pko:') && str_contains($api->last_to('900')['text'], 'تومان')
+        && mb_strlen($api->last_to('900')['markup']['inline_keyboard'][0][0]['text']) <= 32 && str_starts_with($api->last_to('900')['markup']['inline_keyboard'][0][0]['text'], '🎁'));
     $total = (int) substr($offers[0], 4);
     $cb('900', 'pko:' . $total);
     check('purchase summary + confirm', in_array('pky:' . $total, $cbs($api->last_to('900')['markup']), true));
