@@ -199,6 +199,48 @@ final class Pam_Wallet
         );
     }
 
+    /**
+     * ۱.۱۹.۰: یک خط «در انتظار پرداخت» با جزئیات، پیش از صورتحسابِ /start pay_<token>.
+     * '' اگر لینک نامعتبر یا دیگر قابل پرداخت نیست (پیام خطای start() کافی است).
+     */
+    public function pending_summary(string $token): string
+    {
+        if (!self::enabled()) {
+            return '';
+        }
+        $token   = strtolower(preg_replace('/[^a-f0-9]/i', '', $token));
+        $payment = $token !== '' ? $this->repo->find_payment_by_token($token) : null;
+        if ($payment === null || $this->payable_error($payment) !== null) {
+            return '';
+        }
+        $target = (array) $this->repo->payable_target((string) $payment['kind'], (int) $payment['ref_id']);
+        $head   = $payment['kind'] === self::KIND_PACKAGE ? 'بسته‌ی در انتظار پرداخت شما:' : 'نوبت در انتظار پرداخت شما:';
+
+        return $head . "\n" . $this->target_lines($payment, $target);
+    }
+
+    /** جزئیات خوانا: مورد، زمان (شمسی اگر ممکن)، مبلغ به تومان. */
+    private function target_lines(array $payment, array $target): string
+    {
+        $lines = [];
+        if ($payment['kind'] === self::KIND_BOOKING && !empty($target['booking_date']) && class_exists('Pam_Bot')) {
+            $bot     = new Pam_Bot($this->api, $this);
+            $lines[] = '• ' . (string) ($target['label'] ?? 'نوبت مشاوره');
+            $lines[] = '• ' . $bot->jalali((string) $target['booking_date']) . ' ساعت ' . $bot->fa_digits(substr((string) ($target['booking_time'] ?? ''), 0, 5));
+            $lines[] = '• شماره نوبت: ' . $bot->fa_digits((string) (int) $payment['ref_id']);
+        } else {
+            $lines[] = '• ' . self::format_desc_numbers((string) ($target['description'] ?? $target['label'] ?? ''));
+        }
+        $lines[] = '• مبلغ: ' . self::format_toman(intdiv((int) $payment['amount_rial'], 10));
+
+        return implode("\n", $lines);
+    }
+
+    public static function format_toman(int $toman): string
+    {
+        return strtr(number_format($toman), ['0' => '۰', '1' => '۱', '2' => '۲', '3' => '۳', '4' => '۴', '5' => '۵', '6' => '۶', '7' => '۷', '8' => '۸', '9' => '۹', ',' => '٬']) . ' تومان';
+    }
+
     /** /start pay_<token> در گفتگوی خصوصی. */
     public function start(string $chat_id, string $token): void
     {
@@ -353,6 +395,7 @@ final class Pam_Wallet
         }
 
         $expected = (int) $payment['amount_rial'];
+        $target   = (array) $this->repo->payable_target((string) $payment['kind'], (int) $payment['ref_id']);
         $ref      = 'BW-' . ($provider !== '' ? $provider : $charge_id);
         $applied  = $total === $expected && $this->repo->apply_paid((string) $payment['kind'], (int) $payment['ref_id'], $ref, $charge_id);
         if (!$applied) {
@@ -369,11 +412,33 @@ final class Pam_Wallet
         $this->log('wallet_payment_recorded', ['payment_id' => (int) $payment['id'], 'kind' => (string) $payment['kind'], 'test' => (int) $payment['test_mode']]);
         $this->notify_admin('پرداخت کیف پول بله دریافت شد (' . ($payment['kind'] === self::KIND_PACKAGE ? 'بسته' : 'نوبت') . ' ' . (int) $payment['ref_id'] . ') — منتظر تأیید پذیرش');
         if ($chat_id !== '') {
-            $what = $payment['kind'] === self::KIND_PACKAGE ? 'بسته‌ی جلسات شما بعد از تأیید پذیرش فعال می‌شود.' : 'نوبت شما پس از تأیید نهایی پذیرش قطعی می‌شود و نتیجه از همین ربات اعلام می‌شود.';
-            $this->api->send($chat_id, '✅ پرداخت با کیف پول بله دریافت شد (کد پیگیری ' . $ref . ").\n" . $what);
+            $this->api->send($chat_id, self::receipt_text($payment, $target, $total, $ref, $this->api));
         }
 
         return 'recorded';
+    }
+
+    /** ۱.۱۹.۰ — رسید خوانای پرداخت موفق: مبلغ، نوبت/بسته، شماره پیگیری، «منتظر تأیید پذیرش». */
+    public static function receipt_text(array $payment, array $target, int $total_rial, string $ref, ?Pam_Bale_Api $api = null): string
+    {
+        $is_pkg = $payment['kind'] === self::KIND_PACKAGE;
+        $lines  = ['✅ پرداخت شما با کیف پول بله انجام شد.', '', '🧾 رسید پرداخت'];
+        $lines[] = '• مبلغ: ' . self::format_toman(intdiv($total_rial, 10));
+        if (!$is_pkg && !empty($target['booking_date']) && class_exists('Pam_Bot')) {
+            $bot     = new Pam_Bot($api);
+            $lines[] = '• نوبت: ' . (string) ($target['label'] ?? '') . ' — ' . $bot->jalali((string) $target['booking_date']) . ' ساعت ' . $bot->fa_digits(substr((string) ($target['booking_time'] ?? ''), 0, 5));
+            $lines[] = '• شماره نوبت: ' . $bot->fa_digits((string) (int) $payment['ref_id']);
+        } else {
+            $desc    = trim((string) ($target['description'] ?? ''));
+            $lines[] = ($is_pkg ? '• بسته: ' : '• نوبت: ') . ($desc !== '' ? self::format_desc_numbers($desc) : 'شماره ' . (int) $payment['ref_id']);
+        }
+        $lines[] = '• شماره پیگیری: ' . $ref;
+        $lines[] = '';
+        $lines[] = $is_pkg
+            ? '⏳ وضعیت: منتظر تأیید پذیرش — بسته بعد از تأیید پذیرش فعال می‌شود.'
+            : '⏳ وضعیت: منتظر تأیید پذیرش — نوبت بعد از تأیید نهایی پذیرش قطعی می‌شود و نتیجه از همین بازو اعلام می‌شود.';
+
+        return implode("\n", $lines);
     }
 
     private function log(string $action, array $ctx): void

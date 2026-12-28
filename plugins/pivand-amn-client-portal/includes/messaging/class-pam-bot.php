@@ -105,8 +105,15 @@ class Pam_Bot
 
         // دستورهای سراسری
         if (str_starts_with($text, '/start ' . 'pay_')) {
+            // ۱.۱۹.۰: اول خوش‌آمد (عکس + دکمه‌ها)، بعد «در انتظار پرداخت» و صورتحساب.
+            $this->send_welcome($chat_id, false);
             if ($this->wallet() !== null) {
-                $this->wallet()->start($chat_id, substr($text, 7 + 4));
+                $token   = substr($text, 7 + 4);
+                $summary = method_exists($this->wallet(), 'pending_summary') ? $this->wallet()->pending_summary($token) : '';
+                if ($summary !== '') {
+                    $this->api->send($chat_id, $summary);
+                }
+                $this->wallet()->start($chat_id, $token);
             }
 
             return;
@@ -116,9 +123,40 @@ class Pam_Bot
                 $data['start_param'] = sanitize_key(substr($text, 7));
             }
             $this->reset($chat_id, $data['start_param'] ?? null);
-            $this->send_welcome($chat_id, $text === self::BTN_CANCEL);
+            $this->send_welcome($chat_id, $text === self::BTN_CANCEL, $text === '/menu');
+            if ($text !== self::BTN_CANCEL) {
+                $this->send_pending_after_welcome($chat_id, $from_id);
+            }
 
             return;
+        }
+        // ۱.۱۹.۰ — فرمان‌های منوی «/» بازو
+        switch ($this->command_of($text)) {
+            case 'book':
+                $this->reset($chat_id, $data['start_param'] ?? null);
+                $this->begin_booking($chat_id, $from_id, $this->keep($data));
+
+                return;
+            case 'mybookings':
+                $this->reset($chat_id, $data['start_param'] ?? null);
+                $this->send_tracking($chat_id, $from_id, $this->keep($data));
+
+                return;
+            case 'packages':
+                $this->reset($chat_id, $data['start_param'] ?? null);
+                $this->send_packages($chat_id, $from_id);
+
+                return;
+            case 'contact':
+                $this->reset($chat_id, $data['start_param'] ?? null);
+                $this->send_contact($chat_id);
+
+                return;
+            case 'help':
+                $this->reset($chat_id, $data['start_param'] ?? null);
+                $this->api->send($chat_id, $this->help_text(), $this->main_menu());
+
+                return;
         }
         if ($text === '/unlink') {
             Pam_Store::unlink(self::CHANNEL, $from_id);
@@ -222,6 +260,38 @@ class Pam_Bot
         if ($kind === 'x') {
             $this->reset($chat_id, $data['start_param'] ?? null);
             $this->api->send($chat_id, 'لغو شد. هر وقت خواستید از منو دوباره شروع کنید.', $this->main_menu());
+
+            return;
+        }
+        if ($kind === 'm') { // ۱.۱۹.۰ — دکمه‌های پیام خوش‌آمد
+            $keep = $this->keep($data);
+            switch ($value) {
+                case 'book':
+                    $this->begin_booking($chat_id, $from_id, $keep);
+
+                    return;
+                case 'my':
+                    $this->send_tracking($chat_id, $from_id, $keep);
+
+                    return;
+                case 'pkg':
+                    $this->send_packages($chat_id, $from_id);
+
+                    return;
+                case 'contact':
+                    $this->send_contact($chat_id);
+
+                    return;
+                case 'msg':
+                    $this->ask_reception_message($chat_id, $from_id, $keep);
+
+                    return;
+                case 'receipt':
+                    $this->ask_receipt($chat_id, $from_id, $keep);
+
+                    return;
+            }
+            $this->send_welcome($chat_id, false, true);
 
             return;
         }
@@ -735,13 +805,121 @@ class Pam_Bot
 
     // ── متن‌ها و کمکی‌ها ───────────────────────────────────────────
 
-    private function send_welcome(string $chat_id, bool $cancelled): void
+    /**
+     * ۱.۱۹.۰: خوش‌آمد = عکس (لوگو یا تصویر انتخابی) + زیرنویس + دکمه‌های inline؛
+     * بعد یک پیام کوتاه که منوی پایین صفحه را می‌آورد. اگر عکس نرسد، همان متن
+     * با دکمه‌ها فرستاده می‌شود. «انصراف» فقط منو را برمی‌گرداند.
+     */
+    private function send_welcome(string $chat_id, bool $cancelled, bool $text_only = false): void
     {
-        $text = $cancelled ? 'لغو شد. از منو ادامه دهید.' : (string) get_option(
-            'pam_welcome_text',
-            "سلام، به ربات کلینیک روان‌شناسی پیوند امن خوش آمدید.\nاینجا می‌توانید خدمات و تعرفه‌ها را ببینید، نوبت بگیرید، رسید واریز را بفرستید و وضعیت نوبت را پیگیری کنید.\nاین ربات خودکار است؛ برای گفتگو با همکاران پذیرش «" . self::BTN_CONTACT . '» را بزنید.'
-        );
-        $this->api->send($chat_id, $text, $this->main_menu());
+        if ($cancelled) {
+            $this->api->send($chat_id, 'لغو شد. از منو ادامه دهید.', $this->main_menu());
+
+            return;
+        }
+        $caption = class_exists('Pam_Bot_Profile') ? Pam_Bot_Profile::caption() : $this->default_caption();
+        $markup  = $this->welcome_keyboard();
+        $sent    = !$text_only && class_exists('Pam_Bot_Profile') && Pam_Bot_Profile::send_welcome_photo($this->api, $chat_id, $caption, $markup);
+        if (!$sent) {
+            $this->api->send($chat_id, $caption, $markup);
+        }
+        $this->api->send($chat_id, 'منوی بازو پایین صفحه است؛ هر زمان /start یا /menu را بزنید.', $this->main_menu());
+    }
+
+    private function default_caption(): string
+    {
+        return "سلام، به بازوی کلینیک پیوند امن خوش آمدید 🌿\nکلینیک پیوند امن، زیر نظر مهناز خوینی، روان‌شناس و زوج‌درمانگر\n🔒 اطلاعات شما محرمانه می‌ماند و فقط در اختیار کلینیک است.";
+    }
+
+    /** دکمه‌های inline پیام خوش‌آمد. */
+    public function welcome_keyboard(): array
+    {
+        return ['inline_keyboard' => [
+            [['text' => '📅 رزرو نوبت', 'callback_data' => 'm:book'], ['text' => '🗓 نوبت‌های من', 'callback_data' => 'm:my']],
+            [['text' => '🎁 بسته‌های جلسات', 'callback_data' => 'm:pkg'], ['text' => '📞 تماس با پذیرش', 'callback_data' => 'm:contact']],
+            [['text' => '🌐 سایت', 'url' => home_url('/')]],
+        ]];
+    }
+
+    /** اگر مراجعِ متصل نوبتِ منتظر پرداخت دارد، بعد از خوش‌آمد نشان داده می‌شود. */
+    private function send_pending_after_welcome(string $chat_id, string $from_id): void
+    {
+        $user_id = Pam_Store::linked_user(self::CHANNEL, $from_id);
+        if ($user_id <= 0) {
+            return;
+        }
+        $booking = ZdpPlugin::instance()->booking();
+        $pending = method_exists($booking, 'get_pending_manual_payment_booking') ? $booking->get_pending_manual_payment_booking($user_id) : null;
+        if (!$pending || !empty($pending->receipt_path)) {
+            return;
+        }
+        $rows = [];
+        if (class_exists('Pam_Wallet') && Pam_Wallet::enabled()) {
+            $rows[] = [['text' => '👛 پرداخت با کیف پول بله', 'callback_data' => 'wpay:' . (int) $pending->id]];
+        }
+        $rows[] = [['text' => '🧾 کارت‌به‌کارت و ارسال رسید', 'callback_data' => 'm:receipt']];
+        $this->api->send($chat_id, "نوبت در انتظار پرداخت شما:\n"
+            . '• ' . (string) ($pending->service_name ?? 'نوبت مشاوره') . "\n"
+            . '• ' . $this->jalali((string) $pending->booking_date) . ' ساعت ' . $this->fa_digits(substr((string) $pending->booking_time, 0, 5)) . "\n"
+            . '• مبلغ: ' . $this->money((string) $pending->price) . "\n"
+            . '• شماره نوبت: ' . $this->fa_digits((string) (int) $pending->id), ['inline_keyboard' => $rows]);
+    }
+
+    /** «/book» یا «/book@peyvandamn_bot» → book؛ غیر فرمان → ''. */
+    private function command_of(string $text): string
+    {
+        if (!preg_match('/^\/([a-z_]{2,32})(?:@[A-Za-z0-9_]+)?$/', $text, $m)) {
+            return '';
+        }
+
+        return $m[1];
+    }
+
+    private function send_contact(string $chat_id): void
+    {
+        $this->api->send($chat_id, $this->address_text(), ['inline_keyboard' => [
+            [['text' => '✉️ پیام به پذیرش در همین بازو', 'callback_data' => 'm:msg']],
+            [['text' => '🌐 صفحه تماس در سایت', 'url' => home_url('/contact-us/')]],
+        ]]);
+    }
+
+    private function send_packages(string $chat_id, string $from_id): void
+    {
+        $lines = ['🎁 بسته‌های جلسات پیوند امن'];
+        $offers = class_exists('\\ZoojDarman\\ClientPortal\\Packages') ? \ZoojDarman\ClientPortal\Packages::offers() : [];
+        $enabled = class_exists('\\ZoojDarman\\ClientPortal\\Packages') ? \ZoojDarman\ClientPortal\Packages::enabled() : false;
+        if ($enabled && $offers) {
+            foreach ($offers as $o) {
+                $free    = (int) ($o['free'] ?? 0);
+                $lines[] = '• بسته ' . $this->fa_digits((string) (int) $o['total']) . ' جلسه‌ای' . ($free > 0 ? ' (' . $this->fa_digits((string) $free) . ' جلسه هدیه)' : '');
+            }
+            $lines[] = 'بسته برای همان نوع جلسه خریده می‌شود و بعد از تأیید پرداخت توسط پذیرش فعال می‌شود.';
+        } else {
+            $lines[] = 'برای اطلاع از بسته‌های فعلی با پذیرش تماس بگیرید: ' . $this->reception_phone();
+        }
+
+        $user_id = Pam_Store::linked_user(self::CHANNEL, $from_id);
+        $plugin  = ZdpPlugin::instance();
+        if ($user_id > 0 && method_exists($plugin, 'packages')) {
+            $mine = [];
+            foreach ((array) $plugin->packages()->get_packages_for_user($user_id) as $p) {
+                if (!is_object($p) || !in_array((string) $p->status, ['active', 'pending_receipt', 'pending_payment'], true)) {
+                    continue;
+                }
+                $state  = (string) $p->status === 'active'
+                    ? 'باقی‌مانده: ' . $this->fa_digits((string) \ZoojDarman\ClientPortal\Packages::remaining_of($p)) . ' جلسه'
+                    : 'در انتظار پرداخت/تأیید پذیرش';
+                $mine[] = '• ' . (string) $p->service_name . ' — ' . $this->fa_digits((string) (int) $p->sessions_total) . ' جلسه‌ای — ' . $state;
+            }
+            if ($mine) {
+                $lines[] = "\nبسته‌های شما:";
+                $lines   = array_merge($lines, array_slice($mine, 0, 5));
+            }
+        }
+        $this->api->send($chat_id, implode("\n", $lines), ['inline_keyboard' => [
+            [['text' => '🛒 خرید بسته در سایت', 'url' => home_url('/checkout/')]],
+            [['text' => '👤 پنل مراجعان', 'url' => home_url('/panel/')]],
+        ]]);
     }
 
     private function send_prices(string $chat_id): void
@@ -768,7 +946,7 @@ class Pam_Bot
 
     private function help_text(): string
     {
-        return "راهنما:\n• «" . self::BTN_BOOK . "»: انتخاب نوع جلسه، روز و ساعت از تقویم سایت.\n• بعد از ثبت، مبلغ را کارت‌به‌کارت کنید و عکس رسید را همین‌جا بفرستید.\n• نوبت بعد از بررسی رسید و تأیید نهایی پذیرش قطعی می‌شود و نتیجه همین‌جا اعلام می‌شود.\n• «" . self::BTN_TRACK . "»: وضعیت نوبت‌ها.\n• /unlink: قطع اتصال این گفتگو از حساب شما.\n• «" . self::BTN_CANCEL . "» یا /menu: بازگشت به منو.";
+        return "راهنما:\n• «" . self::BTN_BOOK . "»: انتخاب نوع جلسه، روز و ساعت از تقویم سایت.\n• بعد از ثبت، مبلغ را کارت‌به‌کارت کنید و عکس رسید را همین‌جا بفرستید.\n• نوبت بعد از بررسی رسید و تأیید نهایی پذیرش قطعی می‌شود و نتیجه همین‌جا اعلام می‌شود.\n• «" . self::BTN_TRACK . "»: وضعیت نوبت‌ها.\n• فرمان‌ها: /book رزرو، /mybookings نوبت‌های من، /packages بسته‌ها، /contact تماس با پذیرش.\n• /unlink: قطع اتصال این گفتگو از حساب شما.\n• «" . self::BTN_CANCEL . "» یا /menu: بازگشت به منو.";
     }
 
     private function cards_text(array $cards): string

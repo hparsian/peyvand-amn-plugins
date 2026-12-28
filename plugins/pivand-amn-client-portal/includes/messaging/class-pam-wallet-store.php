@@ -111,6 +111,8 @@ final class Pam_Wallet_Store implements Pam_Wallet_Repo
                 'amount_toman' => $price,
                 'label'        => (string) $b['service_name'],
                 'description'  => 'نوبت ' . $b['service_name'] . ' — ' . $b['booking_date'] . ' ' . substr((string) $b['booking_time'], 0, 5) . ' (شماره ' . (int) $b['id'] . ')',
+                'booking_date' => (string) $b['booking_date'],
+                'booking_time' => (string) $b['booking_time'],
             ];
         }
         if ($kind === Pam_Wallet::KIND_PACKAGE) {
