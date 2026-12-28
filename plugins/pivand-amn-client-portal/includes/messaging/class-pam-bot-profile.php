@@ -266,7 +266,13 @@ final class Pam_Bot_Profile
         $results = [];
         foreach (self::payloads() as $method => $params) {
             $r                = $api->call_detailed($method, $params);
-            $results[$method] = ['ok' => (bool) $r['ok'], 'error' => Pam_Bale_Api::redact((string) $r['error'])];
+            $results[$method] = ['ok' => (bool) $r['ok'], 'error' => $api->redact_own((string) $r['error'])];
+        }
+        // ۱.۲۴.۰: تلگرام setMyProfilePhoto برای ربات ندارد؛ فقط متن‌ها و فرمان‌ها همگام می‌شوند.
+        if ($api->channel() !== 'bale') {
+            update_option(self::OPTION_RESULTS . '_' . $api->channel(), ['time' => time(), 'kind' => 'sync', 'results' => $results], false);
+
+            return $results;
         }
         $photo = self::square_jpeg(self::profile_attachment_id());
         if ($photo === null) {
@@ -277,7 +283,7 @@ final class Pam_Bot_Profile
                 ['photo' => (string) wp_json_encode(['type' => 'static', 'photo' => 'attach://avatar'])],
                 ['avatar' => [$photo[0], $photo[1], 'image/jpeg']]
             );
-            $results['setMyProfilePhoto'] = ['ok' => (bool) $r['ok'], 'error' => Pam_Bale_Api::redact((string) $r['error'])];
+            $results['setMyProfilePhoto'] = ['ok' => (bool) $r['ok'], 'error' => $api->redact_own((string) $r['error'])];
         }
         update_option(self::OPTION_RESULTS, ['time' => time(), 'kind' => 'sync', 'results' => $results], false);
 
@@ -315,7 +321,7 @@ final class Pam_Bot_Profile
                         break;
                 }
             }
-            $out[$method] = ['ok' => (bool) $r['ok'], 'value' => Pam_Bale_Api::redact($value), 'error' => Pam_Bale_Api::redact((string) $r['error'])];
+            $out[$method] = ['ok' => (bool) $r['ok'], 'value' => $api->redact_own($value), 'error' => $api->redact_own((string) $r['error'])];
         }
         update_option(self::OPTION_RESULTS . '_read', ['time' => time(), 'results' => $out], false);
 
@@ -335,7 +341,9 @@ final class Pam_Bot_Profile
             return false;
         }
         $key   = $att . '|' . (function_exists('get_attached_file') ? (string) @filemtime((string) get_attached_file($att)) : '');
-        $cache = get_option(self::OPTION_PHOTO_CACHE, []);
+        // ۱.۲۴.۰: file_id هر پیام‌رسان فقط در همان معتبر است → کش جدا برای هر کانال.
+        $cache_opt = $api->channel() === 'bale' ? self::OPTION_PHOTO_CACHE : self::OPTION_PHOTO_CACHE . '_' . $api->channel();
+        $cache     = get_option($cache_opt, []);
         $base  = ['chat_id' => $chat_id, 'caption' => mb_substr($caption, 0, self::CAPTION_MAX), 'reply_markup' => $markup];
         if (is_array($cache) && ($cache['key'] ?? '') === $key && !empty($cache['file_id'])) {
             $r = $api->call_detailed('sendPhoto', $base + ['photo' => (string) $cache['file_id']]);
@@ -359,7 +367,7 @@ final class Pam_Bot_Profile
         $sizes = (array) ($r['result']['photo'] ?? []);
         $best  = end($sizes);
         if (is_array($best) && !empty($best['file_id'])) {
-            update_option(self::OPTION_PHOTO_CACHE, ['key' => $key, 'file_id' => (string) $best['file_id']], false);
+            update_option($cache_opt, ['key' => $key, 'file_id' => (string) $best['file_id']], false);
         }
 
         return true;

@@ -19,6 +19,9 @@ final class Pam_Admin
         add_action('admin_post_pam_bale_action', [self::class, 'action']);
         add_action('admin_post_pam_wallet_save', [self::class, 'save_wallet']);
         add_action('admin_post_pam_bale_profile', [self::class, 'profile_action']);
+        // ۱.۲۴.۰ — ربات تلگرام از طریق رله
+        add_action('admin_post_pam_telegram_save', [self::class, 'save_telegram']);
+        add_action('admin_post_pam_telegram_action', [self::class, 'telegram_action']);
     }
 
     public static function menu(): void
@@ -63,6 +66,8 @@ final class Pam_Admin
                 </table>
                 <?php submit_button('ذخیره'); ?>
             </form>
+            <hr>
+            <?php self::render_telegram(); ?>
             <hr>
             <h2>پرداخت با کیف پول بله</h2>
             <?php
@@ -124,6 +129,150 @@ final class Pam_Admin
             <?php endforeach; ?>
         </div>
         <?php
+    }
+
+    /**
+     * ۱.۲۴.۰ — بخش «تلگرام»: همان جریان بله از طریق رله (Cloudflare Worker).
+     * توکن هرگز نمایش داده نمی‌شود؛ secret Webhook پوشیده نشان داده می‌شود.
+     */
+    private static function render_telegram(): void
+    {
+        $has_const = defined('PAM_TELEGRAM_TOKEN') && PAM_TELEGRAM_TOKEN !== '';
+        $has_token = Pam_Telegram_Api::token() !== '';
+        $enabled   = (bool) get_option('pam_telegram_enabled');
+        $relay     = (string) get_option('pam_telegram_relay_url', '');
+        $user      = (string) get_option('pam_telegram_bot_username', '');
+        ?>
+        <h2 id="pam-telegram">تلگرام</h2>
+        <p class="description">همان ربات (رزرو، رسید کارت‌به‌کارت، پیگیری، پیام به پذیرش، یادآوری و نظرسنجی) در تلگرام. چون سرور سایت به api.telegram.org دسترسی ندارد، همه‌ی تماس‌ها از «آدرس رله» (Cloudflare Worker) می‌گذرند. کیف پول بله در تلگرام نیست؛ پرداخت فقط کارت‌به‌کارت و ارسال رسید.</p>
+        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+            <input type="hidden" name="action" value="pam_telegram_save">
+            <?php wp_nonce_field('pam_telegram_save'); ?>
+            <table class="form-table">
+                <tr>
+                    <th>فعال</th>
+                    <td><label><input type="checkbox" name="pam_telegram_enabled" value="1" <?php checked($enabled); ?>> ربات تلگرام به پیام‌ها پاسخ بدهد (پیش‌فرض خاموش)</label></td>
+                </tr>
+                <tr>
+                    <th>توکن ربات تلگرام</th>
+                    <td>
+                        <?php if ($has_const) : ?>
+                            <p>از ثابت <code>PAM_TELEGRAM_TOKEN</code> در wp-config.php خوانده می‌شود.</p>
+                        <?php else : ?>
+                            <input type="password" name="pam_telegram_token" class="regular-text" autocomplete="off" placeholder="<?php echo $has_token ? 'ذخیره شده — برای تغییر مقدار جدید بگذارید' : '123456789:ABC...'; ?>">
+                            <p class="description">از @BotFather. هرگز نمایش داده یا لاگ نمی‌شود. ترجیحاً در wp-config.php: <code>define('PAM_TELEGRAM_TOKEN', '...');</code></p>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+                <tr>
+                    <th>آدرس رله</th>
+                    <td><input type="url" name="pam_telegram_relay_url" class="regular-text" dir="ltr" value="<?php echo esc_attr($relay); ?>" placeholder="https://tg-relay.example.workers.dev">
+                        <p class="description">فقط https. خروجی: <code dir="ltr">{relay}/tg/bot&lt;TOKEN&gt;/&lt;method&gt;</code>، فایل: <code dir="ltr">{relay}/tg/file/bot&lt;TOKEN&gt;/…</code>، ورودی: <code dir="ltr">{relay}/in/&lt;secret&gt;</code>. خالی = خاموش.</p></td>
+                </tr>
+                <tr>
+                    <th>نام کاربری ربات</th>
+                    <td><code dir="ltr"><?php echo $user !== '' ? esc_html('@' . $user) : '—'; ?></code> <span class="description">(با «تست اتصال» پر می‌شود؛ برای لینک اتصال پذیرش t.me)</span></td>
+                </tr>
+            </table>
+            <p>وضعیت: <strong><?php echo Pam_Telegram_Api::enabled() ? 'روشن' : 'خاموش'; ?></strong></p>
+            <?php submit_button('ذخیره‌ی تنظیمات تلگرام'); ?>
+        </form>
+        <p>Webhook تلگرام روی رله (محرمانه): <code dir="ltr"><?php echo esc_html(Pam_Telegram_Api::relay() !== '' ? Pam_Telegram_Api::relay() . '/in/••••' : '—'); ?></code></p>
+        <?php foreach (['test' => 'تست اتصال (getMe)', 'set' => 'ثبت Webhook', 'info' => 'وضعیت Webhook', 'delete' => 'حذف Webhook', 'sync' => 'همگام‌سازی پروفایل (فرمان‌ها و توضیح)'] as $key => $label) : ?>
+            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block;margin-left:8px">
+                <input type="hidden" name="action" value="pam_telegram_action">
+                <input type="hidden" name="do" value="<?php echo esc_attr($key); ?>">
+                <?php wp_nonce_field('pam_telegram_action'); ?>
+                <?php submit_button($label, 'secondary', 'submit', false); ?>
+            </form>
+        <?php endforeach;
+    }
+
+    public static function save_telegram(): void
+    {
+        if (!current_user_can('manage_options')) {
+            wp_die('دسترسی ندارید.', 403);
+        }
+        check_admin_referer('pam_telegram_save');
+        $token = isset($_POST['pam_telegram_token']) ? trim(sanitize_text_field(wp_unslash($_POST['pam_telegram_token']))) : '';
+        if ($token !== '') {
+            if (!preg_match('/^\d{5,15}:[A-Za-z0-9_-]{20,80}$/', $token)) {
+                self::back('قالب توکن تلگرام درست نیست.', 'pam-telegram');
+            }
+            update_option('pam_telegram_token', $token, false);
+        }
+        $relay_in = isset($_POST['pam_telegram_relay_url']) ? trim((string) wp_unslash($_POST['pam_telegram_relay_url'])) : '';
+        $relay    = Pam_Telegram_Api::normalize_relay($relay_in);
+        if ($relay_in !== '' && $relay === '') {
+            self::back('آدرس رله باید با https:// شروع شود و فقط شامل دامنه و مسیر باشد.', 'pam-telegram');
+        }
+        update_option('pam_telegram_relay_url', $relay, false);
+        update_option('pam_telegram_enabled', empty($_POST['pam_telegram_enabled']) ? 0 : 1, false);
+        Pam_Webhook::telegram_secret(); // اگر هنوز ساخته نشده
+        self::back('تنظیمات تلگرام ذخیره شد.', 'pam-telegram');
+    }
+
+    /** @return string پیام نتیجه برای پیشخوان (بدون توکن)؛ از telegram_action و آزمون‌ها. */
+    public static function run_telegram_action(string $do, ?Pam_Bale_Api $api = null): string
+    {
+        $api = $api ?? new Pam_Telegram_Api();
+        if (Pam_Telegram_Api::token() === '' || Pam_Telegram_Api::relay() === '') {
+            return 'ابتدا توکن و آدرس رله‌ی تلگرام را ذخیره کنید.';
+        }
+        if ($do === 'test') {
+            $r  = $api->call_detailed('getMe');
+            $me = $r['ok'] ? (array) $r['result'] : [];
+            if (!empty($me['username'])) {
+                update_option('pam_telegram_bot_username', preg_replace('/[^A-Za-z0-9_]/', '', (string) $me['username']), false);
+            }
+
+            return $r['ok'] ? 'اتصال تلگرام برقرار است: @' . ($me['username'] ?? '') : 'اتصال ناموفق بود: ' . $api->redact_own((string) $r['error']) . ' (توکن و رله را بررسی کنید).';
+        }
+        if ($do === 'set') {
+            $secret = Pam_Webhook::telegram_secret();
+            $r      = $api->call_detailed('setWebhook', [
+                'url'             => Pam_Telegram_Api::webhook_relay_url($secret),
+                'secret_token'    => $secret,
+                'allowed_updates' => ['message', 'callback_query'],
+            ]);
+
+            return $r['ok'] ? 'Webhook تلگرام ثبت شد (از طریق رله).' : 'ثبت Webhook تلگرام ناموفق بود: ' . $api->redact_own((string) $r['error']);
+        }
+        if ($do === 'info') {
+            $r = $api->call_detailed('getWebhookInfo');
+            if (!$r['ok']) {
+                return 'دریافت وضعیت ناموفق بود: ' . $api->redact_own((string) $r['error']);
+            }
+            $info     = (array) $r['result'];
+            $expected = Pam_Telegram_Api::webhook_relay_url(Pam_Webhook::telegram_secret());
+            $set      = empty($info['url']) ? 'ثبت نشده' : (hash_equals($expected, (string) $info['url']) ? 'ثبت شده (آدرس رله درست است)' : 'ثبت شده با آدرس دیگری');
+
+            return 'Webhook تلگرام: ' . $set . ' — پیام‌های در صف: ' . (int) ($info['pending_update_count'] ?? 0)
+                . (empty($info['last_error_message']) ? '' : ' — آخرین خطا: ' . $api->redact_own(substr((string) $info['last_error_message'], 0, 120)));
+        }
+        if ($do === 'delete') {
+            $r = $api->call_detailed('deleteWebhook');
+
+            return $r['ok'] ? 'Webhook تلگرام حذف شد.' : 'حذف Webhook تلگرام ناموفق بود.';
+        }
+        if ($do === 'sync') {
+            $results = Pam_Bot_Profile::sync($api);
+            $bad     = array_keys(array_filter($results, static fn ($x) => empty($x['ok'])));
+
+            return $bad ? 'همگام‌سازی پروفایل تلگرام: خطا در ' . implode('، ', $bad) : 'پروفایل تلگرام (نام، توضیح‌ها، فرمان‌ها) همگام شد.';
+        }
+
+        return '';
+    }
+
+    public static function telegram_action(): void
+    {
+        if (!current_user_can('manage_options')) {
+            wp_die('دسترسی ندارید.', 403);
+        }
+        check_admin_referer('pam_telegram_action');
+        $do = isset($_POST['do']) ? sanitize_key(wp_unslash($_POST['do'])) : '';
+        self::back(self::run_telegram_action($do), 'pam-telegram');
     }
 
     /** ۱.۱۹.۰ — «پروفایل بازو»: متن‌ها، تصویر و دکمه‌ی همگام‌سازی. هیچ توکنی چاپ نمی‌شود. */

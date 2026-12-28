@@ -16,6 +16,53 @@ class Pam_Bale_Api
     private const BASE = 'https://tapi.bale.ai/bot';
     private const FILE_BASE = 'https://tapi.bale.ai/file/bot';
 
+    /** ۱.۲۴.۰ — کلید کانال این API (برای Pam_Store/Pam_Bot)؛ زیرکلاس تلگرام 'telegram' برمی‌گرداند. */
+    public function channel(): string
+    {
+        return 'bale';
+    }
+
+    /** ۱.۲۴.۰ — برچسب فارسی کانال برای پیام‌ها و ستون‌های منبع. */
+    public function label(): string
+    {
+        return 'بله';
+    }
+
+    /** ۱.۲۴.۰ — ربات این کانال روشن و توکن دارد (همان شرط قبلی notify_user/Pam_Staff). */
+    public static function enabled(): bool
+    {
+        return self::token() !== '' && (bool) get_option('pam_bale_enabled');
+    }
+
+    /** ۱.۲۴.۰ — آدرس کامل متد؛ زیرکلاس تلگرام از رله می‌سازد. '' = غیرقابل‌استفاده. */
+    protected function method_url(string $method): string
+    {
+        return self::BASE . self::token() . '/' . $method;
+    }
+
+    /** ۱.۲۴.۰ — آدرس دانلود فایل با file_path. */
+    public function file_url(string $file_path): string
+    {
+        return self::FILE_BASE . self::token() . '/' . ltrim($file_path, '/');
+    }
+
+    /** ۱.۲۴.۰ — توکنِ همین کانال (برای redact نمونه‌ای). */
+    protected function own_token(): string
+    {
+        return self::token();
+    }
+
+    /** ۱.۲۴.۰ — پاک‌کردن توکنِ همین کانال (و هر الگوی شبیه توکن) از متن. */
+    public function redact_own(string $text): string
+    {
+        $token = $this->own_token();
+        if ($token !== '') {
+            $text = str_replace($token, '••••', $text);
+        }
+
+        return self::redact($text);
+    }
+
     public static function token(): string
     {
         if (defined('PAM_BALE_TOKEN') && is_string(PAM_BALE_TOKEN) && PAM_BALE_TOKEN !== '') {
@@ -40,12 +87,12 @@ class Pam_Bale_Api
      */
     public function call_detailed(string $method, array $params = []): array
     {
-        $token = self::token();
-        if ($token === '') {
-            return ['ok' => false, 'result' => null, 'error' => 'توکن بازو تنظیم نشده است.'];
+        $url = $this->own_token() !== '' ? $this->method_url($method) : '';
+        if ($url === '') {
+            return ['ok' => false, 'result' => null, 'error' => 'توکن یا آدرس ربات تنظیم نشده است.'];
         }
 
-        return $this->finish($method, wp_remote_post(self::BASE . $token . '/' . $method, [
+        return $this->finish($method, wp_remote_post($url, [
             'timeout' => 15,
             'headers' => ['Content-Type' => 'application/json'],
             // بدون پارامتر: «{}» نه «[]» — بله برای getMyName/getMyDescription/... به «[]» خطای malformed می‌دهد.
@@ -62,13 +109,13 @@ class Pam_Bale_Api
      */
     public function call_multipart(string $method, array $fields, array $files): array
     {
-        $token = self::token();
-        if ($token === '') {
-            return ['ok' => false, 'result' => null, 'error' => 'توکن بازو تنظیم نشده است.'];
+        $url = $this->own_token() !== '' ? $this->method_url($method) : '';
+        if ($url === '') {
+            return ['ok' => false, 'result' => null, 'error' => 'توکن یا آدرس ربات تنظیم نشده است.'];
         }
         $boundary = 'pam' . bin2hex(random_bytes(12));
 
-        return $this->finish($method, wp_remote_post(self::BASE . $token . '/' . $method, [
+        return $this->finish($method, wp_remote_post($url, [
             'timeout' => 30,
             'headers' => ['Content-Type' => 'multipart/form-data; boundary=' . $boundary],
             'body'    => self::multipart_body($boundary, $fields, $files),
@@ -109,15 +156,15 @@ class Pam_Bale_Api
     private function finish(string $method, $response): array
     {
         if (is_wp_error($response)) {
-            error_log('PAM Bale ' . $method . ' transport error: ' . $response->get_error_code());
+            error_log('PAM ' . $this->channel() . ' ' . $method . ' transport error: ' . $this->redact_own((string) $response->get_error_code()));
 
-            return ['ok' => false, 'result' => null, 'error' => 'خطای ارتباط با سرور بله (' . self::redact((string) $response->get_error_code()) . ')'];
+            return ['ok' => false, 'result' => null, 'error' => 'خطای ارتباط با سرور ' . $this->label() . ' (' . $this->redact_own((string) $response->get_error_code()) . ')'];
         }
         $body = json_decode((string) wp_remote_retrieve_body($response), true);
         if (!is_array($body) || empty($body['ok'])) {
-            $desc = is_array($body) ? self::redact(substr((string) ($body['description'] ?? ''), 0, 200)) : 'پاسخ نامعتبر';
+            $desc = is_array($body) ? $this->redact_own(substr((string) ($body['description'] ?? ''), 0, 200)) : 'پاسخ نامعتبر';
             $code = is_array($body) ? (int) ($body['error_code'] ?? 0) : (int) wp_remote_retrieve_response_code($response);
-            error_log('PAM Bale ' . $method . ' failed: ' . $desc);
+            error_log('PAM ' . $this->channel() . ' ' . $method . ' failed: ' . $desc);
 
             return ['ok' => false, 'result' => null, 'error' => trim(($code > 0 ? $code . ' ' : '') . $desc)];
         }
@@ -172,7 +219,11 @@ class Pam_Bale_Api
         if (isset($file['file_size']) && (int) $file['file_size'] > 5 * 1024 * 1024) {
             return '';
         }
-        $response = wp_remote_get(self::FILE_BASE . self::token() . '/' . ltrim((string) $file['file_path'], '/'), [
+        $url = $this->file_url((string) $file['file_path']);
+        if ($url === '') {
+            return '';
+        }
+        $response = wp_remote_get($url, [
             'timeout'             => 20,
             'limit_response_size' => 5 * 1024 * 1024 + 1,
         ]);

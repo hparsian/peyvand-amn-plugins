@@ -594,7 +594,7 @@ final class Survey
             'q3'            => '',
             'suggestions'   => '',
             'rating'        => $rating,
-            'extra_answers' => wp_json_encode(['source' => ['label' => 'منبع', 'answer' => $source === 'bale' ? 'بازوی بله (بعد از جلسه)' : $source]], JSON_UNESCAPED_UNICODE),
+            'extra_answers' => wp_json_encode(['source' => ['label' => 'منبع', 'answer' => $source === 'bale' ? 'بازوی بله (بعد از جلسه)' : ($source === 'telegram' ? 'ربات تلگرام (بعد از جلسه)' : $source)]], JSON_UNESCAPED_UNICODE),
             'consent'       => 0,
             'approved'      => 0,
             'created_at'    => now_utc(),

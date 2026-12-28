@@ -2,7 +2,7 @@
 /**
  * Plugin Name: پیوند امن — پنل مراجعان
  * Description: بازطراحی کامل و ماژولار پنل مراجعان OTP، نوبت‌دهی + زرین‌پال، پیام‌ها، نظرسنجی، لید مگنت و اتصال فیلتر-محور به افزونه‌ی آزمون‌ها (psy-quiz-enterprise). جایگزین کامل «custom-psychology-portal».
- * Version: 1.23.1
+ * Version: 1.24.0
  * Requires at least: 6.6
  * Tested up to: 7.1
  * Author: Hadi Parsaeian
@@ -34,7 +34,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('ZDP_VERSION', '1.23.1');
+define('ZDP_VERSION', '1.24.0');
 
 /**
  * تاریخ میلادی محلی سایت، مصون از فیلتر Persian Calendar (پنل مراجع).
@@ -94,6 +94,7 @@ add_action('plugins_loaded', static function (): void {
 define('PAM_MSG_DB_VERSION', '2'); // 2 = ۱.۱۸.۰، جدول افزایشی pam_wallet_payments
 require_once ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-store.php';
 require_once ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-bale-api.php';
+require_once ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-telegram-api.php'; // ۱.۲۴.۰ — تلگرام از طریق رله
 require_once ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-bot.php';
 require_once ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-bot-profile.php';
 require_once ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-webhook.php';

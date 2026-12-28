@@ -143,7 +143,7 @@ namespace {
     $wpdb->pdo->exec("INSERT INTO wp_usermeta (user_id, meta_key, meta_value) VALUES (42, 'zdp_mobile', '09120000042')");
 
     $main = file_get_contents(ZDP_PLUGIN_DIR . 'pivand-amn-client-portal.php');
-    check('version 1.23.1 (header = ZDP_VERSION)', str_contains($main, "define('ZDP_VERSION', '1.23.1')") && str_contains($main, 'Version: 1.23.1'));
+    check('version ≥ 1.23.1 (header = ZDP_VERSION)', preg_match("/define\\('ZDP_VERSION', '([0-9.]+)'\\)/", $main, $zv) === 1 && version_compare($zv[1], '1.23.1', '>=') && str_contains($main, 'Version: ' . $zv[1]));
 
     // ───── تنظیمات ─────
     update_option('pam_bale_enabled', 1);
