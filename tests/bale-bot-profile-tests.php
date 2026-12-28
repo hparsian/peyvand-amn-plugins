@@ -222,6 +222,8 @@ namespace {
     $last = end($GLOBALS['http']);
     check('multipart ok', $r['ok'] === true && str_contains($last['args']['headers']['Content-Type'], 'multipart/form-data; boundary='));
     check('multipart body has file and field', str_contains($last['args']['body'], 'name="avatar"; filename="a.jpg"') && str_contains($last['args']['body'], 'attach://avatar'));
+    $real->call_detailed('getMyName');
+    check('empty params sent as JSON object {}', end($GLOBALS['http'])['args']['body'] === '{}');
     $bodies = implode('', array_map(fn ($h) => (string) $h['args']['body'], $GLOBALS['http']));
     check('token never in request bodies', !str_contains($bodies, SECRET_TOKEN));
     $GLOBALS['http_response'] = ['body' => json_encode(['ok' => false, 'description' => 'token ' . SECRET_TOKEN]), 'code' => 401];

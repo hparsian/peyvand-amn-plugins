@@ -48,7 +48,8 @@ class Pam_Bale_Api
         return $this->finish($method, wp_remote_post(self::BASE . $token . '/' . $method, [
             'timeout' => 15,
             'headers' => ['Content-Type' => 'application/json'],
-            'body'    => wp_json_encode($params),
+            // بدون پارامتر: «{}» نه «[]» — بله برای getMyName/getMyDescription/... به «[]» خطای malformed می‌دهد.
+            'body'    => $params === [] ? '{}' : wp_json_encode($params),
         ]));
     }
 
