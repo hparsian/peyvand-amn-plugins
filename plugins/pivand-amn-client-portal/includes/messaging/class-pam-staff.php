@@ -41,6 +41,8 @@ if (!defined('ABSPATH')) {
 final class Pam_Staff
 {
     public const CHANNEL      = 'bale_staff';
+    /** ۱.۲۴.۰ — گفتگوی پذیرش در تلگرام (همان جدول pam_channel_links). */
+    public const TELEGRAM_CHANNEL = 'telegram_staff';
     public const START_PREFIX = 'staff_';
     public const TOKEN_TTL    = 900;
     private const TOKEN_KEY   = 'pam_stf_';
@@ -50,17 +52,42 @@ final class Pam_Staff
     public const REPLY_MIN    = 2;
     private const CANCEL_WORDS = ['/cancel', 'انصراف', '❌ انصراف'];
 
-    private static ?Pam_Bale_Api $api = null;
+    /** @var array<string, Pam_Bale_Api|null> API هر کانال ربات ('bale' / 'telegram') */
+    private static array $apis = [];
 
-    /** برای آزمون‌ها. */
+    /** برای آزمون‌ها (کانال بله). */
     public static function set_api(?Pam_Bale_Api $api): void
     {
-        self::$api = $api;
+        self::$apis[Pam_Bot::CHANNEL] = $api;
+    }
+
+    /** ۱.۲۴.۰ — برای آزمون‌ها (هر کانال). */
+    public static function set_channel_api(string $bot_channel, ?Pam_Bale_Api $api): void
+    {
+        self::$apis[$bot_channel] = $api;
     }
 
     private static function api(): Pam_Bale_Api
     {
-        return self::$api ??= new Pam_Bale_Api();
+        return self::api_for(Pam_Bot::CHANNEL);
+    }
+
+    private static function api_for(string $bot_channel): Pam_Bale_Api
+    {
+        if (isset(self::$apis[$bot_channel])) {
+            return self::$apis[$bot_channel];
+        }
+        if ($bot_channel === Pam_Bot::CHANNEL) {
+            return self::$apis[$bot_channel] = new Pam_Bale_Api();
+        }
+
+        return Pam_Bot::channel_api($bot_channel);
+    }
+
+    /** ۱.۲۴.۰ — کلید کانال پذیرش برای کانال ربات: bale → bale_staff، telegram → telegram_staff. */
+    public static function staff_channel(string $bot_channel): string
+    {
+        return $bot_channel === Pam_Bot::TELEGRAM ? self::TELEGRAM_CHANNEL : self::CHANNEL;
     }
 
     public static function boot(): void
@@ -78,9 +105,10 @@ final class Pam_Staff
         add_action('zdp_booking_rescheduled', [self::class, 'on_rescheduled'], 30, 5);
     }
 
+    /** ۱.۲۴.۰: دست‌کم یکی از کانال‌ها (بله یا تلگرام) روشن است. */
     public static function enabled(): bool
     {
-        return Pam_Bale_Api::token() !== '' && (bool) get_option('pam_bale_enabled');
+        return Pam_Bot::enabled_channels() !== [];
     }
 
     /** فقط کارکنانی که نوبت‌ها را مدیریت می‌کنند (پذیرش یا مدیر). */
@@ -137,8 +165,14 @@ final class Pam_Staff
         return class_exists('Pam_Wallet') ? Pam_Wallet::bot_username() : 'peyvandamn_bot';
     }
 
-    public static function deep_link(string $token): string
+    public static function deep_link(string $token, string $bot_channel = 'bale'): string
     {
+        if ($bot_channel === Pam_Bot::TELEGRAM) {
+            $user = preg_replace('/[^A-Za-z0-9_]/', '', (string) get_option('pam_telegram_bot_username', ''));
+
+            return $user === '' ? '' : 'https://t.me/' . rawurlencode($user) . '?start=' . self::START_PREFIX . $token;
+        }
+
         return 'https://ble.ir/' . rawurlencode(self::bot_username()) . '?start=' . self::START_PREFIX . $token;
     }
 
@@ -151,29 +185,29 @@ final class Pam_Staff
         return $wpdb->prefix . 'pam_channel_links';
     }
 
-    public static function link(string $external_id, string $chat_id, int $user_id): void
+    public static function link(string $external_id, string $chat_id, int $user_id, string $channel = self::CHANNEL): void
     {
         global $wpdb;
         $t   = self::table();
         $now = gmdate('Y-m-d H:i:s');
-        $id  = (int) $wpdb->get_var($wpdb->prepare("SELECT id FROM $t WHERE channel = %s AND external_id = %s", self::CHANNEL, $external_id));
+        $id  = (int) $wpdb->get_var($wpdb->prepare("SELECT id FROM $t WHERE channel = %s AND external_id = %s", $channel, $external_id));
         $row = ['chat_id' => $chat_id, 'user_id' => $user_id, 'mobile' => '', 'verified_at' => $now, 'revoked_at' => null];
         if ($id > 0) {
             $wpdb->update($t, $row, ['id' => $id]);
         } else {
-            $wpdb->insert($t, $row + ['channel' => self::CHANNEL, 'external_id' => $external_id, 'created_at' => $now]);
+            $wpdb->insert($t, $row + ['channel' => $channel, 'external_id' => $external_id, 'created_at' => $now]);
         }
-        self::log('bale_staff_chat_linked', ['user_id' => $user_id]);
+        self::log($channel === self::TELEGRAM_CHANNEL ? 'telegram_staff_chat_linked' : 'bale_staff_chat_linked', ['user_id' => $user_id]);
     }
 
-    public static function unlink(string $external_id): bool
+    public static function unlink(string $external_id, string $channel = self::CHANNEL): bool
     {
         global $wpdb;
         $t = self::table();
         $n = (int) $wpdb->query($wpdb->prepare(
             "UPDATE $t SET revoked_at = %s WHERE channel = %s AND external_id = %s AND revoked_at IS NULL",
             gmdate('Y-m-d H:i:s'),
-            self::CHANNEL,
+            $channel,
             $external_id
         ));
 
@@ -185,52 +219,54 @@ final class Pam_Staff
         global $wpdb;
         $t = self::table();
 
+        // ۱.۲۴.۰: اتصال‌های پذیرش هر دو کانال (بله و تلگرام).
         return (int) $wpdb->query($wpdb->prepare(
-            "UPDATE $t SET revoked_at = %s WHERE channel = %s AND user_id = %d AND revoked_at IS NULL",
+            "UPDATE $t SET revoked_at = %s WHERE channel IN (%s, %s) AND user_id = %d AND revoked_at IS NULL",
             gmdate('Y-m-d H:i:s'),
             self::CHANNEL,
+            self::TELEGRAM_CHANNEL,
             $user_id
         ));
     }
 
     /** کارمندِ متصل به این حساب بله (بدون بررسی قابلیت). */
-    public static function linked_staff(string $external_id): int
+    public static function linked_staff(string $external_id, string $channel = self::CHANNEL): int
     {
         global $wpdb;
         $t = self::table();
 
         return (int) $wpdb->get_var($wpdb->prepare(
             "SELECT user_id FROM $t WHERE channel = %s AND external_id = %s AND revoked_at IS NULL AND verified_at IS NOT NULL",
-            self::CHANNEL,
+            $channel,
             $external_id
         ));
     }
 
     /** کارمندِ متصل که هنوز قابلیت دارد؛ وگرنه ۰. */
-    public static function staff_user(string $external_id): int
+    public static function staff_user(string $external_id, string $channel = self::CHANNEL): int
     {
-        $uid = self::linked_staff($external_id);
+        $uid = self::linked_staff($external_id, $channel);
 
         return self::can_receive($uid) ? $uid : 0;
     }
 
     /** @return array<int, array{chat_id:string, user_id:int, verified_at:string}> اتصال‌های فعال */
-    public static function links(): array
+    public static function links(string $channel = self::CHANNEL): array
     {
         global $wpdb;
         $t    = self::table();
         $rows = (array) $wpdb->get_results($wpdb->prepare(
             "SELECT chat_id, user_id, verified_at FROM $t WHERE channel = %s AND revoked_at IS NULL AND verified_at IS NOT NULL ORDER BY id ASC",
-            self::CHANNEL
+            $channel
         ));
 
         return array_map(static fn ($r) => ['chat_id' => (string) $r->chat_id, 'user_id' => (int) $r->user_id, 'verified_at' => (string) $r->verified_at], $rows);
     }
 
     /** گفتگوهای پذیرش که هشدار می‌گیرند (قابلیت هنگام ارسال دوباره بررسی می‌شود). */
-    public static function staff_chats(): array
+    public static function staff_chats(string $channel = self::CHANNEL): array
     {
-        return array_values(array_filter(self::links(), static fn ($l) => self::can_receive($l['user_id'])));
+        return array_values(array_filter(self::links($channel), static fn ($l) => self::can_receive($l['user_id'])));
     }
 
     // ───────────────────────────── گفتگوی پذیرش ─────────────────────────────
@@ -241,36 +277,38 @@ final class Pam_Staff
      */
     public static function handle_message(Pam_Bale_Api $api, string $chat_id, string $from_id, string $text): bool
     {
+        $bc = $api->channel();
+        $sc = self::staff_channel($bc);
         if (str_starts_with($text, '/start ' . self::START_PREFIX)) {
             self::handle_link($api, $chat_id, $from_id, substr($text, 7 + strlen(self::START_PREFIX)));
 
             return true;
         }
-        $staff = self::linked_staff($from_id);
+        $staff = self::linked_staff($from_id, $sc);
         if ($staff <= 0) {
             return false;
         }
         if (!self::can_receive($staff)) {
-            self::unlink($from_id);
-            Pam_Store::save_session(Pam_Bot::CHANNEL, $chat_id, '', []);
-            self::clear_reply($chat_id);
+            self::unlink($from_id, $sc);
+            Pam_Store::save_session($bc, $chat_id, '', []);
+            self::clear_reply($chat_id, $sc);
             $api->send($chat_id, 'دسترسی پذیرش این حساب برداشته شده است و اتصال این گفتگو قطع شد.');
 
             return true;
         }
         if ($text === '/unlink') {
-            self::unlink($from_id);
-            Pam_Store::save_session(Pam_Bot::CHANNEL, $chat_id, '', []);
-            self::clear_reply($chat_id);
-            self::log('bale_staff_chat_unlinked', ['user_id' => $staff]);
+            self::unlink($from_id, $sc);
+            Pam_Store::save_session($bc, $chat_id, '', []);
+            self::clear_reply($chat_id, $sc);
+            self::log($bc === Pam_Bot::TELEGRAM ? 'telegram_staff_chat_unlinked' : 'bale_staff_chat_unlinked', ['user_id' => $staff]);
             $api->send($chat_id, 'اتصال این گفتگو به‌عنوان گفتگوی پذیرش قطع شد و دیگر هشداری نمی‌گیرد.');
 
             return true;
         }
-        $session = Pam_Store::get_session(Pam_Bot::CHANNEL, $chat_id);
+        $session = Pam_Store::get_session($bc, $chat_id);
         if ($session['step'] === 'staff_reject') {
             if (in_array($text, self::CANCEL_WORDS, true)) {
-                Pam_Store::save_session(Pam_Bot::CHANNEL, $chat_id, '', []);
+                Pam_Store::save_session($bc, $chat_id, '', []);
                 $api->send($chat_id, 'رد لغو شد؛ چیزی تغییر نکرد.');
 
                 return true;
@@ -279,17 +317,17 @@ final class Pam_Staff
 
             return true;
         }
-        $pending = Pam_Store::get_session(self::CHANNEL, $chat_id);
+        $pending = Pam_Store::get_session($sc, $chat_id);
         if ($pending['step'] === self::REPLY_STEP) {
             $data = (array) $pending['data'];
             if ((int) ($data['exp'] ?? 0) < time()) {
-                self::clear_reply($chat_id);
+                self::clear_reply($chat_id, $sc);
                 $api->send($chat_id, 'مهلت ۳۰ دقیقه‌ای نوشتن پاسخ تمام شد و چیزی ثبت نشد. برای پاسخ دوباره «✉️ نمایش و پاسخ» را بزنید.');
 
                 return true;
             }
             if (in_array($text, self::CANCEL_WORDS, true)) {
-                self::clear_reply($chat_id);
+                self::clear_reply($chat_id, $sc);
                 $api->send($chat_id, 'پاسخ لغو شد؛ چیزی برای مراجع فرستاده نشد.');
 
                 return true;
@@ -314,8 +352,9 @@ final class Pam_Staff
 
     private static function handle_link(Pam_Bale_Api $api, string $chat_id, string $from_id, string $token): void
     {
-        if (Pam_Store::linked_user(Pam_Bot::CHANNEL, $from_id) > 0) {
-            $api->send($chat_id, 'این حساب بله به‌عنوان مراجع متصل است. برای اتصال گفتگوی پذیرش، از یک حساب بله‌ی دیگر استفاده کنید یا اول /unlink را بزنید.');
+        $bc = $api->channel();
+        if (Pam_Store::linked_user($bc, $from_id) > 0) {
+            $api->send($chat_id, 'این حساب ' . $api->label() . ' به‌عنوان مراجع متصل است. برای اتصال گفتگوی پذیرش، از یک حساب ' . $api->label() . '‌ی دیگر استفاده کنید یا اول /unlink را بزنید.');
 
             return;
         }
@@ -326,15 +365,17 @@ final class Pam_Staff
 
             return;
         }
-        self::link($from_id, $chat_id, $uid);
-        Pam_Store::save_session(Pam_Bot::CHANNEL, $chat_id, '', []);
+        self::link($from_id, $chat_id, $uid, self::staff_channel($bc));
+        Pam_Store::save_session($bc, $chat_id, '', []);
         $api->send($chat_id, "✅ این گفتگو به‌عنوان گفتگوی پذیرش متصل شد.\n\n" . self::help_text());
     }
 
     /** دکمه‌های sa:/sr: (تأیید/رد) و sm: (۱.۲۲.۱، نمایش و پاسخ پیام) از هشدارها. */
     public static function handle_callback(Pam_Bale_Api $api, string $chat_id, string $from_id, string $kind, string $value): void
     {
-        $staff = self::staff_user($from_id);
+        $bc    = $api->channel();
+        $sc    = self::staff_channel($bc);
+        $staff = self::staff_user($from_id, $sc);
         if ($staff <= 0) {
             $api->send($chat_id, 'این دکمه فقط برای گفتگوی پذیرشِ متصل است.');
 
@@ -362,8 +403,8 @@ final class Pam_Staff
 
             return;
         }
-        self::clear_reply($chat_id); // یک کار در انتظار در هر لحظه
-        Pam_Store::save_session(Pam_Bot::CHANNEL, $chat_id, 'staff_reject', ['k' => $what, 'id' => $id]);
+        self::clear_reply($chat_id, $sc); // یک کار در انتظار در هر لحظه
+        Pam_Store::save_session($bc, $chat_id, 'staff_reject', ['k' => $what, 'id' => $id]);
         $api->send($chat_id, ($what === 'b' ? 'رد رسید نوبت شماره ' : 'رد بسته‌ی شماره ') . self::fa((string) $id)
             . "\nدلیل رد را بنویسید (دست‌کم ۳ حرف؛ برای مراجع فرستاده می‌شود). برای انصراف /cancel");
     }
@@ -376,7 +417,7 @@ final class Pam_Staff
 
             return;
         }
-        Pam_Store::save_session(Pam_Bot::CHANNEL, $chat_id, '', []);
+        Pam_Store::save_session($api->channel(), $chat_id, '', []);
         $id = (int) ($data['id'] ?? 0);
         $r  = ($data['k'] ?? '') === 'p' ? self::reject_package($staff, $id, $reason) : self::reject_booking($staff, $id, $reason);
         self::report($api, $chat_id, $staff, $r);
@@ -384,11 +425,11 @@ final class Pam_Staff
 
     // ───────────────────────────── ۱.۲۲.۱: نمایش و پاسخ پیام ─────────────────────────────
 
-    private static function clear_reply(string $chat_id): void
+    private static function clear_reply(string $chat_id, string $sc = self::CHANNEL): void
     {
-        $cur = Pam_Store::get_session(self::CHANNEL, $chat_id);
+        $cur = Pam_Store::get_session($sc, $chat_id);
         if ($cur['step'] !== '' || $cur['data'] !== []) {
-            Pam_Store::save_session(self::CHANNEL, $chat_id, '', []);
+            Pam_Store::save_session($sc, $chat_id, '', []);
         }
     }
 
@@ -419,8 +460,8 @@ final class Pam_Staff
         }
         $lines[] = '';
         $lines[] = 'پاسخ خود را بنویسید (دست‌کم ' . self::fa((string) self::REPLY_MIN) . ' حرف؛ برای مراجع در پنل و بله فرستاده می‌شود). برای انصراف «انصراف» را بفرستید. مهلت: ۳۰ دقیقه.';
-        Pam_Store::save_session(Pam_Bot::CHANNEL, $chat_id, '', []); // ردِ در انتظار کنار گذاشته می‌شود
-        Pam_Store::save_session(self::CHANNEL, $chat_id, self::REPLY_STEP, ['id' => $msg_id, 'exp' => time() + self::REPLY_TTL]);
+        Pam_Store::save_session($api->channel(), $chat_id, '', []); // ردِ در انتظار کنار گذاشته می‌شود
+        Pam_Store::save_session(self::staff_channel($api->channel()), $chat_id, self::REPLY_STEP, ['id' => $msg_id, 'exp' => time() + self::REPLY_TTL]);
         self::log('bale_staff_message_viewed', ['user_id' => $staff, 'msg_id' => $msg_id]);
         $api->send($chat_id, implode("\n", $lines));
     }
@@ -433,7 +474,7 @@ final class Pam_Staff
 
             return;
         }
-        self::clear_reply($chat_id);
+        self::clear_reply($chat_id, self::staff_channel($api->channel()));
         self::report($api, $chat_id, $staff, self::reply_message($staff, $msg_id, $reply));
     }
 
@@ -477,9 +518,14 @@ final class Pam_Staff
         $who  = function_exists('get_userdata') && get_userdata($staff) ? (string) get_userdata($staff)->display_name : 'پذیرش';
         $text = (string) $r['message'] . ' (توسط ' . $who . ')';
         $sent = false;
-        foreach (self::staff_chats() as $l) {
-            $api->send($l['chat_id'], $text);
-            $sent = $sent || $l['chat_id'] === $chat_id;
+        // ۱.۲۴.۰: نتیجه به گفتگوهای پذیرش همه‌ی کانال‌های روشن می‌رود (همان گفتگو حتماً).
+        $bc = $api->channel();
+        foreach (Pam_Bot::enabled_channels() as $channel) {
+            $capi = $channel === $bc ? $api : self::api_for($channel);
+            foreach (self::staff_chats(self::staff_channel($channel)) as $l) {
+                $capi->send($l['chat_id'], $text);
+                $sent = $sent || ($channel === $bc && $l['chat_id'] === $chat_id);
+            }
         }
         if (!$sent) {
             $api->send($chat_id, $text);
@@ -634,12 +680,16 @@ final class Pam_Staff
             return 0;
         }
         $n = 0;
-        foreach (self::staff_chats() as $l) {
-            $ok = $photo !== '' && self::api()->send_photo($l['chat_id'], $photo, $text, $markup, $mime);
-            if (!$ok) {
-                self::api()->send($l['chat_id'], $text, $markup);
+        // ۱.۲۴.۰: گفتگوهای پذیرش بله و تلگرام (هر کانال روشن).
+        foreach (Pam_Bot::enabled_channels() as $channel) {
+            $api = self::api_for($channel);
+            foreach (self::staff_chats(self::staff_channel($channel)) as $l) {
+                $ok = $photo !== '' && $api->send_photo($l['chat_id'], $photo, $text, $markup, $mime);
+                if (!$ok) {
+                    $api->send($l['chat_id'], $text, $markup);
+                }
+                $n++;
             }
-            $n++;
         }
 
         return $n;
@@ -841,7 +891,7 @@ final class Pam_Staff
         if (!self::enabled() || $user_id <= 0) {
             return;
         }
-        $via    = in_array($channel, ['بله', 'bale'], true) ? 'بازوی بله' : 'پنل سایت';
+        $via    = in_array($channel, ['بله', 'bale'], true) ? 'بازوی بله' : (in_array($channel, ['تلگرام', 'telegram'], true) ? 'ربات تلگرام' : 'پنل سایت');
         $markup = $msg_id > 0 ? ['inline_keyboard' => [[['text' => '✉️ نمایش و پاسخ', 'callback_data' => 'sm:' . $msg_id]]]] : null;
         self::broadcast('✉️ پیام تازه از ' . self::first_name($user_id) . ' (' . $via . ")\nبرای خواندن و پاسخ: دکمه‌ی زیر، یا پیشخوان ← پنل مراجعان ← پیام‌ها\n" . admin_url('admin.php?page=zdp-admin&tab=messages'), $markup);
     }
@@ -894,11 +944,11 @@ final class Pam_Staff
         if (!is_object($user) || (int) $user->ID !== get_current_user_id() || !self::can_receive((int) $user->ID)) {
             return;
         }
-        $mine = array_values(array_filter(self::links(), static fn ($l) => $l['user_id'] === (int) $user->ID));
+        $mine = array_values(array_filter(array_merge(self::links(), self::links(self::TELEGRAM_CHANNEL)), static fn ($l) => $l['user_id'] === (int) $user->ID));
         ?>
         <h2 id="pam-staff">هشدارهای پذیرش در بله</h2>
         <table class="form-table" role="presentation"><tr><th>اتصال بله</th><td>
-            <p><?php echo $mine ? esc_html(self::fa((string) count($mine)) . ' گفتگوی بله به حساب شما متصل است و هشدار نوبت، رسید، پرداخت، بسته و پیام می‌گیرد.') : 'هنوز گفتگوی بله‌ای به حساب شما متصل نیست.'; ?></p>
+            <p><?php echo $mine ? esc_html(self::fa((string) count($mine)) . ' گفتگوی بله/تلگرام به حساب شما متصل است و هشدار نوبت، رسید، پرداخت، بسته و پیام می‌گیرد.') : 'هنوز گفتگوی بله‌ای به حساب شما متصل نیست.'; ?></p>
             <?php self::render_buttons((int) $user->ID, (bool) $mine); ?>
         </td></tr></table>
         <?php
@@ -907,7 +957,10 @@ final class Pam_Staff
     /** بخش «گفتگوهای پذیرش» در صفحه‌ی تنظیمات ربات (فقط مدیر). */
     public static function render_admin_section(): void
     {
-        $links = self::links();
+        $links = array_merge(
+            array_map(static fn ($l) => $l + ['via' => 'بله'], self::links()),
+            array_map(static fn ($l) => $l + ['via' => 'تلگرام'], self::links(self::TELEGRAM_CHANNEL))
+        );
         ?>
         <h2>هشدارهای پذیرش در بله</h2>
         <p class="description">هر کارمند (نقش پذیرش یا مدیر) از «پروفایل» خودش یک لینک یک‌بارمصرف ۱۵ دقیقه‌ای می‌گیرد و گفتگوی بله‌اش را متصل می‌کند. متن هشدارها جز نام خدمت و نام کوچک مراجع اطلاعاتی ندارد.</p>
@@ -915,7 +968,7 @@ final class Pam_Staff
             <table class="widefat striped" style="max-width:640px"><thead><tr><th>کارمند</th><th>اتصال (UTC)</th><th></th></tr></thead><tbody>
             <?php foreach ($links as $l) : $u = get_userdata($l['user_id']); ?>
                 <tr>
-                    <td><?php echo esc_html($u ? (string) $u->display_name : ('#' . $l['user_id'])); ?><?php echo self::can_receive($l['user_id']) ? '' : ' <em>(بدون دسترسی — هشدار نمی‌گیرد)</em>'; ?></td>
+                    <td><?php echo esc_html(($u ? (string) $u->display_name : ('#' . $l['user_id'])) . ' — ' . $l['via']); ?><?php echo self::can_receive($l['user_id']) ? '' : ' <em>(بدون دسترسی — هشدار نمی‌گیرد)</em>'; ?></td>
                     <td dir="ltr"><?php echo esc_html($l['verified_at']); ?></td>
                     <td><form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
                         <input type="hidden" name="action" value="pam_staff_revoke">
@@ -961,6 +1014,7 @@ final class Pam_Staff
         check_admin_referer('pam_staff_link');
         $token = self::issue_token($uid);
         $link  = self::deep_link($token);
+        $tg    = Pam_Bot::channel_enabled(Pam_Bot::TELEGRAM) ? self::deep_link($token, Pam_Bot::TELEGRAM) : '';
         if (function_exists('nocache_headers')) {
             nocache_headers();
         }
@@ -969,6 +1023,7 @@ final class Pam_Staff
             '<div dir="rtl"><h1>اتصال گفتگوی پذیرش در بله</h1>'
             . '<p>این لینک را روی گوشی‌ای که بله دارد باز کنید (یک‌بارمصرف، تا ۱۵ دقیقه):</p>'
             . '<p><a href="' . esc_url($link) . '" dir="ltr">' . esc_html($link) . '</a></p>'
+            . ($tg !== '' ? '<p>یا در تلگرام (همان لینک یک‌بارمصرف؛ فقط یکی از دو را استفاده کنید):</p><p><a href="' . esc_url($tg) . '" dir="ltr">' . esc_html($tg) . '</a></p>' : '')
             . '<p>یا در بازو این پیام را بفرستید: <code dir="ltr">/start ' . esc_html(self::START_PREFIX . $token) . '</code></p>'
             . '<p>این لینک را برای کس دیگری نفرستید. این صفحه را بعد از استفاده ببندید.</p>'
             . '<p><a href="' . $back . '">بازگشت</a></p></div>',

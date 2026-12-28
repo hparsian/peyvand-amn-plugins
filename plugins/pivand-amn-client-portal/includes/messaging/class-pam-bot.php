@@ -9,7 +9,7 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * منطق گفتگوی ربات (فعلاً کانال بله). همه‌ی داده‌ها از پنل مراجعان خوانده و
+ * منطق گفتگوی ربات، مشترک بین کانال‌ها (بله، و از ۱.۲۴.۰ تلگرام از طریق رله). همه‌ی داده‌ها از پنل مراجعان خوانده و
  * در همان ثبت می‌شوند: خدمات و قیمت (zdp_services_list)، زمان‌های خالی
  * (Booking::get_booking_grid)، ثبت نوبت (Booking::create_booking_internal با
  * قفل هم‌زمانی و قیمت سمت سرور)، کارت‌ها (zdp_manual_payment_cards)، رسید
@@ -33,32 +33,98 @@ class Pam_Bot
     /** متن دکمه‌های منوی پایین؛ در مرحله‌های متنی (نظر بعد از جلسه) به‌جای متن آزاد پذیرفته می‌شوند. */
     private const MENU_TEXTS = [self::BTN_BOOK, self::BTN_PRICES, self::BTN_RECEIPT, self::BTN_TRACK, self::BTN_SERVICES, self::BTN_CONTACT, self::BTN_ADDRESS, self::BTN_HELP];
 
+    /** ۱.۲۴.۰ — کانال تلگرام (همان جریان، اتصال‌ها/جلسه‌های جدا در Pam_Store). */
+    public const TELEGRAM = 'telegram';
+
     private Pam_Bale_Api $api;
 
-    /** ۱.۲۲.۰ — API مشترک برای اعلان‌های ایستا (notify_user، یادآوری، نظرسنجی)؛ در آزمون‌ها تزریق می‌شود. */
-    private static ?Pam_Bale_Api $shared_api = null;
+    /** ۱.۲۴.۰ — کلید کانال این نمونه ('bale' یا 'telegram')؛ همه‌ی Pam_Store با همین کلید. */
+    private string $channel;
+
+    /**
+     * ۱.۲۲.۰ — API مشترک برای اعلان‌های ایستا (notify_user، یادآوری، نظرسنجی)؛ در آزمون‌ها تزریق می‌شود.
+     * ۱.۲۴.۰ — به تفکیک کانال.
+     *
+     * @var array<string, Pam_Bale_Api|null>
+     */
+    private static array $shared_apis = [];
 
     public static function set_api(?Pam_Bale_Api $api): void
     {
-        self::$shared_api = $api;
+        self::$shared_apis[self::CHANNEL] = $api;
     }
 
-    /** @var Pam_Wallet|null کیف پول بله (۱.۱۸.۰)؛ در آزمون‌ها تزریق می‌شود. */
+    /** ۱.۲۴.۰ — تزریق API یک کانال (آزمون‌ها). */
+    public static function set_channel_api(string $channel, ?Pam_Bale_Api $api): void
+    {
+        self::$shared_apis[$channel] = $api;
+    }
+
+    /** ۱.۲۴.۰ — API مشترک کانال (تزریق‌شده یا پیش‌فرض). */
+    public static function channel_api(string $channel): Pam_Bale_Api
+    {
+        $api = self::$shared_apis[$channel] ?? null;
+        if ($api !== null) {
+            return $api;
+        }
+
+        return $channel === self::TELEGRAM && class_exists('Pam_Telegram_Api') ? new Pam_Telegram_Api() : new Pam_Bale_Api();
+    }
+
+    /** ۱.۲۴.۰ — کانال روشن است؟ بله: توکن + تیک (مثل قبل)؛ تلگرام: توکن + رله + تیک. */
+    public static function channel_enabled(string $channel): bool
+    {
+        if ($channel === self::TELEGRAM) {
+            return class_exists('Pam_Telegram_Api') && Pam_Telegram_Api::enabled();
+        }
+
+        return Pam_Bale_Api::token() !== '' && (bool) get_option('pam_bale_enabled');
+    }
+
+    /** @return string[] کانال‌های مراجعِ روشن، به ترتیب بله ← تلگرام. */
+    public static function enabled_channels(): array
+    {
+        return array_values(array_filter([self::CHANNEL, self::TELEGRAM], [self::class, 'channel_enabled']));
+    }
+
+    /** @var Pam_Wallet|null کیف پول بله (۱.۱۸.۰)؛ در آزمون‌ها تزریق می‌شود. فقط کانال بله. */
     private ?object $wallet;
 
-    public function __construct(?Pam_Bale_Api $api = null, ?object $wallet = null)
+    public function __construct(?Pam_Bale_Api $api = null, ?object $wallet = null, ?string $channel = null)
     {
-        $this->api    = $api ?? new Pam_Bale_Api();
-        $this->wallet = $wallet;
+        $this->api     = $api ?? new Pam_Bale_Api();
+        $this->channel = $channel ?? $this->api->channel();
+        $this->wallet  = $this->channel === self::CHANNEL ? $wallet : null;
     }
 
+    /** ۱.۲۴.۰ — برای اعلان‌های ایستا و Pam_Staff. */
+    public static function for_channel(string $channel): self
+    {
+        return new self(self::channel_api($channel), null, $channel);
+    }
+
+    public function channel(): string
+    {
+        return $this->channel;
+    }
+
+    /** کیف پول بله فقط در کانال بله؛ در تلگرام همیشه null (فقط کارت‌به‌کارت + رسید). */
     private function wallet(): ?object
     {
+        if ($this->channel !== self::CHANNEL) {
+            return null;
+        }
         if ($this->wallet === null && class_exists('Pam_Wallet') && class_exists('Pam_Wallet_Store')) {
             $this->wallet = new Pam_Wallet($this->api, new Pam_Wallet_Store());
         }
 
         return $this->wallet;
+    }
+
+    /** دکمه‌ی «پرداخت با کیف پول بله» نشان داده شود؟ فقط بله و فقط وقتی کیف پول روشن است. */
+    private function wallet_buttons(): bool
+    {
+        return $this->channel === self::CHANNEL && class_exists('Pam_Wallet') && Pam_Wallet::enabled();
     }
 
     // ── ورودی ───────────────────────────────────────────────────────────
@@ -116,7 +182,7 @@ class Pam_Bot
             return;
         }
 
-        $session = Pam_Store::get_session(self::CHANNEL, $chat_id);
+        $session = Pam_Store::get_session($this->channel, $chat_id);
         $step    = $session['step'];
         $data    = $session['data'];
 
@@ -176,7 +242,7 @@ class Pam_Bot
                 return;
         }
         if ($text === '/unlink') {
-            Pam_Store::unlink(self::CHANNEL, $from_id);
+            Pam_Store::unlink($this->channel, $from_id);
             $this->reset($chat_id);
             $this->api->send($chat_id, 'اتصال این گفتگو به حساب شما در سایت قطع شد. برای رزرو دوباره شماره را تأیید کنید.', $this->main_menu());
 
@@ -276,9 +342,9 @@ class Pam_Bot
             return;
         }
 
-        $session = Pam_Store::get_session(self::CHANNEL, $chat_id);
+        $session = Pam_Store::get_session($this->channel, $chat_id);
         $data    = $session['data'];
-        $user_id = Pam_Store::linked_user(self::CHANNEL, $from_id);
+        $user_id = Pam_Store::linked_user($this->channel, $from_id);
 
         [$kind, $value] = array_pad(explode(':', $payload, 2), 2, '');
 
@@ -351,7 +417,7 @@ class Pam_Bot
                     return;
                 }
                 $data['service_id'] = (string) $service['id'];
-                Pam_Store::save_session(self::CHANNEL, $chat_id, 'pick_day', $data);
+                Pam_Store::save_session($this->channel, $chat_id, 'pick_day', $data);
                 $this->send_day_picker($chat_id, $service);
 
                 return;
@@ -363,7 +429,7 @@ class Pam_Bot
                     return;
                 }
                 $data['date'] = $value;
-                Pam_Store::save_session(self::CHANNEL, $chat_id, 'pick_time', $data);
+                Pam_Store::save_session($this->channel, $chat_id, 'pick_time', $data);
                 $this->send_time_picker($chat_id, $service, $value);
 
                 return;
@@ -445,7 +511,7 @@ class Pam_Bot
     private function ask_phone(string $chat_id, array $data, string $after): void
     {
         $data['after'] = $after;
-        Pam_Store::save_session(self::CHANNEL, $chat_id, 'await_phone', $data);
+        Pam_Store::save_session($this->channel, $chat_id, 'await_phone', $data);
         $this->api->send(
             $chat_id,
             "برای رزرو و پیگیری نوبت، یک‌بار شماره موبایل خود را تأیید کنید.\n✅ با دکمه‌ی ارسال شماره، بدون پیامک وصل می‌شوید: دکمه‌ی «" . self::BTN_PHONE . "» را بزنید.\nیا شماره را بنویسید (مثل ۰۹۱۲۱۲۳۴۵۶۷) تا یک کد پیامکی برایتان بیاید.",
@@ -477,7 +543,7 @@ class Pam_Bot
             return;
         }
 
-        $result = ZdpPlugin::instance()->channel_gateway()->link_verified_contact($phone, self::CHANNEL . ':' . $chat_id);
+        $result = ZdpPlugin::instance()->channel_gateway()->link_verified_contact($phone, $this->channel . ':' . $chat_id);
         if (!empty($result['fallback'])) {
             $this->start_otp($chat_id, $phone, $data);
 
@@ -488,19 +554,19 @@ class Pam_Bot
 
             return;
         }
-        $this->complete_link($chat_id, $from_id, (int) $result['user_id'], (string) $result['mobile'], $data, '✅ شماره‌ی شما با دکمه‌ی بله تأیید شد و این گفتگو بدون پیامک به حساب شما در سایت پیوند امن وصل شد.');
+        $this->complete_link($chat_id, $from_id, (int) $result['user_id'], (string) $result['mobile'], $data, '✅ شماره‌ی شما با دکمه‌ی ' . $this->api->label() . ' تأیید شد و این گفتگو بدون پیامک به حساب شما در سایت پیوند امن وصل شد.');
     }
 
     private function start_otp(string $chat_id, string $mobile, array $data): void
     {
-        $result = ZdpPlugin::instance()->channel_gateway()->send_otp($mobile, self::CHANNEL . ':' . $chat_id);
+        $result = ZdpPlugin::instance()->channel_gateway()->send_otp($mobile, $this->channel . ':' . $chat_id);
         if (!$result['success']) {
             $this->api->send($chat_id, $result['message']);
 
             return;
         }
         $data['mobile'] = (string) $result['mobile'];
-        Pam_Store::save_session(self::CHANNEL, $chat_id, 'await_otp', $data);
+        Pam_Store::save_session($this->channel, $chat_id, 'await_otp', $data);
         $this->api->send($chat_id, 'کد ۵ رقمی پیامک‌شده به ' . $this->fa_digits((string) $result['mobile']) . ' را بنویسید:', $this->cancel_keyboard());
     }
 
@@ -525,10 +591,10 @@ class Pam_Bot
     /** اتصال گفتگو به حساب و ادامه‌ی همان کاری که مراجع پیش از تأیید شماره خواسته بود. */
     private function complete_link(string $chat_id, string $from_id, int $user_id, string $mobile, array $data, string $text): void
     {
-        Pam_Store::link(self::CHANNEL, $from_id, $chat_id, $user_id, $mobile);
+        Pam_Store::link($this->channel, $from_id, $chat_id, $user_id, $mobile);
         $after = (string) ($data['after'] ?? 'book');
         unset($data['mobile'], $data['after']);
-        Pam_Store::save_session(self::CHANNEL, $chat_id, '', $data);
+        Pam_Store::save_session($this->channel, $chat_id, '', $data);
         $this->api->send($chat_id, $text, $this->main_menu());
 
         if ($after === 'track') {
@@ -548,13 +614,13 @@ class Pam_Bot
 
     private function begin_booking(string $chat_id, string $from_id, array $data): void
     {
-        if (Pam_Store::linked_user(self::CHANNEL, $from_id) <= 0) {
+        if (Pam_Store::linked_user($this->channel, $from_id) <= 0) {
             $this->ask_phone($chat_id, $data, 'book');
 
             return;
         }
         unset($data['service_id'], $data['date'], $data['time']);
-        Pam_Store::save_session(self::CHANNEL, $chat_id, 'pick_service', $data);
+        Pam_Store::save_session($this->channel, $chat_id, 'pick_service', $data);
         $this->send_service_picker($chat_id);
     }
 
@@ -639,7 +705,7 @@ class Pam_Bot
             return;
         }
         $data['full_name'] = $name;
-        Pam_Store::save_session(self::CHANNEL, $chat_id, 'confirm', $data);
+        Pam_Store::save_session($this->channel, $chat_id, 'confirm', $data);
         $this->api->send($chat_id, 'ممنون.', $this->main_menu());
         $this->send_summary($chat_id, $data);
     }
@@ -649,7 +715,7 @@ class Pam_Bot
     {
         $service = $this->find_service((string) ($data['service_id'] ?? ''));
         if ($service && $this->is_online_service($service) && empty($data['online_app'])) {
-            Pam_Store::save_session(self::CHANNEL, $chat_id, 'pick_app', $data);
+            Pam_Store::save_session($this->channel, $chat_id, 'pick_app', $data);
             $this->api->send($chat_id, 'جلسه‌ی آنلاین از طریق کدام برنامه؟', ['inline_keyboard' => [
                 [['text' => 'بله', 'callback_data' => 'app:bale'], ['text' => 'واتساپ', 'callback_data' => 'app:whatsapp']],
                 [['text' => 'انصراف', 'callback_data' => 'x']],
@@ -659,13 +725,13 @@ class Pam_Bot
         }
         $full_name = (string) get_user_meta($user_id, 'zdp_full_name', true);
         if (mb_strlen($full_name) < 2) {
-            Pam_Store::save_session(self::CHANNEL, $chat_id, 'await_name', $data);
+            Pam_Store::save_session($this->channel, $chat_id, 'await_name', $data);
             $this->api->send($chat_id, 'نام و نام‌خانوادگی خود را بنویسید:', $this->cancel_keyboard());
 
             return;
         }
         $data['full_name'] = $full_name;
-        Pam_Store::save_session(self::CHANNEL, $chat_id, 'confirm', $data);
+        Pam_Store::save_session($this->channel, $chat_id, 'confirm', $data);
         $this->send_summary($chat_id, $data);
     }
 
@@ -719,7 +785,7 @@ class Pam_Bot
             'booking_date' => (string) $data['date'],
             'booking_time' => (string) $data['time'],
             'full_name'    => (string) $data['full_name'],
-            'booking_source' => self::CHANNEL,
+            'booking_source' => $this->channel,
             'online_app'   => (string) ($data['online_app'] ?? ''),
         ]);
 
@@ -741,7 +807,7 @@ class Pam_Bot
             $this->api->send($chat_id, (string) ($result['data']['message'] ?? 'ثبت نوبت ناموفق بود.'));
             $service = $this->find_service((string) $data['service_id']);
             if ($service) {
-                Pam_Store::save_session(self::CHANNEL, $chat_id, 'pick_day', ['service_id' => $service['id']] + $this->keep($data));
+                Pam_Store::save_session($this->channel, $chat_id, 'pick_day', ['service_id' => $service['id']] + $this->keep($data));
                 $this->send_day_picker($chat_id, $service);
             }
 
@@ -750,21 +816,21 @@ class Pam_Bot
 
         $booking_id = (int) ($result['data']['booking_id'] ?? 0);
         if ($booking_id > 0) {
-            ZdpPlugin::instance()->channel_gateway()->mark_booking_source($booking_id, self::CHANNEL);
+            ZdpPlugin::instance()->channel_gateway()->mark_booking_source($booking_id, $this->channel);
         }
-        do_action('pam_booking_created_via_channel', $booking_id, self::CHANNEL, $data['start_param'] ?? '');
+        do_action('pam_booking_created_via_channel', $booking_id, $this->channel, $data['start_param'] ?? '');
 
         if (!empty($result['data']['manual_payment'])) {
             $keep = $this->keep($data);
             $keep['receipt_booking'] = $booking_id;
-            Pam_Store::save_session(self::CHANNEL, $chat_id, 'await_receipt', $keep);
+            Pam_Store::save_session($this->channel, $chat_id, 'await_receipt', $keep);
             $service = $this->find_service((string) $data['service_id']);
             $this->api->send($chat_id, "✅ درخواست نوبت شما ثبت شد (شماره " . $this->fa_digits((string) $booking_id) . ").\n\n"
                 . 'مبلغ ' . $this->money((string) ($service['price'] ?? '')) . " را به یکی از کارت‌های زیر واریز کنید:\n\n"
                 . $this->cards_text((array) ($result['data']['cards'] ?? []))
                 . "\n\nسپس همین‌جا عکس رسید را بفرستید. بعد از بررسی رسید و تأیید نهایی پذیرش، نتیجه از همین ربات به شما اعلام می‌شود."
                 . (!empty($result['data']['hold_text']) ? "\n\n⏳ " . (string) $result['data']['hold_text'] : ''), $this->main_menu());
-            if ($booking_id > 0 && class_exists('Pam_Wallet') && Pam_Wallet::enabled()) {
+            if ($booking_id > 0 && $this->wallet_buttons()) {
                 $this->api->send($chat_id, 'یا بدون کارت‌به‌کارت، مستقیم از کیف پول بله بپردازید:', ['inline_keyboard' => [
                     [['text' => '👛 پرداخت با کیف پول بله', 'callback_data' => 'wpay:' . $booking_id]],
                 ]]);
@@ -795,7 +861,7 @@ class Pam_Bot
 
     private function ask_receipt(string $chat_id, string $from_id, array $data): void
     {
-        $user_id = Pam_Store::linked_user(self::CHANNEL, $from_id);
+        $user_id = Pam_Store::linked_user($this->channel, $from_id);
         if ($user_id <= 0) {
             $this->ask_phone($chat_id, $data, 'receipt');
 
@@ -808,7 +874,7 @@ class Pam_Bot
             if ($late) {
                 $keep = $this->keep($data);
                 $keep['receipt_booking'] = (int) $late->id;
-                Pam_Store::save_session(self::CHANNEL, $chat_id, 'await_receipt', $keep);
+                Pam_Store::save_session($this->channel, $chat_id, 'await_receipt', $keep);
                 $this->api->send($chat_id, 'مهلت پرداخت نوبت ' . $this->jalali((string) $late->booking_date) . ' ساعت ' . $this->fa_digits(substr((string) $late->booking_time, 0, 5))
                     . ' تمام شده است. اگر مبلغ را واریز کرده‌اید، عکس رسید را همین‌جا بفرستید تا پذیرش بررسی کند؛ وگرنه برای نوبت تازه «' . self::BTN_BOOK . '» را بزنید.', $this->main_menu());
 
@@ -820,7 +886,7 @@ class Pam_Bot
         }
         $keep = $this->keep($data);
         $keep['receipt_booking'] = (int) $pending->id;
-        Pam_Store::save_session(self::CHANNEL, $chat_id, 'await_receipt', $keep);
+        Pam_Store::save_session($this->channel, $chat_id, 'await_receipt', $keep);
         $cards = get_option('zdp_manual_payment_cards', []);
         $this->api->send($chat_id, 'برای نوبت ' . $this->jalali((string) $pending->booking_date) . ' ساعت ' . $this->fa_digits(substr((string) $pending->booking_time, 0, 5))
             . ' مبلغ ' . $this->money((string) $pending->price) . " را به یکی از کارت‌های زیر واریز کنید و عکس رسید را همین‌جا بفرستید:\n\n" . $this->cards_text(is_array($cards) ? $cards : []), $this->main_menu());
@@ -828,7 +894,7 @@ class Pam_Bot
 
     private function handle_receipt_file(string $chat_id, string $from_id, string $file_id, array $data): void
     {
-        $user_id = Pam_Store::linked_user(self::CHANNEL, $from_id);
+        $user_id = Pam_Store::linked_user($this->channel, $from_id);
         if ($user_id <= 0) {
             $this->ask_phone($chat_id, $data, 'receipt');
 
@@ -862,7 +928,7 @@ class Pam_Bot
 
             return;
         }
-        $result = ZdpPlugin::instance()->channel_gateway()->store_booking_receipt($user_id, $booking_id, $bytes, self::CHANNEL);
+        $result = ZdpPlugin::instance()->channel_gateway()->store_booking_receipt($user_id, $booking_id, $bytes, $this->channel);
         if (!$result['success']) {
             $this->api->send($chat_id, $result['message']);
 
@@ -908,7 +974,7 @@ class Pam_Bot
 
     private function send_tracking(string $chat_id, string $from_id, array $data): void
     {
-        $user_id = Pam_Store::linked_user(self::CHANNEL, $from_id);
+        $user_id = Pam_Store::linked_user($this->channel, $from_id);
         if ($user_id <= 0) {
             $this->ask_phone($chat_id, $data, 'track');
 
@@ -942,19 +1008,19 @@ class Pam_Bot
 
     private function ask_reception_message(string $chat_id, string $from_id, array $data): void
     {
-        if (Pam_Store::linked_user(self::CHANNEL, $from_id) <= 0) {
+        if (Pam_Store::linked_user($this->channel, $from_id) <= 0) {
             $this->ask_phone($chat_id, $data, 'message');
 
             return;
         }
-        Pam_Store::save_session(self::CHANNEL, $chat_id, 'await_message', $this->keep($data));
+        Pam_Store::save_session($this->channel, $chat_id, 'await_message', $this->keep($data));
         $this->api->send($chat_id, "پیام خود را برای پذیرش بنویسید. پاسخ را همکاران پذیرش در ساعات کاری می‌دهند.\nلطفاً جزئیات درمانی را اینجا ننویسید.", $this->cancel_keyboard());
     }
 
     private function receive_reception_message(string $chat_id, string $from_id, string $text): void
     {
-        $user_id = Pam_Store::linked_user(self::CHANNEL, $from_id);
-        if ($user_id <= 0 || !ZdpPlugin::instance()->channel_gateway()->send_message_to_reception($user_id, $text, 'بله')) {
+        $user_id = Pam_Store::linked_user($this->channel, $from_id);
+        if ($user_id <= 0 || !ZdpPlugin::instance()->channel_gateway()->send_message_to_reception($user_id, $text, $this->api->label())) {
             $this->api->send($chat_id, 'پیام ثبت نشد. لطفاً متن کامل‌تری بنویسید یا با پذیرش تماس بگیرید.');
 
             return;
@@ -973,24 +1039,47 @@ class Pam_Bot
      */
     public static function notify_user(int $user_id, string $text, ?array $markup = null): int
     {
-        if ($user_id <= 0 || Pam_Bale_Api::token() === '' || !get_option('pam_bale_enabled')) {
+        if ($user_id <= 0) {
             return 0;
         }
-        $chats = Pam_Store::chats_for_user(self::CHANNEL, $user_id);
-        if (!$chats) {
-            return 0;
-        }
-        $bot = new self(self::$shared_api);
-        foreach ($chats as $chat_id) {
-            $bot->api->send($chat_id, $text, $markup);
+        $n = 0;
+        // ۱.۲۴.۰: همه‌ی کانال‌های روشن (بله و تلگرام)، هرکدام فقط گفتگوهای متصلِ خودش.
+        foreach (self::enabled_channels() as $channel) {
+            $chats = Pam_Store::chats_for_user($channel, $user_id);
+            if (!$chats) {
+                continue;
+            }
+            $bot = self::for_channel($channel);
+            $m   = $channel === self::CHANNEL ? $markup : self::strip_wallet($markup);
+            foreach ($chats as $chat_id) {
+                $bot->api->send($chat_id, $text, $m);
+            }
+            $n += count($chats);
         }
 
-        return count($chats);
+        return $n;
+    }
+
+    /** ۱.۲۴.۰ — دکمه‌های کیف پول بله (wpay:) در کانال‌های دیگر حذف می‌شوند. */
+    private static function strip_wallet(?array $markup): ?array
+    {
+        if ($markup === null || !isset($markup['inline_keyboard']) || !is_array($markup['inline_keyboard'])) {
+            return $markup;
+        }
+        $rows = [];
+        foreach ($markup['inline_keyboard'] as $row) {
+            $row = array_values(array_filter((array) $row, static fn ($b) => !is_array($b) || !str_starts_with((string) ($b['callback_data'] ?? ''), 'wpay:')));
+            if ($row) {
+                $rows[] = $row;
+            }
+        }
+
+        return $rows ? ['inline_keyboard' => $rows] + $markup : null;
     }
 
     public static function on_booking_status_changed(int $booking_id, string $old_status, string $new_status): void
     {
-        if ($old_status === $new_status || Pam_Bale_Api::token() === '' || !get_option('pam_bale_enabled')) {
+        if ($old_status === $new_status || !self::enabled_channels()) {
             return;
         }
         $booking = ZdpPlugin::instance()->booking()->get_booking($booking_id);
@@ -1007,11 +1096,7 @@ class Pam_Bot
         if ($new_status === 'ناموفق' && !empty($booking->hold_expired_at)) {
             return;
         }
-        $chats = Pam_Store::chats_for_user(self::CHANNEL, (int) $booking->user_id);
-        if (!$chats) {
-            return;
-        }
-        $bot  = new self(self::$shared_api);
+        $bot  = self::for_channel(self::CHANNEL);
         $when = $bot->jalali((string) $booking->booking_date) . ' ساعت ' . $bot->fa_digits(substr((string) $booking->booking_time, 0, 5));
         $map  = [
             'تایید شده' => '✅ نوبت شما برای ' . $when . ' تأیید شد.',
@@ -1022,8 +1107,11 @@ class Pam_Bot
         if (!isset($map[$new_status])) {
             return;
         }
-        foreach ($chats as $chat_id) {
-            $bot->api->send($chat_id, $map[$new_status]);
+        foreach (self::enabled_channels() as $channel) {
+            $cbot = self::for_channel($channel);
+            foreach (Pam_Store::chats_for_user($channel, (int) $booking->user_id) as $chat_id) {
+                $cbot->api->send($chat_id, $map[$new_status]);
+            }
         }
     }
 
@@ -1051,7 +1139,7 @@ class Pam_Bot
             $text .= "\n\nنوبت پرداخت‌نشده‌ی شما:\n• " . (string) ($pending->service_name ?? 'نوبت مشاوره') . "\n• "
                 . $this->jalali((string) $pending->booking_date) . ' ساعت ' . $this->fa_digits(substr((string) $pending->booking_time, 0, 5))
                 . "\n• مبلغ: " . $this->money((string) $pending->price);
-            if (class_exists('Pam_Wallet') && Pam_Wallet::enabled()) {
+            if ($this->wallet_buttons()) {
                 $rows[] = [['text' => '👛 پرداخت با کیف پول بله', 'callback_data' => 'wpay:' . (int) $pending->id]];
             }
             $rows[] = [['text' => empty($pending->receipt_path) ? '🧾 کارت‌به‌کارت و ارسال رسید' : '🧾 ارسال رسید دیگر', 'callback_data' => 'm:receipt']];
@@ -1111,7 +1199,7 @@ class Pam_Bot
         }
         $keep               = $this->keep($data);
         $keep['rs_booking'] = (int) $b->id;
-        Pam_Store::save_session(self::CHANNEL, $chat_id, 'rs_day', $keep);
+        Pam_Store::save_session($this->channel, $chat_id, 'rs_day', $keep);
         $rows[] = [['text' => 'انصراف', 'callback_data' => 'x']];
         $this->api->send($chat_id, '🔁 جابه‌جایی نوبت «' . (string) $b->service_name . '» — ' . $this->jalali((string) $b->booking_date) . ' ساعت ' . $this->fa_digits(substr((string) $b->booking_time, 0, 5))
             . "\nهر نوبت فقط یک‌بار جابه‌جا می‌شود؛ مبلغ و پرداخت همان می‌ماند.\nروز تازه را انتخاب کنید:", ['inline_keyboard' => $rows]);
@@ -1131,7 +1219,7 @@ class Pam_Bot
             return;
         }
         $data['rs_date'] = $date;
-        Pam_Store::save_session(self::CHANNEL, $chat_id, 'rs_time', $data);
+        Pam_Store::save_session($this->channel, $chat_id, 'rs_time', $data);
         $rows = [];
         foreach (array_chunk($times, 3) as $chunk) {
             $rows[] = array_map(fn ($t) => ['text' => $this->fa_digits($t), 'callback_data' => 'rt:' . $t], $chunk);
@@ -1147,7 +1235,7 @@ class Pam_Bot
             return;
         }
         $data['rs_time'] = $time;
-        Pam_Store::save_session(self::CHANNEL, $chat_id, 'rs_confirm', $data);
+        Pam_Store::save_session($this->channel, $chat_id, 'rs_confirm', $data);
         $this->api->send($chat_id, "جابه‌جایی نوبت:\n• از: " . $this->jalali((string) $b->booking_date) . ' ساعت ' . $this->fa_digits(substr((string) $b->booking_time, 0, 5))
             . "\n• به: " . $this->jalali((string) $data['rs_date']) . ' ساعت ' . $this->fa_digits($time)
             . "\n\nبعد از تأیید، زمان قبلی آزاد می‌شود و این نوبت دیگر از بازو جابه‌جا نمی‌شود.", ['inline_keyboard' => [
@@ -1179,7 +1267,7 @@ class Pam_Bot
     /** متن یادآوری ۲۴ ساعته یا ۲ ساعته؛ برای جلسه‌ی آنلاین می‌گوید کلینیک از کدام برنامه تماس می‌گیرد. */
     public static function reminder_text(object $b, string $which): string
     {
-        $bot  = new self(self::$shared_api);
+        $bot  = self::for_channel(self::CHANNEL);
         $time = $bot->fa_digits(substr((string) $b->booking_time, 0, 5));
         $text = $which === '2h'
             ? '⏰ جلسه‌ی «' . (string) $b->service_name . '» شما امروز ساعت ' . $time . ' (حدود ۲ ساعت دیگر) برگزار می‌شود.'
@@ -1204,12 +1292,18 @@ class Pam_Bot
     /** بعد از «انجام شده»: امتیاز ۱ تا ۵ + «رزرو جلسه‌ی بعد»؛ فقط یک‌بار و فقط برای گفتگوهای متصل. */
     public static function send_survey(object $booking): bool
     {
-        $chats = Pam_Store::chats_for_user(self::CHANNEL, (int) $booking->user_id);
+        // ۱.۲۴.۰: گفتگوهای متصل مراجع در همه‌ی کانال‌های روشن (بله و تلگرام).
+        $targets = [];
+        foreach (self::enabled_channels() as $channel) {
+            foreach (Pam_Store::chats_for_user($channel, (int) $booking->user_id) as $chat_id) {
+                $targets[] = [$channel, $chat_id];
+            }
+        }
         $core  = ZdpPlugin::instance()->booking();
-        if (!$chats || !method_exists($core, 'claim_once') || !$core->claim_once((int) $booking->id, 'survey_sent_at')) {
+        if (!$targets || !method_exists($core, 'claim_once') || !$core->claim_once((int) $booking->id, 'survey_sent_at')) {
             return false;
         }
-        $bot   = new self(self::$shared_api);
+        $bot   = self::for_channel(self::CHANNEL);
         $stars = [];
         for ($n = 1; $n <= 5; $n++) {
             $stars[] = ['text' => $bot->fa_digits((string) $n) . ' ⭐', 'callback_data' => 'sv:' . (int) $booking->id . ':' . $n];
@@ -1217,8 +1311,8 @@ class Pam_Bot
         $markup = ['inline_keyboard' => [$stars, [['text' => '📅 رزرو جلسه‌ی بعد', 'callback_data' => 'm:book']]]];
         $text   = '🌿 جلسه‌ی «' . (string) $booking->service_name . "» شما برگزار شد. ممنون که به ما اعتماد کردید.\n"
             . 'از ۱ تا ۵ چقدر از این جلسه راضی بودید؟ (نظر شما بی‌نام ثبت می‌شود)';
-        foreach ($chats as $chat_id) {
-            $bot->api->send($chat_id, $text, $markup);
+        foreach ($targets as [$channel, $chat_id]) {
+            self::for_channel($channel)->api->send($chat_id, $text, $markup);
         }
 
         return true;
@@ -1242,11 +1336,11 @@ class Pam_Bot
 
             return;
         }
-        $survey_id = (int) $plugin->survey()->record_bot_feedback($rating, self::CHANNEL);
+        $survey_id = (int) $plugin->survey()->record_bot_feedback($rating, $this->channel);
         $keep      = $this->keep($data);
         if ($survey_id > 0) {
             $keep['survey_id'] = $survey_id;
-            Pam_Store::save_session(self::CHANNEL, $chat_id, 'await_survey_comment', $keep);
+            Pam_Store::save_session($this->channel, $chat_id, 'await_survey_comment', $keep);
         }
         $this->api->send($chat_id, 'ممنون از امتیاز شما 🌿' . "\nاگر دوست دارید، نظر یا پیشنهادتان را در یک پیام بنویسید (اختیاری؛ لطفاً جزئیات درمانی ننویسید).", ['inline_keyboard' => [
             [['text' => '📅 رزرو جلسه‌ی بعد', 'callback_data' => 'm:book']],
@@ -1264,7 +1358,7 @@ class Pam_Bot
         $this->api->send($chat_id, 'نظر شما ثبت شد. ممنون 🌿', ['inline_keyboard' => [[['text' => '📅 رزرو جلسه‌ی بعد', 'callback_data' => 'm:book']]]]);
     }
 
-    /** ۱.۲۲.۰ — پاسخ پذیرش از پیشخوان به گفتگوهای بله‌ی متصل مراجع هم می‌رود. */
+    /** ۱.۲۲.۰ — پاسخ پذیرش از پیشخوان به گفتگوهای متصل مراجع (بله و از ۱.۲۴.۰ تلگرام) هم می‌رود. */
     public static function on_message_replied(int $msg_id, int $user_id, string $reply): void
     {
         $reply = trim($reply);
@@ -1313,7 +1407,7 @@ class Pam_Bot
         }
         $keep                = $this->keep($data);
         $keep['pkg_service'] = (string) $service['id'];
-        Pam_Store::save_session(self::CHANNEL, $chat_id, 'pkg_pick', $keep);
+        Pam_Store::save_session($this->channel, $chat_id, 'pkg_pick', $keep);
         $rows = [];
         foreach ($offers as $o) {
             $rows[] = [['text' => $o['label'] . ' — ' . $this->money((string) $o['amount']), 'callback_data' => 'pko:' . (int) $o['total']]];
@@ -1384,7 +1478,7 @@ class Pam_Bot
         }
         $keep                    = $this->keep($data);
         $keep['receipt_package'] = (int) $pkg->id;
-        Pam_Store::save_session(self::CHANNEL, $chat_id, 'await_receipt', $keep);
+        Pam_Store::save_session($this->channel, $chat_id, 'await_receipt', $keep);
         $cards = get_option('zdp_manual_payment_cards', []);
         $this->api->send($chat_id, ($created ? '✅ درخواست خرید بسته ثبت شد (شماره ' . $this->fa_digits((string) (int) $pkg->id) . ").\n\n" : '')
             . 'مبلغ ' . $this->money((string) $pkg->amount) . ' برای بسته‌ی ' . $this->fa_digits((string) (int) $pkg->sessions_total) . ' جلسه‌ای «' . (string) $pkg->service_name . "» را به یکی از کارت‌های زیر واریز کنید:\n\n"
@@ -1406,7 +1500,7 @@ class Pam_Bot
 
             return;
         }
-        $r = $plugin->packages()->store_receipt_bytes($user_id, $package_id, $bytes, self::CHANNEL);
+        $r = $plugin->packages()->store_receipt_bytes($user_id, $package_id, $bytes, $this->channel);
         if (empty($r['success'])) {
             $this->api->send($chat_id, (string) $r['message']);
 
@@ -1457,7 +1551,7 @@ class Pam_Bot
     /** اگر مراجعِ متصل نوبتِ منتظر پرداخت دارد، بعد از خوش‌آمد نشان داده می‌شود. */
     private function send_pending_after_welcome(string $chat_id, string $from_id): void
     {
-        $user_id = Pam_Store::linked_user(self::CHANNEL, $from_id);
+        $user_id = Pam_Store::linked_user($this->channel, $from_id);
         if ($user_id <= 0) {
             return;
         }
@@ -1467,7 +1561,7 @@ class Pam_Bot
             return;
         }
         $rows = [];
-        if (class_exists('Pam_Wallet') && Pam_Wallet::enabled()) {
+        if ($this->wallet_buttons()) {
             $rows[] = [['text' => '👛 پرداخت با کیف پول بله', 'callback_data' => 'wpay:' . (int) $pending->id]];
         }
         $rows[] = [['text' => '🧾 کارت‌به‌کارت و ارسال رسید', 'callback_data' => 'm:receipt']];
@@ -1511,7 +1605,7 @@ class Pam_Bot
             $lines[] = 'برای اطلاع از بسته‌های فعلی با پذیرش تماس بگیرید: ' . $this->reception_phone();
         }
 
-        $user_id = Pam_Store::linked_user(self::CHANNEL, $from_id);
+        $user_id = Pam_Store::linked_user($this->channel, $from_id);
         $plugin  = ZdpPlugin::instance();
         if ($user_id > 0 && method_exists($plugin, 'packages')) {
             $mine = [];
@@ -1658,7 +1752,7 @@ class Pam_Bot
 
     private function reset(string $chat_id, ?string $start_param = null): void
     {
-        Pam_Store::save_session(self::CHANNEL, $chat_id, '', $start_param ? ['start_param' => $start_param] : []);
+        Pam_Store::save_session($this->channel, $chat_id, '', $start_param ? ['start_param' => $start_param] : []);
     }
 
     private function keep(array $data): array
@@ -1668,7 +1762,7 @@ class Pam_Bot
 
     private function rate_ok(string $chat_id): bool
     {
-        $key   = 'pam_rl_' . md5(self::CHANNEL . $chat_id);
+        $key   = 'pam_rl_' . md5($this->channel . $chat_id);
         $count = (int) get_transient($key);
         if ($count >= 30) {
             return false;
