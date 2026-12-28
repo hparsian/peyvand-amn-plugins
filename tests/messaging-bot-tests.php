@@ -139,7 +139,8 @@ namespace {
     $zdp = \ZoojDarman\ClientPortal\Plugin::instance();
 
     $bot->handle_update(msg('/start camp_instagram'));
-    check('welcome sent with menu', str_contains($api->last()['text'], 'پیوند امن') && isset($api->last()['markup']['keyboard']));
+    $welcome = $api->sent[count($api->sent) - 2];
+    check('welcome sent with menu', str_contains($welcome['text'], 'پیوند امن') && isset($welcome['markup']['inline_keyboard']) && isset($api->last()['markup']['keyboard']));
     check('start param kept', (Pam_Store::$sessions['500']['data']['start_param'] ?? '') === 'camp_instagram');
 
     $bot->handle_update(msg('💳 تعرفه‌ها'));

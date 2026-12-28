@@ -25,6 +25,7 @@ namespace {
     function sanitize_key($s) { return strtolower(preg_replace('/[^a-z0-9_\-]/i', '', (string) $s)); }
     function do_action(...$a) { $GLOBALS['actions'][] = $a; }
     function wp_salt($scheme = 'auth') { return 'test-salt-' . $scheme; }
+    function home_url($p = '') { return 'https://peyvandamn.ir' . $p; }
 
     final class Pam_Store
     {
@@ -256,6 +257,13 @@ namespace {
     $p   = $w->ensure_payment('booking', 41, 7);
     $bot->handle_update(['update_id' => 1, 'message' => ['chat' => ['id' => 900, 'type' => 'private'], 'from' => ['id' => 900], 'text' => '/start pay_' . $p['pay_token']]]);
     check($api->count('sendInvoice') === 1, 'bot /start pay_ sends invoice');
+    $firstInvoiceIdx = null; $welcomeIdx = null; $pendingIdx = null;
+    foreach ($api->sent as $i => $m) {
+        if ($welcomeIdx === null && isset($m['markup']['inline_keyboard']) && str_contains($m['text'], 'پیوند امن')) { $welcomeIdx = $i; }
+        if ($pendingIdx === null && str_starts_with($m['text'], 'نوبت در انتظار پرداخت شما:')) { $pendingIdx = $i; }
+    }
+    check($welcomeIdx !== null && $pendingIdx !== null && $welcomeIdx < $pendingIdx, '/start pay_: welcome first, then pending line');
+    check($pendingIdx !== null && str_contains($api->sent[$pendingIdx]['text'], '۱٬۸۰۰٬۰۰۰ تومان'), 'pending line shows amount in toman');
     $pl = $api->last_call('sendInvoice')['payload'];
     $bot->handle_update(['update_id' => 2, 'pre_checkout_query' => ['id' => 'pq', 'currency' => 'IRR', 'total_amount' => 18000000, 'invoice_payload' => $pl, 'from' => ['id' => 900]]]);
     check(($api->last_call('answerPreCheckoutQuery')['ok'] ?? null) === true, 'bot routes pre_checkout_query');

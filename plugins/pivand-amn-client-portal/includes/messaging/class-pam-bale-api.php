@@ -28,30 +28,101 @@ class Pam_Bale_Api
     /** @return array<string, mixed>|null نتیجه (result) یا null در خطا */
     public function call(string $method, array $params = []): ?array
     {
+        $r = $this->call_detailed($method, $params);
+
+        return $r['ok'] ? $r['result'] : null;
+    }
+
+    /**
+     * مثل call() ولی با پیام خطای قابل نمایش (بدون توکن) برای پیشخوان.
+     *
+     * @return array{ok:bool, result:?array, error:string}
+     */
+    public function call_detailed(string $method, array $params = []): array
+    {
         $token = self::token();
         if ($token === '') {
-            return null;
+            return ['ok' => false, 'result' => null, 'error' => 'توکن بازو تنظیم نشده است.'];
         }
-        $response = wp_remote_post(self::BASE . $token . '/' . $method, [
+
+        return $this->finish($method, wp_remote_post(self::BASE . $token . '/' . $method, [
             'timeout' => 15,
             'headers' => ['Content-Type' => 'application/json'],
             'body'    => wp_json_encode($params),
-        ]);
+        ]));
+    }
+
+    /**
+     * ارسال multipart/form-data (آپلود فایل، مثل setMyProfilePhoto یا sendPhoto).
+     *
+     * @param array<string, string> $fields
+     * @param array<string, array{0:string,1:string,2:string}> $files نام فیلد => [نام فایل، بایت‌ها، MIME]
+     * @return array{ok:bool, result:?array, error:string}
+     */
+    public function call_multipart(string $method, array $fields, array $files): array
+    {
+        $token = self::token();
+        if ($token === '') {
+            return ['ok' => false, 'result' => null, 'error' => 'توکن بازو تنظیم نشده است.'];
+        }
+        $boundary = 'pam' . bin2hex(random_bytes(12));
+
+        return $this->finish($method, wp_remote_post(self::BASE . $token . '/' . $method, [
+            'timeout' => 30,
+            'headers' => ['Content-Type' => 'multipart/form-data; boundary=' . $boundary],
+            'body'    => self::multipart_body($boundary, $fields, $files),
+        ]));
+    }
+
+    /** @param array<string, string> $fields @param array<string, array{0:string,1:string,2:string}> $files */
+    public static function multipart_body(string $boundary, array $fields, array $files): string
+    {
+        $body = '';
+        foreach ($fields as $name => $value) {
+            $body .= '--' . $boundary . "\r\n"
+                . 'Content-Disposition: form-data; name="' . $name . "\"\r\n\r\n"
+                . $value . "\r\n";
+        }
+        foreach ($files as $name => [$filename, $bytes, $mime]) {
+            $body .= '--' . $boundary . "\r\n"
+                . 'Content-Disposition: form-data; name="' . $name . '"; filename="' . $filename . "\"\r\n"
+                . 'Content-Type: ' . $mime . "\r\n\r\n"
+                . $bytes . "\r\n";
+        }
+
+        return $body . '--' . $boundary . "--\r\n";
+    }
+
+    /** هر رشته‌ای که ممکن است توکن را داشته باشد (پیام خطا) پیش از نمایش/لاگ پاک می‌شود. */
+    public static function redact(string $text): string
+    {
+        $token = self::token();
+        if ($token !== '') {
+            $text = str_replace($token, '••••', $text);
+        }
+
+        return (string) preg_replace('/\d{5,15}:[A-Za-z0-9_-]{20,80}/', '••••', $text);
+    }
+
+    /** @param mixed $response @return array{ok:bool, result:?array, error:string} */
+    private function finish(string $method, $response): array
+    {
         if (is_wp_error($response)) {
             error_log('PAM Bale ' . $method . ' transport error: ' . $response->get_error_code());
 
-            return null;
+            return ['ok' => false, 'result' => null, 'error' => 'خطای ارتباط با سرور بله (' . self::redact((string) $response->get_error_code()) . ')'];
         }
         $body = json_decode((string) wp_remote_retrieve_body($response), true);
         if (!is_array($body) || empty($body['ok'])) {
-            $desc = is_array($body) ? (string) ($body['description'] ?? '') : '';
-            error_log('PAM Bale ' . $method . ' failed: ' . substr($desc, 0, 200));
+            $desc = is_array($body) ? self::redact(substr((string) ($body['description'] ?? ''), 0, 200)) : 'پاسخ نامعتبر';
+            $code = is_array($body) ? (int) ($body['error_code'] ?? 0) : (int) wp_remote_retrieve_response_code($response);
+            error_log('PAM Bale ' . $method . ' failed: ' . $desc);
 
-            return null;
+            return ['ok' => false, 'result' => null, 'error' => trim(($code > 0 ? $code . ' ' : '') . $desc)];
         }
         $result = $body['result'] ?? [];
 
-        return is_array($result) ? $result : ['value' => $result];
+        return ['ok' => true, 'result' => is_array($result) ? $result : ['value' => $result], 'error' => ''];
     }
 
     public function send(string $chat_id, string $text, ?array $markup = null): void

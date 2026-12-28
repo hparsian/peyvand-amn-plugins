@@ -18,6 +18,7 @@ final class Pam_Admin
         add_action('admin_post_pam_bale_save', [self::class, 'save']);
         add_action('admin_post_pam_bale_action', [self::class, 'action']);
         add_action('admin_post_pam_wallet_save', [self::class, 'save_wallet']);
+        add_action('admin_post_pam_bale_profile', [self::class, 'profile_action']);
     }
 
     public static function menu(): void
@@ -107,6 +108,8 @@ final class Pam_Admin
                 <?php submit_button('ذخیره‌ی تنظیمات کیف پول'); ?>
             </form>
             <hr>
+            <?php self::render_profile(); ?>
+            <hr>
             <h2>اتصال</h2>
             <p>آدرس Webhook (محرمانه): <code><?php echo esc_html(preg_replace('#/[A-Za-z0-9]{40}$#', '/••••', Pam_Webhook::url())); ?></code></p>
             <?php foreach (['test' => 'تست اتصال (getMe)', 'set' => 'ثبت Webhook', 'info' => 'وضعیت Webhook', 'delete' => 'حذف Webhook'] as $key => $label) : ?>
@@ -119,6 +122,126 @@ final class Pam_Admin
             <?php endforeach; ?>
         </div>
         <?php
+    }
+
+    /** ۱.۱۹.۰ — «پروفایل بازو»: متن‌ها، تصویر و دکمه‌ی همگام‌سازی. هیچ توکنی چاپ نمی‌شود. */
+    private static function render_profile(): void
+    {
+        $sync = get_option(Pam_Bot_Profile::OPTION_RESULTS, []);
+        $read = get_option(Pam_Bot_Profile::OPTION_RESULTS . '_read', []);
+        $pid  = Pam_Bot_Profile::profile_attachment_id();
+        $wid  = Pam_Bot_Profile::welcome_attachment_id();
+        $img  = static function (int $id): string {
+            if ($id <= 0 || !function_exists('wp_get_attachment_image_url')) {
+                return '—';
+            }
+            $url = (string) wp_get_attachment_image_url($id, 'thumbnail');
+
+            return $url !== '' ? '<img src="' . esc_url($url) . '" alt="" style="width:48px;height:48px;object-fit:contain;vertical-align:middle;border:1px solid #ddd;background:#fff"> #' . (int) $id : '#' . (int) $id;
+        };
+        ?>
+        <h2 id="pam-bale-profile">پروفایل بازو</h2>
+        <p class="description">نام، توضیح کوتاه (صفحه‌ی پروفایل بازو)، متن خوش‌آمد (در گفتگوی خالی پیش از «شروع»)، فرمان‌های منوی «/» و تصویر پروفایل از همین‌جا با API بله تنظیم می‌شوند. متن‌ها را ویرایش و ذخیره کنید، سپس «همگام‌سازی پروفایل بازو» را بزنید.</p>
+        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+            <input type="hidden" name="action" value="pam_bale_profile">
+            <?php wp_nonce_field('pam_bale_profile'); ?>
+            <table class="form-table">
+                <tr>
+                    <th>نام بازو <small>(حداکثر <?php echo (int) Pam_Bot_Profile::NAME_MAX; ?>)</small></th>
+                    <td><input type="text" name="pam_bale_profile_name" class="regular-text" maxlength="<?php echo (int) Pam_Bot_Profile::NAME_MAX; ?>" value="<?php echo esc_attr(Pam_Bot_Profile::name()); ?>"></td>
+                </tr>
+                <tr>
+                    <th>توضیح کوتاه پروفایل <small>(حداکثر <?php echo (int) Pam_Bot_Profile::SHORT_MAX; ?>)</small></th>
+                    <td><input type="text" name="pam_bale_profile_short" class="large-text" maxlength="<?php echo (int) Pam_Bot_Profile::SHORT_MAX; ?>" value="<?php echo esc_attr(Pam_Bot_Profile::short_description()); ?>"></td>
+                </tr>
+                <tr>
+                    <th>متن خوش‌آمد پیش از شروع <small>(حداکثر <?php echo (int) Pam_Bot_Profile::DESC_MAX; ?>)</small></th>
+                    <td><textarea name="pam_bale_profile_desc" rows="9" class="large-text" maxlength="<?php echo (int) Pam_Bot_Profile::DESC_MAX; ?>"><?php echo esc_textarea(Pam_Bot_Profile::description()); ?></textarea></td>
+                </tr>
+                <tr>
+                    <th>فرمان‌ها</th>
+                    <td><textarea name="pam_bale_profile_commands" rows="6" class="large-text" dir="auto"><?php echo esc_textarea(Pam_Bot_Profile::commands_text(Pam_Bot_Profile::commands())); ?></textarea>
+                        <p class="description">هر خط: <code>command - توضیح</code> (فقط a-z، 0-9 و _). ربات به start، book، mybookings، packages، contact، help و menu پاسخ می‌دهد.</p></td>
+                </tr>
+                <tr>
+                    <th>زیرنویس پیام خوش‌آمد (/start)</th>
+                    <td><textarea name="pam_bale_welcome_caption" rows="7" class="large-text" maxlength="<?php echo (int) Pam_Bot_Profile::CAPTION_MAX; ?>"><?php echo esc_textarea(Pam_Bot_Profile::caption()); ?></textarea></td>
+                </tr>
+                <tr>
+                    <th>تصویر پروفایل (شناسه پیوست)</th>
+                    <td><input type="number" min="0" name="pam_bale_profile_photo_id" value="<?php echo (int) get_option('pam_bale_profile_photo_id', 0); ?>" class="small-text"> فعلی: <?php echo $img($pid); // phpcs:ignore -- escaped above ?>
+                        <p class="description">۰ = نشان سایت (Site Icon)، وگرنه لوگوی قالب. به JPG مربعی ۶۴۰×۶۴۰ با زمینه‌ی سفید تبدیل می‌شود.</p></td>
+                </tr>
+                <tr>
+                    <th>عکس پیام خوش‌آمد (شناسه پیوست)</th>
+                    <td><input type="number" min="0" name="pam_bale_welcome_photo_id" value="<?php echo (int) get_option('pam_bale_welcome_photo_id', 0); ?>" class="small-text"> فعلی: <?php echo $img($wid); // phpcs:ignore -- escaped above ?>
+                        <p class="description">۰ = لوگوی سایت. می‌توانید شناسه‌ی یک تصویر کلینیک از کتابخانه‌ی رسانه را بگذارید.</p></td>
+                </tr>
+            </table>
+            <p>
+                <button type="submit" name="do" value="save" class="button">ذخیره‌ی متن‌ها</button>
+                <button type="submit" name="do" value="sync" class="button button-primary">همگام‌سازی پروفایل بازو</button>
+                <button type="submit" name="do" value="read" class="button">خواندن پروفایل فعلی از بله</button>
+            </p>
+        </form>
+        <?php if (!empty($sync['results']) && is_array($sync['results'])) : ?>
+            <h3>نتیجه‌ی آخرین همگام‌سازی <small>(<?php echo esc_html(function_exists('wp_date') ? (string) wp_date('Y-m-d H:i', (int) ($sync['time'] ?? 0)) : ''); ?>)</small></h3>
+            <table class="widefat striped" style="max-width:820px"><tbody>
+            <?php foreach ($sync['results'] as $method => $r) : ?>
+                <tr><td dir="ltr"><code><?php echo esc_html((string) $method); ?></code></td>
+                    <td><?php echo !empty($r['ok']) ? '<strong style="color:#008a20">✓ موفق</strong>' : '<strong style="color:#d63638">✗ خطا</strong> ' . esc_html((string) ($r['error'] ?? '')); ?></td></tr>
+            <?php endforeach; ?>
+            </tbody></table>
+        <?php endif; ?>
+        <?php if (!empty($read['results']) && is_array($read['results'])) : ?>
+            <h3>پروفایل فعلی در بله <small>(<?php echo esc_html(function_exists('wp_date') ? (string) wp_date('Y-m-d H:i', (int) ($read['time'] ?? 0)) : ''); ?>)</small></h3>
+            <table class="widefat striped" style="max-width:820px"><tbody>
+            <?php foreach ($read['results'] as $method => $r) : ?>
+                <tr><td dir="ltr"><code><?php echo esc_html((string) $method); ?></code></td>
+                    <td style="white-space:pre-wrap"><?php echo !empty($r['ok']) ? esc_html((string) ($r['value'] ?? '')) : '<strong style="color:#d63638">✗</strong> ' . esc_html((string) ($r['error'] ?? '')); ?></td></tr>
+            <?php endforeach; ?>
+            </tbody></table>
+        <?php endif; ?>
+        <?php
+    }
+
+    public static function profile_action(): void
+    {
+        if (!current_user_can('manage_options')) {
+            wp_die('دسترسی ندارید.', 403);
+        }
+        check_admin_referer('pam_bale_profile');
+        $do = isset($_POST['do']) ? sanitize_key(wp_unslash($_POST['do'])) : 'save';
+        if ($do === 'read') {
+            Pam_Bot_Profile::read_current(new Pam_Bale_Api());
+            self::back('پروفایل فعلی از بله خوانده شد.', 'pam-bale-profile');
+        }
+        $name     = isset($_POST['pam_bale_profile_name']) ? trim(sanitize_text_field(wp_unslash($_POST['pam_bale_profile_name']))) : '';
+        $short    = isset($_POST['pam_bale_profile_short']) ? trim(sanitize_text_field(wp_unslash($_POST['pam_bale_profile_short']))) : '';
+        $desc     = isset($_POST['pam_bale_profile_desc']) ? trim(sanitize_textarea_field(wp_unslash($_POST['pam_bale_profile_desc']))) : '';
+        $commands = isset($_POST['pam_bale_profile_commands']) ? trim(sanitize_textarea_field(wp_unslash($_POST['pam_bale_profile_commands']))) : '';
+        $caption  = isset($_POST['pam_bale_welcome_caption']) ? trim(sanitize_textarea_field(wp_unslash($_POST['pam_bale_welcome_caption']))) : '';
+        $errors   = Pam_Bot_Profile::validate($name, $short, $desc, $commands, $caption);
+        if ($errors) {
+            self::back(implode(' ', $errors), 'pam-bale-profile');
+        }
+        update_option('pam_bale_profile_name', $name, false);
+        update_option('pam_bale_profile_short', $short, false);
+        update_option('pam_bale_profile_desc', $desc, false);
+        update_option('pam_bale_profile_commands', $commands !== '' ? Pam_Bot_Profile::commands_text(Pam_Bot_Profile::parse_commands($commands)) : '', false);
+        update_option('pam_bale_welcome_caption', $caption, false);
+        update_option('pam_bale_profile_photo_id', isset($_POST['pam_bale_profile_photo_id']) ? absint($_POST['pam_bale_profile_photo_id']) : 0, false);
+        $welcome_photo = isset($_POST['pam_bale_welcome_photo_id']) ? absint($_POST['pam_bale_welcome_photo_id']) : 0;
+        if ($welcome_photo !== (int) get_option('pam_bale_welcome_photo_id', 0)) {
+            delete_option(Pam_Bot_Profile::OPTION_PHOTO_CACHE);
+        }
+        update_option('pam_bale_welcome_photo_id', $welcome_photo, false);
+        if ($do !== 'sync') {
+            self::back('متن‌های پروفایل بازو ذخیره شد.', 'pam-bale-profile');
+        }
+        $results = Pam_Bot_Profile::sync(new Pam_Bale_Api());
+        $ok      = count(array_filter($results, static fn ($r) => !empty($r['ok'])));
+        self::back('همگام‌سازی پروفایل بازو: ' . $ok . ' از ' . count($results) . ' موفق.', 'pam-bale-profile');
     }
 
     public static function save(): void
@@ -203,9 +326,9 @@ final class Pam_Admin
         self::back('تنظیمات کیف پول ذخیره شد.');
     }
 
-    private static function back(string $notice): void
+    private static function back(string $notice, string $anchor = ''): void
     {
-        wp_safe_redirect(add_query_arg('pam_notice', rawurlencode($notice), admin_url('options-general.php?page=pam-bale')));
+        wp_safe_redirect(add_query_arg('pam_notice', rawurlencode($notice), admin_url('options-general.php?page=pam-bale')) . ($anchor !== '' ? '#' . $anchor : ''));
         exit;
     }
 }
