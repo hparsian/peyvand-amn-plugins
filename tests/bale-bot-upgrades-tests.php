@@ -141,7 +141,8 @@ namespace {
         && str_contains($installer, 'bale_reminder_24h_at datetime NULL DEFAULT NULL') && str_contains($installer, 'survey_done_at datetime NULL DEFAULT NULL')
         && !preg_match('/UPDATE[^;]*(reschedule_count|bale_reminder)/i', $installer));
     $main = file_get_contents(ZDP_PLUGIN_DIR . 'pivand-amn-client-portal.php');
-    check('version 1.22.0 + ZDP_DB_VERSION 1.0.10', str_contains($main, 'Version: 1.22.0') && str_contains($main, "define('ZDP_VERSION', '1.22.0')") && str_contains($main, "define('ZDP_DB_VERSION', '1.0.10')"));
+    check('version ≥ 1.22.0 + ZDP_DB_VERSION ≥ 1.0.10', preg_match("/define\\('ZDP_VERSION', '([0-9.]+)'\\)/", $main, $zv) === 1 && version_compare($zv[1], '1.22.0', '>=') && str_contains($main, 'Version: ' . $zv[1])
+        && preg_match("/define\\('ZDP_DB_VERSION', '([0-9.]+)'\\)/", $main, $dv) === 1 && version_compare($dv[1], '1.0.10', '>='));
     check('staff accounts still refused as clients (Channel_Gateway unchanged)', str_contains(file_get_contents(ZDP_PLUGIN_DIR . 'includes/class-channel-gateway.php'), "channel_link_refused_staff"));
 
     // ───── تنظیمات ─────
@@ -265,7 +266,7 @@ namespace {
         str_contains($alert['text'], '🆕 نوبت تازه') && str_contains($alert['text'], 'مشاوره فردی حضوری') && str_contains($alert['text'], 'ساعت ۱۰:۰۰')
         && str_contains($alert['text'], 'ربات بله') && str_contains($alert['text'], '۱٬۸۰۰٬۰۰۰ تومان') && str_contains($alert['text'], 'سارا') && !str_contains($alert['text'], 'احمدی')
         && !preg_match('/\d{4}-\d{2}-\d{2}/', $alert['text']));
-    check('new-booking alert has ✅/❌ buttons', $cbs($alert['markup']) === ['sa:b:' . $A, 'sr:b:' . $A]);
+    check('unpaid new-booking alert: no ✅/❌ buttons, deadline line instead (1.22.1)', $cbs($alert['markup']) === [] && str_contains($alert['text'], '⏳ منتظر واریز — مهلت تا '));
     check('non-staff chats get no staff alert', !array_filter($api->sent, fn ($m) => $m['chat'] !== '700' && $m['chat'] !== '900'));
 
     $api->file = $jpeg;

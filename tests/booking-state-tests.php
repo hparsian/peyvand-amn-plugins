@@ -213,7 +213,7 @@ namespace {
     $GLOBALS['__caps'] = [Role::CAP => true, 'manage_options' => true];
     check('admin is not reception-only', !Role::is_reception_only());
     check('reception user is staff (never linked/relinked as a client)', Role::is_staff_user(new WP_User(5, [Role::CAP => true])) && !Role::is_staff_user(new WP_User(6, ['read' => true])));
-    check('reception tabs limited to bookings + packages', Role::TABS === ['bookings', 'packages']);
+    check('reception tabs limited to bookings + messages + packages (1.22.1)', Role::TABS === ['bookings', 'messages', 'packages']);
 
     // ───── ۶. اعتبار بسته ─────
     update_option('zdp_payment_method', 'manual');

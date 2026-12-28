@@ -80,11 +80,8 @@ final class Admin
     {
         Reception_Role::require_can();
 
-        $tab = isset($_GET['tab']) ? sanitize_key($_GET['tab']) : 'bookings';
         $reception_only = Reception_Role::is_reception_only();
-        if ($reception_only && !in_array($tab, Reception_Role::TABS, true)) {
-            $tab = 'bookings';
-        }
+        $tab = Reception_Role::allowed_tab(isset($_GET['tab']) ? sanitize_key($_GET['tab']) : 'bookings');
         $notice = isset($_GET['zdp_notice']) ? sanitize_key($_GET['zdp_notice']) : '';
 
         // دلیل دقیق خطای ثبت/ویرایش نوبت در یک transient کوتاه‌عمر ذخیره می‌شود
@@ -713,6 +710,10 @@ final class Admin
                 <p><?php echo esc_html($m->message_text); ?></p>
                 <?php if (!empty($m->admin_reply)) : ?>
                     <p class="zdp-message-card-reply">پاسخ فعلی: <?php echo esc_html($m->admin_reply); ?></p>
+                    <?php $replied = Messages::reply_meta_label($m); ?>
+                    <?php if ($replied !== '') : ?>
+                        <p class="description"><?php echo esc_html($replied); ?></p>
+                    <?php endif; ?>
                 <?php endif; ?>
                 <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
                     <input type="hidden" name="action" value="zdp_admin_reply">
