@@ -77,6 +77,11 @@ final class Booking
         // قرار گرفت. فقط برای کاربر لاگین‌شده معنا دارد، پس نسخه‌ی nopriv ندارد.
         add_action('wp_ajax_zdp_upload_receipt', [$this, 'handle_upload_receipt']);
 
+        // ۱.۲۳.۱: پیامک مدیر فقط با شواهد پرداخت (رسید یا کیف پول بله) و فقط وقتی هشدار
+        // بله‌ی پذیرش (اولویت ۳۰) به هیچ گفتگویی نرسید؛ اولویت ۴۰ تا نتیجه‌ی آن معلوم باشد.
+        add_action('zdp_booking_receipt_recorded', [$this, 'on_receipt_admin_sms'], 40, 4);
+        add_action('pam_wallet_payment_recorded', [$this, 'on_wallet_admin_sms'], 40, 3);
+
         // شورت‌کد عمومی جدول نوبت‌دهی برای صفحه‌ی اصلی/هر صفحه‌ی معمولی سایت —
         // برخلاف فرم داخل پنل، برای مراجعِ لاگین‌نشده هم قابل‌استفاده است.
         add_shortcode('zdp_booking_widget', [$this, 'render_booking_widget_shortcode']);
@@ -845,7 +850,8 @@ final class Booking
         // بعد از دیدن رسید، وضعیت را از تب «نوبت‌ها» به «تایید شده» تغییر می‌دهد.
         if ($payment_method === 'manual') {
             Booking_State::sync_from_legacy($booking_id, 'نوبت ثبت شد (کارت‌به‌کارت)');
-            $this->notify_admin_new_booking($service_name, $price, $date, $time);
+            // ۱.۲۳.۱: پیامک مدیر دیگر هنگام ساخت نوبت کارت‌به‌کارت (هنوز پرداخت‌نشده) فرستاده
+            // نمی‌شود؛ با رسید یا پرداخت کیف پول (on_receipt_admin_sms / on_wallet_admin_sms).
             audit_log('booking_created_manual_payment', ['booking_id' => $booking_id, 'user_id' => $user_id]);
 
             $cards = get_option('zdp_manual_payment_cards', []);
@@ -1085,6 +1091,45 @@ final class Booking
             }
             audit_log('booking_confirmation_sms_failed', ['user_id' => $user_id, 'ref_id' => $ref_id]);
         }
+    }
+
+    /** ۱.۲۳.۱ — رسید تازه (سایت/پنل یا ربات؛ همه از Booking_Receipts::record/record_late). */
+    public function on_receipt_admin_sms(int $receipt_id, int $booking_id, int $user_id = 0, bool $late = false): void
+    {
+        $this->maybe_notify_admin_payment($booking_id, 'receipt');
+    }
+
+    /** ۱.۲۳.۱ — پرداخت موفق کیف پول بله برای نوبت (بسته‌ها بی‌تغییر). */
+    public function on_wallet_admin_sms(string $kind, int $ref_id, int $toman = 0): void
+    {
+        if ($kind !== 'package') {
+            $this->maybe_notify_admin_payment($ref_id, 'wallet');
+        }
+    }
+
+    /**
+     * پیامک مدیر برای شواهد پرداخت، فقط به‌عنوان جایگزین بله: اگر هشدار پذیرش همین رویداد
+     * به دست‌کم یک گفتگو رسید، پیامک نمی‌رود. برای هر نوبت حداکثر یک پیامک در ۱۰ دقیقه.
+     */
+    private function maybe_notify_admin_payment(int $booking_id, string $event): void
+    {
+        if ($booking_id <= 0) {
+            return;
+        }
+        if (class_exists('Pam_Staff') && \Pam_Staff::delivered($event, $booking_id) > 0) {
+            return;
+        }
+        $key = 'zdp_admin_sms_pay_' . $booking_id;
+        if (get_transient($key)) {
+            return;
+        }
+        $booking = $this->get_booking($booking_id);
+        if (!$booking) {
+            return;
+        }
+        set_transient($key, 1, 10 * MINUTE_IN_SECONDS);
+        $this->notify_admin_new_booking((string) $booking->service_name, (string) $booking->price, (string) $booking->booking_date, (string) $booking->booking_time);
+        audit_log('admin_sms_payment_fallback', ['booking_id' => $booking_id, 'event' => $event]);
     }
 
     /** پیامک اطلاع‌رسانی نوبت جدید برای مدیر — از کد الگوی zdp_sms_admin_body_id. */
