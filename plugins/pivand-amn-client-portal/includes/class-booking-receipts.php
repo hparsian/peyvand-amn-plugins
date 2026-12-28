@@ -122,6 +122,27 @@ final class Booking_Receipts
     }
 
     /**
+     * ۱.۲۱.۰ — رسید دیرهنگام برای نوبتی که با پایان مهلت پرداخت «ناموفق» ماند
+     * (بازه دیگر آزاد نبود): رسید (شواهد مالی) ثبت می‌شود تا پذیرش برای
+     * برگشت وجه/زمان دیگر بررسی کند، ولی حالت نوبت عوض نمی‌شود.
+     */
+    public static function record_late(int $booking_id, int $user_id, string $relative_path, string $channel = 'site'): int
+    {
+        global $wpdb;
+        $wpdb->insert(self::table(), [
+            'booking_id'  => $booking_id,
+            'user_id'     => $user_id,
+            'file_path'   => mb_substr($relative_path, 0, 255),
+            'channel'     => mb_substr(sanitize_key($channel), 0, 20),
+            'status'      => self::PENDING,
+            'created_at'  => now_utc(),
+        ]);
+        audit_log('booking_late_receipt_stored', ['booking_id' => $booking_id]);
+
+        return (int) $wpdb->insert_id;
+    }
+
+    /**
      * رد یک رسید با دلیل (الزامی). اگر رسید در انتظار دیگری نماند، نوبت به
      * «منتظر پرداخت / رسید رد شد» برمی‌گردد، receipt_path خالی می‌شود و مراجع
      * در پنل و (اگر متصل است) در بله باخبر می‌شود.
@@ -156,17 +177,23 @@ final class Booking_Receipts
 
         $still = self::latest_pending($booking_id);
         $bt    = Installer::table('bookings');
+        $hold  = null;
         if ($still) {
             $wpdb->update($bt, ['receipt_path' => (string) $still->file_path], ['id' => $booking_id], ['%s'], ['%d']);
         } else {
             $wpdb->query($wpdb->prepare("UPDATE $bt SET receipt_path = '', receipt_uploaded_at = NULL WHERE id = %d", $booking_id));
-            Booking_State::apply($booking_id, [
-                'booking_state' => Booking_State::PENDING_PAYMENT,
-                'payment_state' => Booking_State::PAY_RECEIPT_REJECTED,
-            ], 'رسید رد شد: ' . $reason);
+            $status = (string) $wpdb->get_var($wpdb->prepare("SELECT status FROM $bt WHERE id = %d", $booking_id));
+            if ($status === Payment_Hold::STATUS_CARD) {
+                Booking_State::apply($booking_id, [
+                    'booking_state' => Booking_State::PENDING_PAYMENT,
+                    'payment_state' => Booking_State::PAY_RECEIPT_REJECTED,
+                ], 'رسید رد شد: ' . $reason);
+                // ۱.۲۱.۰: مهلت پرداخت تازه برای ارسال رسید درست.
+                $hold = Payment_Hold::reset_after_rejection($booking_id);
+            }
         }
 
-        self::notify_client((int) $r->user_id, $booking_id, $reason);
+        self::notify_client((int) $r->user_id, $booking_id, $reason, $hold !== null ? Payment_Hold::creation_text($hold) : '');
 
         return ['success' => true, 'message' => 'رسید رد شد و به مراجع اطلاع داده شد.'];
     }
@@ -225,10 +252,11 @@ final class Booking_Receipts
     }
 
     /** اعلان رد رسید: صندوق پیام پنل + ربات بله (اگر گفتگو متصل است). */
-    public static function notify_client(int $user_id, int $booking_id, string $reason): void
+    public static function notify_client(int $user_id, int $booking_id, string $reason, string $deadline_text = ''): void
     {
         global $wpdb;
-        $text = 'رسید واریز نوبت شماره ' . $booking_id . ' توسط پذیرش رد شد. لطفاً رسید درست را از تب «نوبت‌ها» دوباره ارسال کنید.';
+        $text = 'رسید واریز نوبت شماره ' . $booking_id . ' توسط پذیرش رد شد. لطفاً رسید درست را از تب «نوبت‌ها» دوباره ارسال کنید.'
+            . ($deadline_text !== '' ? ' ' . $deadline_text : '');
         $wpdb->insert(Installer::table('messages'), [
             'user_id'      => $user_id,
             'message_text' => '[پذیرش] ' . $text,

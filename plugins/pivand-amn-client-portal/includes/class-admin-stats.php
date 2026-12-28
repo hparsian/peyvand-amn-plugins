@@ -30,8 +30,19 @@ final class Admin_Stats
     /** حداکثر ردیف در فهرست‌ها (برای پاسخ سبک). */
     private const LIST_LIMIT = 60;
 
-    /** مهلت پرداخت نوبت «منتظر پرداخت» (هم‌راستا با Booking::PENDING_PAYMENT_EXPIRE_MINUTES). */
+    /**
+     * مهلت پرداخت پیش‌فرض (هم‌راستا با Payment_Hold::DEFAULT_MINUTES). ۱.۲۱.۰: مقدار
+     * واقعی از تنظیم zdp_payment_hold_minutes خوانده می‌شود (unpaid_expire_minutes)؛ اگر
+     * مهلت خاموش باشد همین ۳۰ دقیقه‌ی قدیمی برای شمارش ردیف‌های بی‌مهلت می‌ماند.
+     */
     private const UNPAID_EXPIRE_MINUTES = 30;
+
+    private static function unpaid_expire_minutes(): int
+    {
+        $m = Payment_Hold::minutes();
+
+        return $m > 0 ? $m : self::UNPAID_EXPIRE_MINUTES;
+    }
 
     private const WEBHOOK_TRANSIENT = 'zdp_stats_bale_webhook';
 
@@ -325,12 +336,13 @@ final class Admin_Stats
         }
 
         $open = $this->rows(
-            'SELECT id, service_name, price, booking_date, booking_time, status, booking_state, payment_state, session_type, created_at FROM '
+            'SELECT id, service_name, price, booking_date, booking_time, status, booking_state, payment_state, session_type, created_at, hold_expires_at FROM '
             . Installer::table('bookings')
             . " WHERE booking_state IN ('awaiting_reception', 'pending_payment') OR (booking_state IS NULL AND status IN ('در انتظار بررسی', 'در انتظار پرداخت', 'در انتظار تایید واریز')) ORDER BY booking_date ASC, booking_time ASC"
         );
 
-        $cutoff   = gmdate('Y-m-d H:i:s', $now->getTimestamp() - self::UNPAID_EXPIRE_MINUTES * 60);
+        $cutoff   = gmdate('Y-m-d H:i:s', $now->getTimestamp() - self::unpaid_expire_minutes() * 60);
+        $now_utc  = gmdate('Y-m-d H:i:s', $now->getTimestamp());
         $awaiting = [];
         $unpaid   = [];
         foreach ($open as $b) {
@@ -345,7 +357,9 @@ final class Admin_Stats
             ];
             if ($state === Booking_State::AWAITING_RECEPTION) {
                 $awaiting[] = $item;
-            } elseif ($state === Booking_State::PENDING_PAYMENT && (string) $b->created_at < $cutoff) {
+            } elseif ($state === Booking_State::PENDING_PAYMENT && (
+                !empty($b->hold_expires_at) ? (string) $b->hold_expires_at < $now_utc : (string) $b->created_at < $cutoff
+            )) {
                 $unpaid[] = $item;
             }
         }
@@ -363,7 +377,7 @@ final class Admin_Stats
             ],
             'unpaid_expired' => [
                 'count'          => count($unpaid),
-                'expire_minutes' => self::UNPAID_EXPIRE_MINUTES,
+                'expire_minutes' => self::unpaid_expire_minutes(),
                 'bookings'       => array_slice($unpaid, 0, self::LIST_LIMIT),
             ],
         ];

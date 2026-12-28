@@ -598,7 +598,8 @@ class Pam_Bot
             $this->api->send($chat_id, "✅ درخواست نوبت شما ثبت شد (شماره " . $this->fa_digits((string) $booking_id) . ").\n\n"
                 . 'مبلغ ' . $this->money((string) ($service['price'] ?? '')) . " را به یکی از کارت‌های زیر واریز کنید:\n\n"
                 . $this->cards_text((array) ($result['data']['cards'] ?? []))
-                . "\n\nسپس همین‌جا عکس رسید را بفرستید. بعد از بررسی رسید و تأیید نهایی پذیرش، نتیجه از همین ربات به شما اعلام می‌شود.", $this->main_menu());
+                . "\n\nسپس همین‌جا عکس رسید را بفرستید. بعد از بررسی رسید و تأیید نهایی پذیرش، نتیجه از همین ربات به شما اعلام می‌شود."
+                . (!empty($result['data']['hold_text']) ? "\n\n⏳ " . (string) $result['data']['hold_text'] : ''), $this->main_menu());
             if ($booking_id > 0 && class_exists('Pam_Wallet') && Pam_Wallet::enabled()) {
                 $this->api->send($chat_id, 'یا بدون کارت‌به‌کارت، مستقیم از کیف پول بله بپردازید:', ['inline_keyboard' => [
                     [['text' => '👛 پرداخت با کیف پول بله', 'callback_data' => 'wpay:' . $booking_id]],
@@ -638,6 +639,17 @@ class Pam_Bot
         }
         $pending = ZdpPlugin::instance()->booking()->get_pending_manual_payment_booking($user_id);
         if (!$pending) {
+            // ۱.۲۱.۰: مهلت پرداخت تمام شده ولی مراجع شاید واریز کرده — رسید دیرهنگام پذیرفته می‌شود.
+            $late = $this->late_receipt_booking($user_id);
+            if ($late) {
+                $keep = $this->keep($data);
+                $keep['receipt_booking'] = (int) $late->id;
+                Pam_Store::save_session(self::CHANNEL, $chat_id, 'await_receipt', $keep);
+                $this->api->send($chat_id, 'مهلت پرداخت نوبت ' . $this->jalali((string) $late->booking_date) . ' ساعت ' . $this->fa_digits(substr((string) $late->booking_time, 0, 5))
+                    . ' تمام شده است. اگر مبلغ را واریز کرده‌اید، عکس رسید را همین‌جا بفرستید تا پذیرش بررسی کند؛ وگرنه برای نوبت تازه «' . self::BTN_BOOK . '» را بزنید.', $this->main_menu());
+
+                return;
+            }
             $this->api->send($chat_id, 'نوبتی منتظر رسید واریز ندارید. برای ثبت نوبت «' . self::BTN_BOOK . '» را بزنید.', $this->main_menu());
 
             return;
@@ -661,6 +673,7 @@ class Pam_Bot
         $booking_id = (int) ($data['receipt_booking'] ?? 0);
         if ($booking_id <= 0) {
             $pending    = ZdpPlugin::instance()->booking()->get_pending_manual_payment_booking($user_id);
+            $pending    = $pending ?: $this->late_receipt_booking($user_id);
             $booking_id = $pending ? (int) $pending->id : 0;
         }
         if ($booking_id <= 0) {
@@ -682,7 +695,22 @@ class Pam_Bot
             return;
         }
         $this->reset($chat_id, $data['start_param'] ?? null);
-        $this->api->send($chat_id, "🧾 رسید دریافت شد و برای بررسی به پذیرش رفت.\nبعد از بررسی رسید و تأیید نهایی نوبت، نتیجه از همین ربات اعلام می‌شود.", $this->main_menu());
+        $outcome = (string) ($result['outcome'] ?? 'normal');
+        if ($outcome === 'late_slot_taken') {
+            $this->api->send($chat_id, "🧾 رسید شما دریافت و ثبت شد، اما مهلت پرداخت این نوبت تمام شده بود و این زمان دیگر آزاد نیست.\nهمکاران پذیرش برای بازگرداندن وجه یا تعیین زمان دیگر با شما تماس می‌گیرند.", $this->main_menu());
+
+            return;
+        }
+        $this->api->send($chat_id, ($outcome === 'late_revived' ? "🧾 مهلت پرداخت گذشته بود، اما این زمان هنوز آزاد بود و نوبت برای شما نگه داشته شد.\n" : '')
+            . "🧾 رسید دریافت شد و برای بررسی به پذیرش رفت.\nبعد از بررسی رسید و تأیید نهایی نوبت، نتیجه از همین ربات اعلام می‌شود.", $this->main_menu());
+    }
+
+    /** ۱.۲۱.۰: نوبتِ منقضی‌شده با مهلت پرداخت که هنوز رسید دیرهنگام می‌پذیرد (اگر هسته پشتیبانی کند). */
+    private function late_receipt_booking(int $user_id): ?object
+    {
+        $booking = ZdpPlugin::instance()->booking();
+
+        return method_exists($booking, 'get_late_receipt_booking') ? $booking->get_late_receipt_booking($user_id) : null;
     }
 
     private function extract_image_file_id(array $msg): string
@@ -781,6 +809,10 @@ class Pam_Bot
         }
         $booking = ZdpPlugin::instance()->booking()->get_booking($booking_id);
         if (!$booking) {
+            return;
+        }
+        // ۱.۲۱.۰: پایان مهلت پرداخت پیام اختصاصی خودش را دارد (Payment_Hold)؛ متن عمومی «ناموفق» دوباره نرود.
+        if ($new_status === 'ناموفق' && !empty($booking->hold_expired_at)) {
             return;
         }
         $chats = Pam_Store::chats_for_user(self::CHANNEL, (int) $booking->user_id);

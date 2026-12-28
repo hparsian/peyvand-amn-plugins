@@ -13,6 +13,7 @@ namespace {
     define('ABSPATH', __DIR__ . '/');
     define('MINUTE_IN_SECONDS', 60);
     define('HOUR_IN_SECONDS', 3600);
+    if (!defined('ARRAY_A')) { define('ARRAY_A', 'ARRAY_A'); }
     define('ZDP_PLUGIN_DIR', dirname(__DIR__, 2) . '/plugins/pivand-amn-client-portal/');
 
     $GLOBALS['__opts'] = [];
@@ -124,7 +125,7 @@ namespace {
             return $n;
         }
         public function get_var(string $sql) { $r = $this->pdo->query($sql)->fetch(PDO::FETCH_NUM); return $r ? $r[0] : null; }
-        public function get_row(string $sql) { $r = $this->pdo->query($sql)->fetch(PDO::FETCH_OBJ); return $r ?: null; }
+        public function get_row(string $sql, $output = null) { $r = $this->pdo->query($sql)->fetch($output === 'ARRAY_A' ? PDO::FETCH_ASSOC : PDO::FETCH_OBJ); return $r ?: null; }
         public function get_results(string $sql) { return $this->pdo->query($sql)->fetchAll(PDO::FETCH_OBJ); }
         public function get_col(string $sql) { return $this->pdo->query($sql)->fetchAll(PDO::FETCH_COLUMN, 0); }
         public function insert(string $t, array $d, $f = null) {
