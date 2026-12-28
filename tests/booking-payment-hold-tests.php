@@ -65,7 +65,7 @@ namespace {
     $installer = file_get_contents(ZDP_PLUGIN_DIR . 'includes/class-installer.php');
     check('installer DDL: nullable hold columns + index (additive, no default backfill)', str_contains($installer, 'hold_expires_at datetime NULL DEFAULT NULL') && str_contains($installer, 'KEY hold_expires_at (hold_expires_at)') && !preg_match('/UPDATE[^;]*hold_expires_at/i', $installer));
     $main = file_get_contents(ZDP_PLUGIN_DIR . 'pivand-amn-client-portal.php');
-    check('ZDP_DB_VERSION bumped to 1.0.9', str_contains($main, "define('ZDP_DB_VERSION', '1.0.9')"));
+    check('ZDP_DB_VERSION bumped to at least 1.0.9', preg_match("/define\\('ZDP_DB_VERSION', '([0-9.]+)'\\)/", $main, $dbv) === 1 && version_compare($dbv[1], '1.0.9', '>='));
 
     update_option('zdp_services_list', [['id' => 'svc', 'name' => 'مشاوره فردی حضوری', 'price' => '1800000', 'type' => 'in_person']]);
     update_option('zdp_payment_method', 'manual');

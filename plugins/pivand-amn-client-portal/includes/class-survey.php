@@ -575,6 +575,50 @@ final class Survey
         return implode("\n", $lines);
     }
 
+    /**
+     * ۱.۲۲.۰ — نظرسنجی کوتاه بعد از جلسه از بازوی بله، در همان جدول نظرسنجی (تب «نظرسنجی»).
+     * مثل فرم سایت بی‌نام است: هیچ شناسه‌ی کاربر/نوبت ذخیره نمی‌شود؛ فقط امتیاز ۱ تا ۵،
+     * نظر اختیاری و منبع. consent = 0 یعنی در نظرات عمومی نمایش داده نمی‌شود مگر مدیر تأیید کند.
+     *
+     * @return int شناسه‌ی ردیف نظرسنجی یا ۰
+     */
+    public function record_bot_feedback(int $rating, string $source = 'bale'): int
+    {
+        if ($rating < 1 || $rating > 5) {
+            return 0;
+        }
+        global $wpdb;
+        $ok = $wpdb->insert(Installer::table('surveys'), [
+            'q1'            => '',
+            'q2'            => '',
+            'q3'            => '',
+            'suggestions'   => '',
+            'rating'        => $rating,
+            'extra_answers' => wp_json_encode(['source' => ['label' => 'منبع', 'answer' => $source === 'bale' ? 'بازوی بله (بعد از جلسه)' : $source]], JSON_UNESCAPED_UNICODE),
+            'consent'       => 0,
+            'approved'      => 0,
+            'created_at'    => now_utc(),
+        ], ['%s', '%s', '%s', '%s', '%d', '%s', '%d', '%d', '%s']);
+
+        return $ok === false ? 0 : (int) $wpdb->insert_id;
+    }
+
+    /** نظر اختیاری همان نظرسنجی بله؛ فقط یک‌بار (اگر هنوز خالی است). */
+    public function add_bot_comment(int $survey_id, string $text): bool
+    {
+        $text = mb_substr(trim(sanitize_textarea_field($text)), 0, 1000);
+        if ($survey_id <= 0 || $text === '') {
+            return false;
+        }
+        global $wpdb;
+
+        return (int) $wpdb->query($wpdb->prepare(
+            'UPDATE ' . Installer::table('surveys') . " SET suggestions = %s WHERE id = %d AND (suggestions IS NULL OR suggestions = '')",
+            $text,
+            $survey_id
+        )) === 1;
+    }
+
     public function get_pending_surveys(int $limit = 100): array
     {
         global $wpdb;

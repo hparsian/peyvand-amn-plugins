@@ -414,6 +414,10 @@ final class Pam_Wallet
         if ($chat_id !== '') {
             $this->api->send($chat_id, self::receipt_text($payment, $target, $total, $ref, $this->api));
         }
+        // ۱.۲۲.۰: هشدار پذیرش در بله (Pam_Staff).
+        if (function_exists('do_action')) {
+            do_action('pam_wallet_payment_recorded', (string) $payment['kind'], (int) $payment['ref_id'], intdiv($total, 10));
+        }
 
         return 'recorded';
     }

@@ -30,7 +30,18 @@ class Pam_Bot
     private const BTN_CANCEL   = '❌ انصراف';
     private const BTN_PHONE    = '📱 ارسال شماره موبایل';
 
+    /** متن دکمه‌های منوی پایین؛ در مرحله‌های متنی (نظر بعد از جلسه) به‌جای متن آزاد پذیرفته می‌شوند. */
+    private const MENU_TEXTS = [self::BTN_BOOK, self::BTN_PRICES, self::BTN_RECEIPT, self::BTN_TRACK, self::BTN_SERVICES, self::BTN_CONTACT, self::BTN_ADDRESS, self::BTN_HELP];
+
     private Pam_Bale_Api $api;
+
+    /** ۱.۲۲.۰ — API مشترک برای اعلان‌های ایستا (notify_user، یادآوری، نظرسنجی)؛ در آزمون‌ها تزریق می‌شود. */
+    private static ?Pam_Bale_Api $shared_api = null;
+
+    public static function set_api(?Pam_Bale_Api $api): void
+    {
+        self::$shared_api = $api;
+    }
 
     /** @var Pam_Wallet|null کیف پول بله (۱.۱۸.۰)؛ در آزمون‌ها تزریق می‌شود. */
     private ?object $wallet;
@@ -99,6 +110,12 @@ class Pam_Bot
         }
 
         $text    = trim((string) ($msg['text'] ?? ''));
+
+        // ۱.۲۲.۰ — گفتگوی پذیرش (لینک staff_ یا گفتگوی کارمندِ متصل) هرگز وارد جریان مراجع نمی‌شود.
+        if (class_exists('Pam_Staff') && Pam_Staff::handle_message($this->api, $chat_id, $from_id, $text)) {
+            return;
+        }
+
         $session = Pam_Store::get_session(self::CHANNEL, $chat_id);
         $step    = $session['step'];
         $data    = $session['data'];
@@ -198,6 +215,14 @@ class Pam_Bot
                 $this->receive_reception_message($chat_id, $from_id, $text);
 
                 return;
+            case 'await_survey_comment':
+                if (!in_array($text, self::MENU_TEXTS, true)) {
+                    $this->receive_survey_comment($chat_id, $text, $data);
+
+                    return;
+                }
+                $this->reset($chat_id, $data['start_param'] ?? null);
+                break;
         }
 
         switch ($text) {
@@ -295,8 +320,16 @@ class Pam_Bot
 
             return;
         }
+        // ۱.۲۲.۰ — دکمه‌های تأیید/رد هشدارهای پذیرش (فقط گفتگوی پذیرشِ متصل).
+        if ($kind === 'sa' || $kind === 'sr') {
+            if (class_exists('Pam_Staff')) {
+                Pam_Staff::handle_callback($this->api, $chat_id, $from_id, $kind, $value);
+            }
+
+            return;
+        }
         if ($user_id <= 0) {
-            $this->ask_phone($chat_id, $data, 'book');
+            $this->ask_phone($chat_id, $data, str_starts_with($kind, 'pk') ? 'pkg' : 'book');
 
             return;
         }
@@ -340,16 +373,59 @@ class Pam_Bot
                     return;
                 }
                 $data['time'] = $value;
-                $full_name    = (string) get_user_meta($user_id, 'zdp_full_name', true);
-                if (mb_strlen($full_name) < 2) {
-                    Pam_Store::save_session(self::CHANNEL, $chat_id, 'await_name', $data);
-                    $this->api->send($chat_id, 'نام و نام‌خانوادگی خود را بنویسید:', $this->cancel_keyboard());
+                unset($data['online_app']);
+                $this->continue_after_time($chat_id, $user_id, $data);
+
+                return;
+            case 'app': // ۱.۲۲.۰ — برنامه‌ی تماس جلسه‌ی آنلاین
+                if (!in_array($value, ['bale', 'whatsapp'], true) || empty($data['service_id']) || empty($data['time'])) {
+                    $this->begin_booking($chat_id, $from_id, $data);
 
                     return;
                 }
-                $data['full_name'] = $full_name;
-                Pam_Store::save_session(self::CHANNEL, $chat_id, 'confirm', $data);
-                $this->send_summary($chat_id, $data);
+                $data['online_app'] = $value;
+                $this->continue_after_time($chat_id, $user_id, $data);
+
+                return;
+            case 'rs': // ۱.۲۲.۰ — جابه‌جایی نوبت
+                $this->start_reschedule($chat_id, $user_id, (int) $value, $data);
+
+                return;
+            case 'rd':
+                $this->reschedule_pick_day($chat_id, $user_id, $value, $data);
+
+                return;
+            case 'rt':
+                $this->reschedule_pick_time($chat_id, $user_id, $value, $data);
+
+                return;
+            case 'rk':
+                $this->reschedule_confirm($chat_id, $user_id, $data);
+
+                return;
+            case 'sv': // ۱.۲۲.۰ — نظرسنجی بعد از جلسه
+                $this->receive_survey_rating($chat_id, $user_id, $value, $data);
+
+                return;
+            case 'svx':
+                $this->reset($chat_id, $data['start_param'] ?? null);
+                $this->api->send($chat_id, 'ممنون از همراهی‌تان 🌿', $this->main_menu());
+
+                return;
+            case 'pks': // ۱.۲۲.۰ — خرید بسته در بازو
+                $this->package_pick_service($chat_id, $value, $data);
+
+                return;
+            case 'pko':
+                $this->package_pick_offer($chat_id, (int) $value, $data);
+
+                return;
+            case 'pky':
+                $this->package_create($chat_id, $user_id, (int) $value, $data);
+
+                return;
+            case 'pkr':
+                $this->package_ask_receipt($chat_id, $user_id, (int) $value, $data);
 
                 return;
             case 'ok': // تأیید نهایی
@@ -431,6 +507,8 @@ class Pam_Bot
             $this->ask_receipt($chat_id, $from_id, $data);
         } elseif ($after === 'message') {
             $this->ask_reception_message($chat_id, $from_id, $data);
+        } elseif ($after === 'pkg') {
+            $this->send_packages($chat_id, $from_id);
         } else {
             $this->begin_booking($chat_id, $from_id, $data);
         }
@@ -536,6 +614,45 @@ class Pam_Bot
         $this->send_summary($chat_id, $data);
     }
 
+    /** ۱.۲۲.۰ — بعد از انتخاب ساعت: برنامه‌ی تماس (فقط جلسه‌ی آنلاین) ← نام (اگر نیست) ← خلاصه. */
+    private function continue_after_time(string $chat_id, int $user_id, array $data): void
+    {
+        $service = $this->find_service((string) ($data['service_id'] ?? ''));
+        if ($service && $this->is_online_service($service) && empty($data['online_app'])) {
+            Pam_Store::save_session(self::CHANNEL, $chat_id, 'pick_app', $data);
+            $this->api->send($chat_id, 'جلسه‌ی آنلاین از طریق کدام برنامه؟', ['inline_keyboard' => [
+                [['text' => 'بله', 'callback_data' => 'app:bale'], ['text' => 'واتساپ', 'callback_data' => 'app:whatsapp']],
+                [['text' => 'انصراف', 'callback_data' => 'x']],
+            ]]);
+
+            return;
+        }
+        $full_name = (string) get_user_meta($user_id, 'zdp_full_name', true);
+        if (mb_strlen($full_name) < 2) {
+            Pam_Store::save_session(self::CHANNEL, $chat_id, 'await_name', $data);
+            $this->api->send($chat_id, 'نام و نام‌خانوادگی خود را بنویسید:', $this->cancel_keyboard());
+
+            return;
+        }
+        $data['full_name'] = $full_name;
+        Pam_Store::save_session(self::CHANNEL, $chat_id, 'confirm', $data);
+        $this->send_summary($chat_id, $data);
+    }
+
+    private function is_online_service(array $service): bool
+    {
+        if (class_exists('\\ZoojDarman\\ClientPortal\\Booking')) {
+            return \ZoojDarman\ClientPortal\Booking::is_online_service($service);
+        }
+
+        return (string) ($service['type'] ?? '') === 'online';
+    }
+
+    private static function app_label(string $app): string
+    {
+        return ['bale' => 'بله', 'whatsapp' => 'واتساپ'][$app] ?? '';
+    }
+
     private function send_summary(string $chat_id, array $data): void
     {
         $service = $this->find_service((string) ($data['service_id'] ?? ''));
@@ -549,6 +666,7 @@ class Pam_Bot
             . '• روز: ' . $this->jalali((string) $data['date']) . "\n"
             . '• ساعت: ' . $this->fa_digits((string) $data['time']) . "\n"
             . '• مبلغ: ' . $this->money((string) $service['price']) . "\n"
+            . (!empty($data['online_app']) ? '• تماس جلسه از طریق: ' . self::app_label((string) $data['online_app']) . "\n" : '')
             . '• به نام: ' . $data['full_name'] . "\n\n"
             . 'با تأیید، درخواست نوبت ثبت می‌شود. نوبت بعد از بررسی پرداخت و تأیید نهایی پذیرش قطعی می‌شود.';
         $this->api->send($chat_id, $text, ['inline_keyboard' => [
@@ -571,8 +689,17 @@ class Pam_Bot
             'booking_date' => (string) $data['date'],
             'booking_time' => (string) $data['time'],
             'full_name'    => (string) $data['full_name'],
+            'booking_source' => self::CHANNEL,
+            'online_app'   => (string) ($data['online_app'] ?? ''),
         ]);
 
+        if (empty($result['success']) && !empty($result['data']['unpaid_cap'])) {
+            // ۱.۲۲.۰: سقف نوبت پرداخت‌نشده → همان پیام + دکمه‌های پرداخت/رسید نوبت قبلی (نه انتخاب روز دوباره).
+            $this->reset($chat_id, $data['start_param'] ?? null);
+            $this->send_cap_refusal($chat_id, $user_id, (string) ($result['data']['message'] ?? ''));
+
+            return;
+        }
         if (empty($result['success'])) {
             $this->api->send($chat_id, (string) ($result['data']['message'] ?? 'ثبت نوبت ناموفق بود.'));
             $service = $this->find_service((string) $data['service_id']);
@@ -671,10 +798,20 @@ class Pam_Bot
             return;
         }
         $booking_id = (int) ($data['receipt_booking'] ?? 0);
-        if ($booking_id <= 0) {
+        $package_id = (int) ($data['receipt_package'] ?? 0);
+        if ($booking_id <= 0 && $package_id <= 0) {
             $pending    = ZdpPlugin::instance()->booking()->get_pending_manual_payment_booking($user_id);
             $pending    = $pending ?: $this->late_receipt_booking($user_id);
             $booking_id = $pending ? (int) $pending->id : 0;
+            if ($booking_id <= 0) {
+                $pkg        = $this->pending_package_without_receipt($user_id);
+                $package_id = $pkg ? (int) $pkg->id : 0;
+            }
+        }
+        if ($package_id > 0 && $booking_id <= 0) {
+            $this->handle_package_receipt_file($chat_id, $user_id, $package_id, $file_id, $data);
+
+            return;
         }
         if ($booking_id <= 0) {
             $this->api->send($chat_id, 'نوبتی منتظر رسید واریز پیدا نشد. اگر سؤالی دارید «' . self::BTN_CONTACT . '» را بزنید.', $this->main_menu());
@@ -746,12 +883,24 @@ class Pam_Bot
 
             return;
         }
-        $lines = ['آخرین نوبت‌های شما:'];
+        $lines   = ['آخرین نوبت‌های شما:'];
+        $buttons = [];
+        $can_rs  = class_exists('\\ZoojDarman\\ClientPortal\\Booking');
         foreach ($rows as $b) {
-            $lines[] = '• ' . $b->service_name . ' — ' . $this->jalali((string) $b->booking_date) . ' ساعت ' . $this->fa_digits(substr((string) $b->booking_time, 0, 5))
-                . "\n  وضعیت: " . $this->status_text($b);
+            $when    = $this->jalali((string) $b->booking_date) . ' ساعت ' . $this->fa_digits(substr((string) $b->booking_time, 0, 5));
+            $line    = '• ' . $b->service_name . ' — ' . $when . "\n  وضعیت: " . $this->status_text($b);
+            // ۱.۲۲.۰: جابه‌جایی یک‌باره تا ۲۴ ساعت پیش از جلسه؛ لغو توسط مراجع وجود ندارد.
+            $why = $can_rs ? \ZoojDarman\ClientPortal\Booking::reschedule_eligibility($b) : 'state';
+            if ($why === 'ok') {
+                $buttons[] = [['text' => '🔁 جابه‌جایی — ' . $when, 'callback_data' => 'rs:' . (int) $b->id]];
+            } elseif ($why === 'too_late' && \ZoojDarman\ClientPortal\Booking::session_ts($b) > time()) {
+                $line .= "\n  کمتر از ۲۴ ساعت به جلسه مانده؛ برای جابه‌جایی با پذیرش تماس بگیرید: " . $this->reception_phone();
+            } elseif ($why === 'used' && \ZoojDarman\ClientPortal\Booking::session_ts($b) > time()) {
+                $line .= "\n  این نوبت یک‌بار جابه‌جا شده؛ برای تغییر دوباره با پذیرش تماس بگیرید.";
+            }
+            $lines[] = $line;
         }
-        $this->api->send($chat_id, implode("\n", $lines), $this->main_menu());
+        $this->api->send($chat_id, implode("\n", $lines), $buttons ? ['inline_keyboard' => $buttons] : $this->main_menu());
     }
 
     private function ask_reception_message(string $chat_id, string $from_id, array $data): void
@@ -785,7 +934,7 @@ class Pam_Bot
      *
      * @return int تعداد گفتگوهایی که پیام برایشان فرستاده شد
      */
-    public static function notify_user(int $user_id, string $text): int
+    public static function notify_user(int $user_id, string $text, ?array $markup = null): int
     {
         if ($user_id <= 0 || Pam_Bale_Api::token() === '' || !get_option('pam_bale_enabled')) {
             return 0;
@@ -794,9 +943,9 @@ class Pam_Bot
         if (!$chats) {
             return 0;
         }
-        $bot = new self();
+        $bot = new self(self::$shared_api);
         foreach ($chats as $chat_id) {
-            $bot->api->send($chat_id, $text);
+            $bot->api->send($chat_id, $text, $markup);
         }
 
         return count($chats);
@@ -811,6 +960,12 @@ class Pam_Bot
         if (!$booking) {
             return;
         }
+        // ۱.۲۲.۰: «انجام شده» → نظرسنجی کوتاه + «رزرو جلسه‌ی بعد» (یک‌بار برای هر نوبت).
+        if ($new_status === 'انجام شده') {
+            self::send_survey($booking);
+
+            return;
+        }
         // ۱.۲۱.۰: پایان مهلت پرداخت پیام اختصاصی خودش را دارد (Payment_Hold)؛ متن عمومی «ناموفق» دوباره نرود.
         if ($new_status === 'ناموفق' && !empty($booking->hold_expired_at)) {
             return;
@@ -819,7 +974,7 @@ class Pam_Bot
         if (!$chats) {
             return;
         }
-        $bot  = new self();
+        $bot  = new self(self::$shared_api);
         $when = $bot->jalali((string) $booking->booking_date) . ' ساعت ' . $bot->fa_digits(substr((string) $booking->booking_time, 0, 5));
         $map  = [
             'تایید شده' => '✅ نوبت شما برای ' . $when . ' تأیید شد.',
@@ -833,6 +988,395 @@ class Pam_Bot
         foreach ($chats as $chat_id) {
             $bot->api->send($chat_id, $map[$new_status]);
         }
+    }
+
+    // ── ۱.۲۲.۰: سقف نوبت پرداخت‌نشده ─────────────────────────────────
+
+    /** پیام سقف + دکمه‌های پرداخت/ارسال رسید همان نوبت پرداخت‌نشده (به‌جای انتخاب روز دوباره). */
+    private function send_cap_refusal(string $chat_id, int $user_id, string $message): void
+    {
+        $booking = ZdpPlugin::instance()->booking();
+        $pending = null;
+        // همان نوبتی که سقف را پر کرده: پرداخت‌نشده با مهلت باز (جدیدترین).
+        foreach ((array) $booking->get_bookings_for_user($user_id) as $b) {
+            if (is_object($b) && in_array((string) $b->status, ['در انتظار تایید واریز', 'در انتظار پرداخت'], true)
+                && !empty($b->hold_expires_at) && (string) $b->hold_expires_at >= gmdate('Y-m-d H:i:s')
+                && ($pending === null || (int) $b->id > (int) $pending->id)) {
+                $pending = $b;
+            }
+        }
+        if ($pending === null && method_exists($booking, 'get_pending_manual_payment_booking')) {
+            $pending = $booking->get_pending_manual_payment_booking($user_id);
+        }
+        $text    = $message !== '' ? $message : 'شما نوبت پرداخت‌نشده دارید. لطفاً ابتدا هزینه‌ی همان نوبت را بپردازید.';
+        $rows    = [];
+        if ($pending) {
+            $text .= "\n\nنوبت پرداخت‌نشده‌ی شما:\n• " . (string) ($pending->service_name ?? 'نوبت مشاوره') . "\n• "
+                . $this->jalali((string) $pending->booking_date) . ' ساعت ' . $this->fa_digits(substr((string) $pending->booking_time, 0, 5))
+                . "\n• مبلغ: " . $this->money((string) $pending->price);
+            if (class_exists('Pam_Wallet') && Pam_Wallet::enabled()) {
+                $rows[] = [['text' => '👛 پرداخت با کیف پول بله', 'callback_data' => 'wpay:' . (int) $pending->id]];
+            }
+            $rows[] = [['text' => empty($pending->receipt_path) ? '🧾 کارت‌به‌کارت و ارسال رسید' : '🧾 ارسال رسید دیگر', 'callback_data' => 'm:receipt']];
+        }
+        $rows[] = [['text' => '🗓 نوبت‌های من', 'callback_data' => 'm:my']];
+        $this->api->send($chat_id, $text, ['inline_keyboard' => $rows]);
+    }
+
+    // ── ۱.۲۲.۰: جابه‌جایی نوبت توسط مراجع ─────────────────────────────
+
+    /** نوبتِ خودِ مراجع که هنوز طبق قواعد جابه‌جاشدنی است؛ وگرنه پیام مناسب و null. */
+    private function reschedulable(string $chat_id, int $user_id, int $booking_id): ?object
+    {
+        $booking = ZdpPlugin::instance()->booking();
+        $b       = $booking_id > 0 ? $booking->get_booking($booking_id) : null;
+        if (!$b || (int) $b->user_id !== $user_id || !class_exists('\\ZoojDarman\\ClientPortal\\Booking')) {
+            $this->api->send($chat_id, 'نوبت پیدا نشد.', $this->main_menu());
+
+            return null;
+        }
+        $why = \ZoojDarman\ClientPortal\Booking::reschedule_eligibility($b);
+        if ($why === 'ok') {
+            return $b;
+        }
+        $msg = [
+            'too_late' => 'کمتر از ۲۴ ساعت به این جلسه مانده است و جابه‌جایی از بازو ممکن نیست. لطفاً با پذیرش تماس بگیرید: ' . $this->reception_phone(),
+            'used'     => 'این نوبت یک‌بار جابه‌جا شده است. برای تغییر دوباره با پذیرش تماس بگیرید: ' . $this->reception_phone(),
+        ][$why] ?? 'این نوبت قابل جابه‌جایی نیست.';
+        $this->api->send($chat_id, $msg, $this->main_menu());
+
+        return null;
+    }
+
+    private function start_reschedule(string $chat_id, int $user_id, int $booking_id, array $data): void
+    {
+        $b = $this->reschedulable($chat_id, $user_id, $booking_id);
+        if (!$b) {
+            return;
+        }
+        $open = ZdpPlugin::instance()->booking()->reschedule_open_slots($b);
+        $rows = [];
+        $row  = [];
+        foreach (array_keys($open) as $date) {
+            $row[] = ['text' => $this->jalali((string) $date), 'callback_data' => 'rd:' . $date];
+            if (count($row) === 2) {
+                $rows[] = $row;
+                $row    = [];
+            }
+        }
+        if ($row) {
+            $rows[] = $row;
+        }
+        if (!$rows) {
+            $this->api->send($chat_id, 'در دو هفته‌ی آینده زمان خالی دیگری برای این نوع جلسه نیست. لطفاً با پذیرش تماس بگیرید: ' . $this->reception_phone(), $this->main_menu());
+
+            return;
+        }
+        $keep               = $this->keep($data);
+        $keep['rs_booking'] = (int) $b->id;
+        Pam_Store::save_session(self::CHANNEL, $chat_id, 'rs_day', $keep);
+        $rows[] = [['text' => 'انصراف', 'callback_data' => 'x']];
+        $this->api->send($chat_id, '🔁 جابه‌جایی نوبت «' . (string) $b->service_name . '» — ' . $this->jalali((string) $b->booking_date) . ' ساعت ' . $this->fa_digits(substr((string) $b->booking_time, 0, 5))
+            . "\nهر نوبت فقط یک‌بار جابه‌جا می‌شود؛ مبلغ و پرداخت همان می‌ماند.\nروز تازه را انتخاب کنید:", ['inline_keyboard' => $rows]);
+    }
+
+    private function reschedule_pick_day(string $chat_id, int $user_id, string $date, array $data): void
+    {
+        $b = $this->reschedulable($chat_id, $user_id, (int) ($data['rs_booking'] ?? 0));
+        if (!$b || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            return;
+        }
+        $times = ZdpPlugin::instance()->booking()->reschedule_open_slots($b)[$date] ?? [];
+        if (!$times) {
+            $this->api->send($chat_id, 'زمان‌های این روز همین حالا پر شد. لطفاً روز دیگری انتخاب کنید.');
+            $this->start_reschedule($chat_id, $user_id, (int) $b->id, $data);
+
+            return;
+        }
+        $data['rs_date'] = $date;
+        Pam_Store::save_session(self::CHANNEL, $chat_id, 'rs_time', $data);
+        $rows = [];
+        foreach (array_chunk($times, 3) as $chunk) {
+            $rows[] = array_map(fn ($t) => ['text' => $this->fa_digits($t), 'callback_data' => 'rt:' . $t], $chunk);
+        }
+        $rows[] = [['text' => '↩️ تغییر روز', 'callback_data' => 'rs:' . (int) $b->id], ['text' => 'انصراف', 'callback_data' => 'x']];
+        $this->api->send($chat_id, $this->jalali($date) . "\nساعت تازه را انتخاب کنید:", ['inline_keyboard' => $rows]);
+    }
+
+    private function reschedule_pick_time(string $chat_id, int $user_id, string $time, array $data): void
+    {
+        $b = $this->reschedulable($chat_id, $user_id, (int) ($data['rs_booking'] ?? 0));
+        if (!$b || empty($data['rs_date']) || !preg_match('/^\d{2}:\d{2}$/', $time)) {
+            return;
+        }
+        $data['rs_time'] = $time;
+        Pam_Store::save_session(self::CHANNEL, $chat_id, 'rs_confirm', $data);
+        $this->api->send($chat_id, "جابه‌جایی نوبت:\n• از: " . $this->jalali((string) $b->booking_date) . ' ساعت ' . $this->fa_digits(substr((string) $b->booking_time, 0, 5))
+            . "\n• به: " . $this->jalali((string) $data['rs_date']) . ' ساعت ' . $this->fa_digits($time)
+            . "\n\nبعد از تأیید، زمان قبلی آزاد می‌شود و این نوبت دیگر از بازو جابه‌جا نمی‌شود.", ['inline_keyboard' => [
+                [['text' => '✅ تأیید جابه‌جایی', 'callback_data' => 'rk:1']],
+                [['text' => '↩️ تغییر روز', 'callback_data' => 'rs:' . (int) $b->id], ['text' => 'انصراف', 'callback_data' => 'x']],
+            ]]);
+    }
+
+    private function reschedule_confirm(string $chat_id, int $user_id, array $data): void
+    {
+        $id = (int) ($data['rs_booking'] ?? 0);
+        if ($id <= 0 || empty($data['rs_date']) || empty($data['rs_time'])) {
+            $this->api->send($chat_id, 'اطلاعات جابه‌جایی کامل نیست. لطفاً از «🗓 نوبت‌های من» دوباره شروع کنید.', $this->main_menu());
+
+            return;
+        }
+        $r = ZdpPlugin::instance()->booking()->reschedule_booking($id, $user_id, (string) $data['rs_date'], (string) $data['rs_time']);
+        $this->reset($chat_id, $data['start_param'] ?? null);
+        if (empty($r['success'])) {
+            $this->api->send($chat_id, (string) $r['message'], $this->main_menu());
+
+            return;
+        }
+        $this->api->send($chat_id, '✅ نوبت شما به ' . $this->jalali((string) $data['rs_date']) . ' ساعت ' . $this->fa_digits((string) $data['rs_time']) . ' منتقل شد. پذیرش هم باخبر شد.', $this->main_menu());
+    }
+
+    // ── ۱.۲۲.۰: یادآوری جلسه و نظرسنجی بعد از جلسه ───────────────────
+
+    /** متن یادآوری ۲۴ ساعته یا ۲ ساعته؛ برای جلسه‌ی آنلاین می‌گوید کلینیک از کدام برنامه تماس می‌گیرد. */
+    public static function reminder_text(object $b, string $which): string
+    {
+        $bot  = new self(self::$shared_api);
+        $time = $bot->fa_digits(substr((string) $b->booking_time, 0, 5));
+        $text = $which === '2h'
+            ? '⏰ جلسه‌ی «' . (string) $b->service_name . '» شما امروز ساعت ' . $time . ' (حدود ۲ ساعت دیگر) برگزار می‌شود.'
+            : '⏰ یادآوری: جلسه‌ی «' . (string) $b->service_name . '» شما ' . $bot->jalali((string) $b->booking_date) . ' ساعت ' . $time . ' است.';
+        $app     = (string) ($b->online_app ?? '');
+        $booking = ZdpPlugin::instance()->booking();
+        $remote  = $app !== '' || (method_exists($booking, 'is_remote_booking') && $booking->is_remote_booking($b));
+        if ($app !== '' && self::app_label($app) !== '') {
+            $text .= "\n📞 کلینیک در زمان جلسه از طریق «" . self::app_label($app) . '» با شما تماس می‌گیرد.';
+        } elseif ($remote) {
+            $text .= "\n📞 کلینیک در زمان جلسه با شما تماس می‌گیرد.";
+        } else {
+            $text .= "\n📍 لطفاً چند دقیقه زودتر در کلینیک حاضر باشید.";
+        }
+        if ($which !== '2h') {
+            $text .= "\nبرای هر تغییری با پذیرش تماس بگیرید: " . $bot->reception_phone();
+        }
+
+        return $text;
+    }
+
+    /** بعد از «انجام شده»: امتیاز ۱ تا ۵ + «رزرو جلسه‌ی بعد»؛ فقط یک‌بار و فقط برای گفتگوهای متصل. */
+    public static function send_survey(object $booking): bool
+    {
+        $chats = Pam_Store::chats_for_user(self::CHANNEL, (int) $booking->user_id);
+        $core  = ZdpPlugin::instance()->booking();
+        if (!$chats || !method_exists($core, 'claim_once') || !$core->claim_once((int) $booking->id, 'survey_sent_at')) {
+            return false;
+        }
+        $bot   = new self(self::$shared_api);
+        $stars = [];
+        for ($n = 1; $n <= 5; $n++) {
+            $stars[] = ['text' => $bot->fa_digits((string) $n) . ' ⭐', 'callback_data' => 'sv:' . (int) $booking->id . ':' . $n];
+        }
+        $markup = ['inline_keyboard' => [$stars, [['text' => '📅 رزرو جلسه‌ی بعد', 'callback_data' => 'm:book']]]];
+        $text   = '🌿 جلسه‌ی «' . (string) $booking->service_name . "» شما برگزار شد. ممنون که به ما اعتماد کردید.\n"
+            . 'از ۱ تا ۵ چقدر از این جلسه راضی بودید؟ (نظر شما بی‌نام ثبت می‌شود)';
+        foreach ($chats as $chat_id) {
+            $bot->api->send($chat_id, $text, $markup);
+        }
+
+        return true;
+    }
+
+    private function receive_survey_rating(string $chat_id, int $user_id, string $value, array $data): void
+    {
+        [$bid, $n] = array_pad(explode(':', $value, 2), 2, '0');
+        $bid    = (int) $bid;
+        $rating = (int) $n;
+        $core   = ZdpPlugin::instance()->booking();
+        $b      = $bid > 0 ? $core->get_booking($bid) : null;
+        if (!$b || (int) $b->user_id !== $user_id || (string) $b->status !== 'انجام شده' || $rating < 1 || $rating > 5) {
+            $this->api->send($chat_id, 'این نظرسنجی معتبر نیست.', $this->main_menu());
+
+            return;
+        }
+        $plugin = ZdpPlugin::instance();
+        if (!method_exists($core, 'claim_once') || !method_exists($plugin, 'survey') || !$core->claim_once($bid, 'survey_done_at')) {
+            $this->api->send($chat_id, 'نظر شما برای این جلسه قبلاً ثبت شده است. ممنون 🌿', $this->main_menu());
+
+            return;
+        }
+        $survey_id = (int) $plugin->survey()->record_bot_feedback($rating, self::CHANNEL);
+        $keep      = $this->keep($data);
+        if ($survey_id > 0) {
+            $keep['survey_id'] = $survey_id;
+            Pam_Store::save_session(self::CHANNEL, $chat_id, 'await_survey_comment', $keep);
+        }
+        $this->api->send($chat_id, 'ممنون از امتیاز شما 🌿' . "\nاگر دوست دارید، نظر یا پیشنهادتان را در یک پیام بنویسید (اختیاری؛ لطفاً جزئیات درمانی ننویسید).", ['inline_keyboard' => [
+            [['text' => '📅 رزرو جلسه‌ی بعد', 'callback_data' => 'm:book']],
+            [['text' => 'نظری ندارم', 'callback_data' => 'svx']],
+        ]]);
+    }
+
+    private function receive_survey_comment(string $chat_id, string $text, array $data): void
+    {
+        $plugin = ZdpPlugin::instance();
+        if (method_exists($plugin, 'survey')) {
+            $plugin->survey()->add_bot_comment((int) ($data['survey_id'] ?? 0), $text);
+        }
+        $this->reset($chat_id, $data['start_param'] ?? null);
+        $this->api->send($chat_id, 'نظر شما ثبت شد. ممنون 🌿', ['inline_keyboard' => [[['text' => '📅 رزرو جلسه‌ی بعد', 'callback_data' => 'm:book']]]]);
+    }
+
+    /** ۱.۲۲.۰ — پاسخ پذیرش از پیشخوان به گفتگوهای بله‌ی متصل مراجع هم می‌رود. */
+    public static function on_message_replied(int $msg_id, int $user_id, string $reply): void
+    {
+        $reply = trim($reply);
+        if ($user_id > 0 && $reply !== '') {
+            self::notify_user($user_id, "پاسخ پذیرش:\n" . $reply);
+        }
+    }
+
+    // ── ۱.۲۲.۰: خرید بسته در بازو (کارت‌به‌کارت) ───────────────────────
+
+    private function packages_core(): ?object
+    {
+        $plugin = ZdpPlugin::instance();
+        if (!method_exists($plugin, 'packages') || !class_exists('\\ZoojDarman\\ClientPortal\\Packages') || !\ZoojDarman\ClientPortal\Packages::enabled()) {
+            return null;
+        }
+        $pk = $plugin->packages();
+
+        return method_exists($pk, 'offers_for_service') ? $pk : null;
+    }
+
+    private function pending_package_without_receipt(int $user_id): ?object
+    {
+        $plugin = ZdpPlugin::instance();
+        if (!method_exists($plugin, 'packages')) {
+            return null;
+        }
+        foreach ((array) $plugin->packages()->get_packages_for_user($user_id) as $p) {
+            if (is_object($p) && (string) $p->status === 'pending_receipt' && (string) ($p->receipt_path ?? '') === '' && !str_starts_with((string) ($p->authority ?? ''), 'BW:')) {
+                return $p;
+            }
+        }
+
+        return null;
+    }
+
+    private function package_pick_service(string $chat_id, string $service_id, array $data): void
+    {
+        $pk      = $this->packages_core();
+        $service = $this->find_service($service_id);
+        $offers  = ($pk && $service) ? $pk->offers_for_service((string) $service['id']) : [];
+        if (!$offers) {
+            $this->api->send($chat_id, 'برای این خدمت بسته‌ای قابل خرید نیست. با پذیرش تماس بگیرید: ' . $this->reception_phone(), $this->main_menu());
+
+            return;
+        }
+        $keep                = $this->keep($data);
+        $keep['pkg_service'] = (string) $service['id'];
+        Pam_Store::save_session(self::CHANNEL, $chat_id, 'pkg_pick', $keep);
+        $rows = [];
+        foreach ($offers as $o) {
+            $rows[] = [['text' => $o['label'] . ' — ' . $this->money((string) $o['amount']), 'callback_data' => 'pko:' . (int) $o['total']]];
+        }
+        $rows[] = [['text' => 'انصراف', 'callback_data' => 'x']];
+        $this->api->send($chat_id, '🎁 بسته‌های «' . (string) $service['name'] . "»\nیکی را انتخاب کنید:", ['inline_keyboard' => $rows]);
+    }
+
+    private function package_offer(string $service_id, int $total): ?array
+    {
+        $pk = $this->packages_core();
+        foreach ($pk ? $pk->offers_for_service($service_id) : [] as $o) {
+            if ((int) $o['total'] === $total) {
+                return $o;
+            }
+        }
+
+        return null;
+    }
+
+    private function package_pick_offer(string $chat_id, int $total, array $data): void
+    {
+        $sid     = (string) ($data['pkg_service'] ?? '');
+        $service = $this->find_service($sid);
+        $offer   = $service ? $this->package_offer($sid, $total) : null;
+        if (!$offer) {
+            $this->api->send($chat_id, 'این بسته دیگر در دسترس نیست. لطفاً دوباره از «🎁 بسته‌های جلسات» انتخاب کنید.', $this->main_menu());
+
+            return;
+        }
+        $this->api->send($chat_id, "خلاصه‌ی خرید بسته:\n• " . $offer['label'] . ' — ' . (string) $service['name'] . "\n• مبلغ: " . $this->money((string) $offer['amount'])
+            . "\n\nپرداخت کارت‌به‌کارت است؛ بعد از ثبت، عکس رسید را همین‌جا بفرستید. بسته بعد از تأیید پذیرش فعال می‌شود.", ['inline_keyboard' => [
+                [['text' => '✅ ثبت درخواست خرید', 'callback_data' => 'pky:' . $total]],
+                [['text' => 'انصراف', 'callback_data' => 'x']],
+            ]]);
+    }
+
+    private function package_create(string $chat_id, int $user_id, int $total, array $data): void
+    {
+        $sid = (string) ($data['pkg_service'] ?? '');
+        $pk  = $this->packages_core();
+        if (!$pk || !$this->package_offer($sid, $total)) {
+            $this->api->send($chat_id, 'این بسته دیگر در دسترس نیست. لطفاً دوباره از «🎁 بسته‌های جلسات» انتخاب کنید.', $this->main_menu());
+
+            return;
+        }
+        $r = $pk->create_purchase($user_id, $sid, $total, 'manual');
+        if (empty($r['success'])) {
+            $pending = $this->pending_package_without_receipt($user_id);
+            $this->reset($chat_id, $data['start_param'] ?? null);
+            $this->api->send($chat_id, (string) ($r['data']['message'] ?? 'ثبت بسته ناموفق بود.'), $pending
+                ? ['inline_keyboard' => [[['text' => '🧾 ارسال رسید همان بسته', 'callback_data' => 'pkr:' . (int) $pending->id]]]]
+                : $this->main_menu());
+
+            return;
+        }
+        $this->package_ask_receipt($chat_id, $user_id, (int) ($r['data']['package_id'] ?? 0), $data, true);
+    }
+
+    private function package_ask_receipt(string $chat_id, int $user_id, int $package_id, array $data, bool $created = false): void
+    {
+        $plugin = ZdpPlugin::instance();
+        $pkg    = ($package_id > 0 && method_exists($plugin, 'packages')) ? $plugin->packages()->get_package($package_id) : null;
+        if (!$pkg || (int) $pkg->user_id !== $user_id || (string) $pkg->status !== 'pending_receipt') {
+            $this->api->send($chat_id, 'این بسته منتظر رسید واریز نیست.', $this->main_menu());
+
+            return;
+        }
+        $keep                    = $this->keep($data);
+        $keep['receipt_package'] = (int) $pkg->id;
+        Pam_Store::save_session(self::CHANNEL, $chat_id, 'await_receipt', $keep);
+        $cards = get_option('zdp_manual_payment_cards', []);
+        $this->api->send($chat_id, ($created ? '✅ درخواست خرید بسته ثبت شد (شماره ' . $this->fa_digits((string) (int) $pkg->id) . ").\n\n" : '')
+            . 'مبلغ ' . $this->money((string) $pkg->amount) . ' برای بسته‌ی ' . $this->fa_digits((string) (int) $pkg->sessions_total) . ' جلسه‌ای «' . (string) $pkg->service_name . "» را به یکی از کارت‌های زیر واریز کنید:\n\n"
+            . $this->cards_text(is_array($cards) ? $cards : [])
+            . "\n\nسپس همین‌جا عکس رسید را بفرستید. بسته بعد از تأیید پذیرش فعال می‌شود و نتیجه از همین بازو اعلام می‌شود.", $this->main_menu());
+    }
+
+    private function handle_package_receipt_file(string $chat_id, int $user_id, int $package_id, string $file_id, array $data): void
+    {
+        $plugin = ZdpPlugin::instance();
+        if (!method_exists($plugin, 'packages') || !method_exists($plugin->packages(), 'store_receipt_bytes')) {
+            $this->api->send($chat_id, 'ارسال رسید بسته از بازو فعلاً ممکن نیست. لطفاً از پنل سایت ارسال کنید.', $this->main_menu());
+
+            return;
+        }
+        $bytes = $this->api->download($file_id);
+        if ($bytes === '') {
+            $this->api->send($chat_id, 'دریافت فایل ممکن نشد. لطفاً عکس رسید را دوباره بفرستید (حداکثر ۵ مگابایت).');
+
+            return;
+        }
+        $r = $plugin->packages()->store_receipt_bytes($user_id, $package_id, $bytes, self::CHANNEL);
+        if (empty($r['success'])) {
+            $this->api->send($chat_id, (string) $r['message']);
+
+            return;
+        }
+        $this->reset($chat_id, $data['start_param'] ?? null);
+        $this->api->send($chat_id, "🧾 رسید بسته دریافت شد و برای بررسی به پذیرش رفت.\nبسته بعد از تأیید پذیرش فعال می‌شود و نتیجه از همین بازو اعلام می‌شود.", $this->main_menu());
     }
 
     // ── متن‌ها و کمکی‌ها ───────────────────────────────────────────
@@ -948,10 +1492,20 @@ class Pam_Bot
                 $lines   = array_merge($lines, array_slice($mine, 0, 5));
             }
         }
-        $this->api->send($chat_id, implode("\n", $lines), ['inline_keyboard' => [
-            [['text' => '🛒 خرید بسته در سایت', 'url' => home_url('/checkout/')]],
-            [['text' => '👤 پنل مراجعان', 'url' => home_url('/panel/')]],
-        ]]);
+        // ۱.۲۲.۰: خرید بسته در همین بازو (کارت‌به‌کارت + رسید)، علاوه بر لینک سایت.
+        $rows = [];
+        if ($this->packages_core() !== null) {
+            foreach ($this->services() as $s) {
+                $rows[] = [['text' => '🛒 خرید بسته — ' . $s['name'], 'callback_data' => 'pks:' . $s['id']]];
+            }
+            $waiting = $user_id > 0 ? $this->pending_package_without_receipt($user_id) : null;
+            if ($waiting) {
+                $rows[] = [['text' => '🧾 ارسال رسید بسته‌ی در انتظار', 'callback_data' => 'pkr:' . (int) $waiting->id]];
+            }
+        }
+        $rows[] = [['text' => '🛒 خرید بسته در سایت', 'url' => home_url('/checkout/')]];
+        $rows[] = [['text' => '👤 پنل مراجعان', 'url' => home_url('/panel/')]];
+        $this->api->send($chat_id, implode("\n", $lines), ['inline_keyboard' => $rows]);
     }
 
     private function send_prices(string $chat_id): void
@@ -978,7 +1532,7 @@ class Pam_Bot
 
     private function help_text(): string
     {
-        return "راهنما:\n• «" . self::BTN_BOOK . "»: انتخاب نوع جلسه، روز و ساعت از تقویم سایت.\n• بعد از ثبت، مبلغ را کارت‌به‌کارت کنید و عکس رسید را همین‌جا بفرستید.\n• نوبت بعد از بررسی رسید و تأیید نهایی پذیرش قطعی می‌شود و نتیجه همین‌جا اعلام می‌شود.\n• «" . self::BTN_TRACK . "»: وضعیت نوبت‌ها.\n• فرمان‌ها: /book رزرو، /mybookings نوبت‌های من، /packages بسته‌ها، /contact تماس با پذیرش.\n• /unlink: قطع اتصال این گفتگو از حساب شما.\n• «" . self::BTN_CANCEL . "» یا /menu: بازگشت به منو.";
+        return "راهنما:\n• «" . self::BTN_BOOK . "»: انتخاب نوع جلسه، روز و ساعت از تقویم سایت.\n• بعد از ثبت، مبلغ را کارت‌به‌کارت کنید و عکس رسید را همین‌جا بفرستید.\n• نوبت بعد از بررسی رسید و تأیید نهایی پذیرش قطعی می‌شود و نتیجه همین‌جا اعلام می‌شود.\n• «" . self::BTN_TRACK . "»: وضعیت نوبت‌ها؛ نوبت تأییدشده را تا ۲۴ ساعت پیش از جلسه یک‌بار می‌توانید جابه‌جا کنید (لغو فقط با پذیرش).\n• «🎁 بسته‌های جلسات»: خرید بسته با کارت‌به‌کارت و ارسال رسید در همین بازو.\n• فرمان‌ها: /book رزرو، /mybookings نوبت‌های من، /packages بسته‌ها، /contact تماس با پذیرش.\n• /unlink: قطع اتصال این گفتگو از حساب شما.\n• «" . self::BTN_CANCEL . "» یا /menu: بازگشت به منو.";
     }
 
     private function cards_text(array $cards): string

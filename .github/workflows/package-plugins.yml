@@ -112,6 +112,7 @@ jobs:
           php tests/messaging-bot-tests.php
           php tests/booking-state-tests.php
           php tests/booking-payment-hold-tests.php
+          php tests/bale-bot-upgrades-tests.php
 
       - name: Build missing plugin zips in dist/
         run: |

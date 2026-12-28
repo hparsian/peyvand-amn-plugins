@@ -527,7 +527,7 @@ final class Packages
     }
 
     /** @return array{success: bool, data: array<string, mixed>} */
-    public function create_purchase(int $user_id, string $service_id, int $total): array
+    public function create_purchase(int $user_id, string $service_id, int $total, string $force_method = ''): array
     {
         $service = $this->find_service($service_id);
         $offer   = Package_Rules::find_offer(self::offers(), $total);
@@ -544,6 +544,10 @@ final class Packages
         global $wpdb;
         $t      = Installer::table('packages');
         $method = get_option('zdp_payment_method', 'zarinpal') === 'manual' ? 'manual' : 'zarinpal';
+        // ۱.۲۲.۰: خرید از بازوی بله همیشه کارت‌به‌کارت است (رسید در همان گفتگو).
+        if ($force_method === 'manual') {
+            $method = 'manual';
+        }
 
         if ($method === 'manual') {
             $pending = (int) $wpdb->get_var($wpdb->prepare(
@@ -579,6 +583,7 @@ final class Packages
 
         if ($method === 'manual') {
             $this->notify_admin('درخواست خرید بسته (کارت‌به‌کارت)', $package_id);
+            do_action('zdp_package_purchase_requested', $package_id, $user_id);
 
             return ['success' => true, 'data' => [
                 'manual_payment' => true,
@@ -780,8 +785,99 @@ final class Packages
         );
         audit_log('package_receipt_uploaded', ['package_id' => $package_id]);
         $this->notify_admin('رسید واریز بسته آپلود شد', $package_id);
+        do_action('zdp_package_receipt_uploaded', $package_id, 'site');
 
         wp_send_json_success(['message' => 'رسید با موفقیت آپلود شد و در انتظار تایید ادمین است.']);
+    }
+
+    /**
+     * ۱.۲۲.۰ — رسید بسته که از بازوی بله رسیده (بایت‌های تصویر): همان پوشه‌ی خصوصی
+     * zdp-receipts/packages، همان بررسی نوع/حجم، همان Audit و ایمیل مدیر مسیر سایت.
+     *
+     * @return array{success: bool, message: string}
+     */
+    public function store_receipt_bytes(int $user_id, int $package_id, string $bytes, string $channel = 'bale'): array
+    {
+        $pkg = $package_id > 0 ? $this->get_package($package_id) : null;
+        if (!$pkg || (int) $pkg->user_id !== $user_id) {
+            return ['success' => false, 'message' => 'بسته‌ی مورد نظر یافت نشد.'];
+        }
+        if ($pkg->status !== self::STATUS_PENDING_RECEIPT) {
+            return ['success' => false, 'message' => 'این بسته در انتظار تایید واریز نیست.'];
+        }
+        if ($bytes === '' || strlen($bytes) > self::RECEIPT_MAX_BYTES) {
+            return ['success' => false, 'message' => 'حجم فایل باید کمتر از ۵ مگابایت باشد.'];
+        }
+        $info = @getimagesizefromstring($bytes);
+        $type = is_array($info) ? (int) ($info[2] ?? 0) : 0;
+        $ext  = $type === IMAGETYPE_JPEG ? 'jpg' : ($type === IMAGETYPE_PNG ? 'png' : '');
+        if ($ext === '') {
+            return ['success' => false, 'message' => 'فقط عکس رسید (jpg یا png) پذیرفته می‌شود.'];
+        }
+
+        $sub = '/' . Receipt_Access::DIR . '/packages/' . gmdate('Y/m');
+        $dir = wp_upload_dir()['basedir'] . $sub;
+        if (!wp_mkdir_p($dir)) {
+            return ['success' => false, 'message' => 'ذخیره‌ی رسید ممکن نشد. لطفاً دوباره تلاش کنید.'];
+        }
+        $name = 'pkg-receipt-' . $package_id . '-' . wp_generate_password(12, false, false) . '.' . $ext;
+        if (file_put_contents($dir . '/' . $name, $bytes) === false) {
+            return ['success' => false, 'message' => 'ذخیره‌ی رسید ممکن نشد. لطفاً دوباره تلاش کنید.'];
+        }
+        Receipt_Access::protect_directory();
+        if (!is_file($dir . '/index.php')) {
+            @file_put_contents($dir . '/index.php', "<?php\n// Silence is golden.\n");
+        }
+        if (!empty($pkg->receipt_path)) {
+            audit_log('package_receipt_replaced', ['package_id' => $package_id, 'previous_path' => (string) $pkg->receipt_path]);
+        }
+
+        global $wpdb;
+        $wpdb->update(
+            Installer::table('packages'),
+            ['receipt_path' => ltrim($sub . '/' . $name, '/'), 'receipt_uploaded_at' => now_utc(), 'updated_at' => now_utc()],
+            ['id' => $package_id],
+            ['%s', '%s', '%s'],
+            ['%d']
+        );
+        audit_log('package_receipt_uploaded', ['package_id' => $package_id, 'channel' => sanitize_key($channel)]);
+        $this->notify_admin('رسید واریز بسته آپلود شد', $package_id);
+        do_action('zdp_package_receipt_uploaded', $package_id, sanitize_key($channel));
+
+        return ['success' => true, 'message' => 'رسید ذخیره شد.'];
+    }
+
+    /** ۱.۲۲.۰ — رد بسته‌ی در انتظار (همان UPDATE شرطی دکمه‌ی «رد» تب بسته‌ها). */
+    public function reject_pending(int $package_id): bool
+    {
+        global $wpdb;
+        $n = $wpdb->query($wpdb->prepare(
+            'UPDATE ' . Installer::table('packages') . " SET status = 'rejected', updated_at = %s WHERE id = %d AND status IN ('pending_payment', 'pending_receipt')",
+            now_utc(),
+            $package_id
+        ));
+        audit_log('package_rejected', ['package_id' => $package_id]);
+
+        return (int) $n === 1;
+    }
+
+    /**
+     * ۱.۲۲.۰ — پیشنهادهای قابل خرید یک خدمت با مبلغ واقعی (همان جدول قیمت خرید سایت).
+     *
+     * @return array<int, array{total:int, free:int, amount:int, label:string}>
+     */
+    public function offers_for_service(string $service_id): array
+    {
+        $prices = $this->price_table()[$service_id] ?? [];
+        $out    = [];
+        foreach (self::offers() as $o) {
+            $total = (int) $o['total'];
+            if (isset($prices[$total]) && $prices[$total] > 0) {
+                $out[] = ['total' => $total, 'free' => (int) $o['free'], 'amount' => (int) $prices[$total], 'label' => Package_Rules::offer_label($o)];
+            }
+        }
+
+        return $out;
     }
 
     public static function receipt_url(object $pkg): string
@@ -1019,14 +1115,7 @@ final class Packages
     public function handle_admin_reject(): void
     {
         $pkg = $this->posted_package('reject');
-        global $wpdb;
-        $n = $wpdb->query($wpdb->prepare(
-            'UPDATE ' . Installer::table('packages') . " SET status = 'rejected', updated_at = %s WHERE id = %d AND status IN ('pending_payment', 'pending_receipt')",
-            now_utc(),
-            (int) $pkg->id
-        ));
-        audit_log('package_rejected', ['package_id' => (int) $pkg->id]);
-        $this->back((int) $n === 1 ? 'rejected' : 'invalid_state');
+        $this->back($this->reject_pending((int) $pkg->id) ? 'rejected' : 'invalid_state');
     }
 
     public function handle_admin_cancel(): void

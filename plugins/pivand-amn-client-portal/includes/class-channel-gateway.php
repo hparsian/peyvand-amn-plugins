@@ -190,6 +190,7 @@ final class Channel_Gateway
         ]);
         if ($ok !== false) {
             audit_log('message_sent_by_client_channel', ['user_id' => $user_id, 'channel' => $channel]);
+            do_action('zdp_client_message_received', (int) $wpdb->insert_id, $user_id, $channel);
         }
 
         return $ok !== false;

@@ -789,6 +789,20 @@ final class Booking
 
         $booking_id = (int) $wpdb->insert_id;
 
+        // ۱.۲۲.۰: منبع رزرو (مثلاً ربات بله) و برنامه‌ی جلسه‌ی آنلاین، فقط از فهرست مجاز.
+        $extra_cols = [];
+        $source_in  = sanitize_key((string) ($data['booking_source'] ?? ''));
+        if ($source_in !== '' && array_key_exists($source_in, self::ALL_SOURCES)) {
+            $extra_cols['booking_source'] = $source_in;
+        }
+        $app_in = sanitize_key((string) ($data['online_app'] ?? ''));
+        if ($app_in !== '' && array_key_exists($app_in, self::ONLINE_APPS)) {
+            $extra_cols['online_app'] = $app_in;
+        }
+        if ($extra_cols) {
+            $wpdb->update($table, $extra_cols, ['id' => $booking_id], array_fill(0, count($extra_cols), '%s'), ['%d']);
+        }
+
         // اگر این مراجع قبلاً از فانل کوییز عمومی به‌عنوان لید ثبت شده بود،
         // همین‌جا وضعیت «رزرو کرده؟» در تب لیدها به‌روزرسانی می‌شود — قبلاً
         // Leads::mark_booked() اصلاً هیچ‌جا صدا زده نمی‌شد و ستون «رزرو کرده؟»
@@ -807,6 +821,7 @@ final class Booking
             Booking_State::sync_from_legacy($booking_id, 'نوبت با اعتبار بسته ثبت شد');
             $this->notify_client_booking_confirmed($user_id, $ref_id);
             $this->notify_admin_new_booking($service_name, '0', $date, $time);
+            do_action('zdp_booking_created', $booking_id, $user_id);
 
             return [
                 'success' => true,
@@ -846,6 +861,8 @@ final class Booking
                 'cards'        => $cards,
             ], 15 * MINUTE_IN_SECONDS);
 
+            do_action('zdp_booking_created', $booking_id, $user_id);
+
             // ۱.۱۸.۰: کیف پول بله (اگر فعال) bale_wallet_url را اضافه می‌کند؛ کارت‌ها دست نمی‌خورند.
             return [
                 'success' => true,
@@ -874,6 +891,7 @@ final class Booking
         $wpdb->update($table, ['authority' => $payment['authority']], ['id' => $booking_id], ['%s'], ['%d']);
         audit_log('booking_payment_started', ['booking_id' => $booking_id, 'user_id' => $user_id]);
         Booking_State::sync_from_legacy($booking_id, 'نوبت ثبت شد (درگاه)');
+        do_action('zdp_booking_created', $booking_id, $user_id);
 
         return ['success' => true, 'data' => ['redirect' => $payment['gateway_url']]];
     }
@@ -1780,6 +1798,13 @@ final class Booking
      */
     public const ALL_SOURCES = ['site' => 'سایت', 'bale' => 'ربات بله', 'telegram' => 'ربات تلگرام'] + self::MANUAL_SOURCES;
 
+    /** ۱.۲۲.۰ — برنامه‌ی تماس جلسه‌ی آنلاین که مراجع در ربات انتخاب می‌کند. */
+    public const ONLINE_APPS = ['bale' => 'بله', 'whatsapp' => 'واتساپ'];
+
+    /** ۱.۲۲.۰ — جابه‌جایی توسط خود مراجع: حداقل فاصله تا جلسه و سقف دفعات برای هر نوبت. */
+    public const RESCHEDULE_MIN_HOURS = 24;
+    public const RESCHEDULE_MAX       = 1;
+
     /** انواع مجاز جلسه برای نوبت دستی. */
     public const SESSION_TYPES = ['in_person' => 'حضوری', 'online' => 'آنلاین', 'phone' => 'تلفنی'];
 
@@ -2032,6 +2057,235 @@ final class Booking
         }
 
         return (bool) $deleted;
+    }
+
+    // ───────────────────── ۱.۲۲.۰ — بازوی بله: جابه‌جایی، یادآوری، نظرسنجی ─────────────────────
+
+    /** خدمتِ همان نوبت از روی نام (نوبت فقط service_name دارد)؛ null اگر دیگر تعریف نیست. */
+    public function service_for_booking(object $b): ?array
+    {
+        $name = (string) ($b->service_name ?? '');
+        foreach ($this->get_services() as $s) {
+            if (is_array($s) && (string) ($s['name'] ?? '') === $name) {
+                return $s;
+            }
+        }
+
+        return null;
+    }
+
+    /** نوع خدمت نوبت برای جدول بازه‌ها؛ اگر خدمت پیدا نشود از session_type یا 'both'. */
+    public function service_type_for_booking(object $b): string
+    {
+        $s = $this->service_for_booking($b);
+        if ($s !== null && !empty($s['type'])) {
+            return (string) $s['type'];
+        }
+        $st = (string) ($b->session_type ?? '');
+
+        return in_array($st, ['phone', 'online', 'in_person'], true) ? $st : 'both';
+    }
+
+    /** خدمت «آنلاین» (تماس تصویری/پیام‌رسان): نوع online، یا تلفنی که نامش «آنلاین» دارد. */
+    public static function is_online_service(array $service): bool
+    {
+        $type = (string) ($service['type'] ?? '');
+
+        return $type === 'online' || ($type === 'phone' && str_contains((string) ($service['name'] ?? ''), 'آنلاین'));
+    }
+
+    /** جلسه‌ی غیرحضوری (آنلاین/تلفنی) — برای متن یادآوری «کلینیک تماس می‌گیرد». */
+    public function is_remote_booking(object $b): bool
+    {
+        if ((string) ($b->online_app ?? '') !== '') {
+            return true;
+        }
+        if (in_array((string) ($b->session_type ?? ''), ['online', 'phone'], true)) {
+            return true;
+        }
+
+        return self::is_remote_service_type($this->service_type_for_booking($b));
+    }
+
+    /** زمان شروع جلسه (به وقت کلینیک) به‌صورت timestamp. */
+    public static function session_ts(object $b): int
+    {
+        $time = substr((string) ($b->booking_time ?? ''), 0, 5);
+        $dt   = \DateTimeImmutable::createFromFormat('Y-m-d H:i', (string) ($b->booking_date ?? '') . ' ' . $time, wp_timezone());
+
+        return $dt ? $dt->getTimestamp() : 0;
+    }
+
+    /**
+     * آیا مراجع خودش (از ربات) می‌تواند این نوبت را جابه‌جا کند؟
+     *
+     * @return string ok | state (نوبت تأییدشده/منتظر تأیید نیست) | too_late (کمتر از ۲۴ ساعت) | used (یک‌بار جابه‌جا شده)
+     */
+    public static function reschedule_eligibility(object $b, ?int $now = null): string
+    {
+        $state = (string) ($b->booking_state ?? '');
+        if (!in_array($state, [Booking_State::CONFIRMED, Booking_State::AWAITING_RECEPTION], true)) {
+            return 'state';
+        }
+        if ((int) ($b->reschedule_count ?? 0) >= self::RESCHEDULE_MAX) {
+            return 'used';
+        }
+        $ts = self::session_ts($b);
+        if ($ts <= 0 || $ts - ($now ?? time()) <= self::RESCHEDULE_MIN_HOURS * HOUR_IN_SECONDS) {
+            return 'too_late';
+        }
+
+        return 'ok';
+    }
+
+    /** بازه‌های آزاد (open) جدول رزرو برای همان نوع خدمت این نوبت: [date => [time, …]]. */
+    public function reschedule_open_slots(object $b, int $days = self::GRID_DAYS_AHEAD): array
+    {
+        $grid = $this->get_booking_grid($days, $this->service_type_for_booking($b));
+        $out  = [];
+        foreach ((array) ($grid['days'] ?? []) as $day) {
+            if (!empty($day['closed'])) {
+                continue;
+            }
+            foreach ((array) ($day['slots'] ?? []) as $time => $state) {
+                if ($state === 'open') {
+                    $out[(string) $day['date']][] = (string) $time;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * جابه‌جایی نوبت توسط خود مراجع (۱.۲۲.۰): فقط یک‌بار، فقط بیش از ۲۴ ساعت پیش از
+     * جلسه، فقط به بازه‌ی آزاد جدول رزرو برای همان خدمت، زیر همان قفل GET_LOCK ثبت نوبت.
+     * قیمت، پرداخت، رسیدها و حالت نوبت دست نمی‌خورند؛ بازه‌ی قبلی خودبه‌خود آزاد می‌شود.
+     * لغو توسط مراجع وجود ندارد.
+     *
+     * @return array{success: bool, message: string}
+     */
+    public function reschedule_booking(int $booking_id, int $user_id, string $date, string $time): array
+    {
+        $b = $this->get_booking($booking_id);
+        if (!$b || (int) $b->user_id !== $user_id || $user_id <= 0) {
+            return ['success' => false, 'message' => 'نوبت پیدا نشد.'];
+        }
+        $why = self::reschedule_eligibility($b);
+        if ($why === 'used') {
+            return ['success' => false, 'message' => 'این نوبت یک‌بار جابه‌جا شده است. برای تغییر دوباره با پذیرش تماس بگیرید.'];
+        }
+        if ($why === 'too_late') {
+            return ['success' => false, 'message' => 'کمتر از ۲۴ ساعت به جلسه مانده است. برای جابه‌جایی با پذیرش تماس بگیرید.'];
+        }
+        if ($why !== 'ok') {
+            return ['success' => false, 'message' => 'این نوبت قابل جابه‌جایی نیست.'];
+        }
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || !preg_match('/^([01]\d|2[0-3]):00$/', $time)) {
+            return ['success' => false, 'message' => 'زمان انتخاب‌شده معتبر نیست.'];
+        }
+        $old_date = (string) $b->booking_date;
+        $old_time = substr((string) $b->booking_time, 0, 5);
+        if ($date === $old_date && $time === $old_time) {
+            return ['success' => false, 'message' => 'این همان زمان فعلی نوبت است.'];
+        }
+        // فقط بازه‌ای که همین حالا در جدول رزرو همان خدمت «آزاد» است (ساعت کاری، تعطیلی، گذشته، پر).
+        $open = $this->reschedule_open_slots($b);
+        if (!in_array($time, $open[$date] ?? [], true)) {
+            return ['success' => false, 'message' => 'این زمان دیگر آزاد نیست. لطفاً زمان دیگری انتخاب کنید.'];
+        }
+
+        global $wpdb;
+        $table     = Installer::table('bookings');
+        $lock_name = 'zdp_slot_' . md5($date . '_' . $time);
+        if ((int) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 5)', $lock_name)) !== 1) {
+            return ['success' => false, 'message' => 'سیستم موقتاً شلوغ است، لطفاً چند ثانیه دیگر دوباره تلاش کنید.'];
+        }
+        $freed = [];
+        try {
+            $freed = Payment_Hold::expire_due_in_slot($date, $time);
+            $taken = (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM $table WHERE booking_date = %s AND booking_time = %s AND id <> %d AND " . Payment_Hold::occupied_clause(),
+                $date,
+                $time,
+                $booking_id
+            ));
+            if ($taken > 0) {
+                return ['success' => false, 'message' => 'این بازه‌ی زمانی هم‌اکنون توسط مراجع دیگری رزرو شد. لطفاً زمان دیگری انتخاب کنید.'];
+            }
+            $n = (int) $wpdb->query($wpdb->prepare(
+                "UPDATE $table SET booking_date = %s, booking_time = %s, reschedule_count = reschedule_count + 1,
+                    reminder_sent_at = NULL, bale_reminder_24h_at = NULL, bale_reminder_2h_at = NULL
+                 WHERE id = %d AND user_id = %d AND reschedule_count < %d AND booking_date = %s AND booking_time = %s",
+                $date,
+                $time,
+                $booking_id,
+                $user_id,
+                self::RESCHEDULE_MAX,
+                $old_date,
+                (string) $b->booking_time
+            ));
+        } finally {
+            $wpdb->query($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name));
+            foreach ($freed as $freed_id) {
+                Payment_Hold::notify_expired((int) $freed_id);
+            }
+        }
+        if ($n !== 1) {
+            return ['success' => false, 'message' => 'این نوبت هم‌زمان تغییر کرد. لطفاً «نوبت‌های من» را دوباره باز کنید.'];
+        }
+
+        Booking_State::log_note($booking_id, 'جابه‌جایی توسط مراجع از ' . $old_date . ' ' . $old_time . ' به ' . $date . ' ' . $time, 'client', $user_id);
+        audit_log('booking_rescheduled_by_client', ['booking_id' => $booking_id, 'user_id' => $user_id]);
+        do_action('zdp_booking_rescheduled', $booking_id, $old_date, $old_time, $date, $time);
+
+        return ['success' => true, 'message' => 'نوبت جابه‌جا شد.'];
+    }
+
+    /** ستون‌های «یک‌بار» ۱.۲۲.۰ که فقط با UPDATE شرطی پر می‌شوند. */
+    private const ONCE_COLUMNS = ['bale_reminder_24h_at', 'bale_reminder_2h_at', 'survey_sent_at', 'survey_done_at'];
+
+    /** پرکردن اتمیک یک ستون «یک‌بار»؛ true فقط برای اولین فراخوان (idempotent). */
+    public function claim_once(int $booking_id, string $column): bool
+    {
+        if (!in_array($column, self::ONCE_COLUMNS, true)) {
+            return false;
+        }
+        global $wpdb;
+        $table = Installer::table('bookings');
+
+        return (int) $wpdb->query($wpdb->prepare(
+            "UPDATE $table SET $column = %s WHERE id = %d AND $column IS NULL",
+            now_utc(),
+            $booking_id
+        )) === 1;
+    }
+
+    /** نوبت‌های تأییدشده‌ای که جلسه‌شان در ۲۴ ساعت آینده است و هنوز یکی از دو یادآوری بله را نگرفته‌اند. */
+    public function get_bookings_for_bale_reminders(?int $now = null): array
+    {
+        global $wpdb;
+        $table = Installer::table('bookings');
+        $now   = $now ?? time();
+        $tz    = wp_timezone();
+        $from  = (new \DateTimeImmutable('@' . $now))->setTimezone($tz)->format('Y-m-d');
+        $to    = (new \DateTimeImmutable('@' . ($now + 25 * HOUR_IN_SECONDS)))->setTimezone($tz)->format('Y-m-d');
+
+        $rows = (array) $wpdb->get_results($wpdb->prepare(
+            "SELECT * FROM $table
+             WHERE (booking_state = %s OR (booking_state IS NULL AND status IN ('فعال', 'تایید شده')))
+               AND (bale_reminder_24h_at IS NULL OR bale_reminder_2h_at IS NULL)
+               AND booking_date BETWEEN %s AND %s",
+            Booking_State::CONFIRMED,
+            $from,
+            $to
+        ));
+
+        return array_values(array_filter($rows, static function ($r) use ($now) {
+            $ts = self::session_ts($r);
+
+            return $ts > $now && $ts - $now <= 24 * HOUR_IN_SECONDS;
+        }));
     }
 
     /**

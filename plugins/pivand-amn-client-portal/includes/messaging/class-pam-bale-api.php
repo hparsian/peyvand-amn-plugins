@@ -135,6 +135,24 @@ class Pam_Bale_Api
         $this->call('sendMessage', $params);
     }
 
+    /**
+     * ۱.۲۲.۰ — ارسال عکس (مثلاً رسید برای گفتگوی پذیرش) از بایت‌ها با multipart.
+     * بایت‌ها از ذخیره‌ی خصوصی خوانده می‌شوند؛ هیچ آدرس عمومی ساخته نمی‌شود.
+     */
+    public function send_photo(string $chat_id, string $bytes, string $caption = '', ?array $markup = null, string $mime = 'image/jpeg'): bool
+    {
+        $fields = ['chat_id' => $chat_id];
+        if ($caption !== '') {
+            $fields['caption'] = mb_substr($caption, 0, 1000);
+        }
+        if ($markup !== null) {
+            $fields['reply_markup'] = (string) wp_json_encode($markup);
+        }
+        $name = $mime === 'image/png' ? 'receipt.png' : 'receipt.jpg';
+
+        return $this->call_multipart('sendPhoto', $fields, ['photo' => [$name, $bytes, $mime]])['ok'];
+    }
+
     public function answer_callback(string $callback_id, string $text = ''): void
     {
         $params = ['callback_query_id' => $callback_id];
