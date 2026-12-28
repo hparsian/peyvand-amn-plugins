@@ -70,7 +70,9 @@ final class Messages
      */
     public function handle_admin_reply(): void
     {
-        $this->security->require_manage_capability();
+        // ۱.۲۲.۱: پذیرش (zdp_manage_bookings) هم تب پیام‌ها را می‌بیند و پاسخ می‌دهد؛
+        // مدیران از طریق Reception_Role::grant_to_managers همین قابلیت را دارند.
+        Reception_Role::require_can();
 
         $msg_id = isset($_POST['msg_id']) ? (int) $_POST['msg_id'] : 0;
         check_admin_referer('zdp_reply_action_' . $msg_id, 'zdp_reply_nonce');
@@ -102,16 +104,18 @@ final class Messages
 			'SELECT user_id, admin_reply FROM ' . Installer::table('messages') . ' WHERE id = %d',
 			$msg_id
 		));
+		// ۱.۲۲.۱: چه کسی و کی پاسخ داد (پیشخوان، داشبورد یکپارچه یا دکمه‌ی پذیرش در بله).
+		$actor   = (int) get_current_user_id();
 		$updated = $wpdb->update(
 			Installer::table('messages'),
-			['admin_reply' => $reply, 'status' => 'پاسخ داده شده'],
+			['admin_reply' => $reply, 'status' => 'پاسخ داده شده', 'replied_by' => $actor, 'replied_at' => now_utc()],
 			['id' => $msg_id],
-			['%s', '%s'],
+			['%s', '%s', '%d', '%s'],
 			['%d']
 		);
 
 		if ((int) $updated > 0) {
-			audit_log('message_replied', ['msg_id' => $msg_id]);
+			audit_log('message_replied', ['msg_id' => $msg_id, 'actor_id' => $actor]);
 			// ۱.۲۲.۰: پاسخ تازه (نه ارسال دوباره‌ی همان متن) به گفتگوهای بله‌ی متصل مراجع هم می‌رود.
 			if ($previous && (string) $previous->admin_reply !== $reply) {
 				do_action('zdp_message_replied', $msg_id, (int) $previous->user_id, $reply);
@@ -126,11 +130,34 @@ final class Messages
 		));
 
 		if ($exists > 0) {
-			audit_log('message_replied', ['msg_id' => $msg_id]);
+			audit_log('message_replied', ['msg_id' => $msg_id, 'actor_id' => $actor]);
 			return true;
 		}
 
 		return false;
+	}
+
+	/**
+	 * ۱.۲۲.۱ — «پاسخ توسط … در …» (به وقت تهران)؛ '' اگر پاسخ‌دهنده ثبت نشده
+	 * (پاسخ‌های پیش از ۱.۲۲.۱).
+	 */
+	public static function reply_meta_label(object $m): string
+	{
+		$by = (int) ($m->replied_by ?? 0);
+		$at = (string) ($m->replied_at ?? '');
+		if ($by <= 0 && $at === '') {
+			return '';
+		}
+		$user = $by > 0 && function_exists('get_userdata') ? get_userdata($by) : null;
+		$who  = $user ? (string) $user->display_name : 'پذیرش';
+		$out  = 'پاسخ توسط ' . $who;
+		if ($at !== '' && strtotime($at . ' UTC') !== false) {
+			$d = (new \DateTimeImmutable($at, new \DateTimeZone('UTC')))->setTimezone(new \DateTimeZone('Asia/Tehran'));
+			[, $jm, $jd] = Jalali::to_jalali((int) $d->format('Y'), (int) $d->format('n'), (int) $d->format('j'));
+			$out .= ' — ' . Payment_Hold::fa_digits((string) $jd) . ' ' . Jalali::month_name((int) $jm) . ' ساعت ' . Payment_Hold::fa_digits($d->format('H:i'));
+		}
+
+		return $out;
 	}
 
 	public function get_messages_for_user(int $user_id): array

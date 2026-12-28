@@ -87,6 +87,8 @@ final class Installer
             admin_reply text NULL,
             status varchar(50) NOT NULL DEFAULT 'خوانده نشده',
             created_at datetime NOT NULL DEFAULT '1970-01-01 00:00:00',
+            replied_by bigint(20) unsigned NOT NULL DEFAULT 0,
+            replied_at datetime NULL DEFAULT NULL,
             PRIMARY KEY  (id),
             KEY user_id (user_id)
         ) $charset_collate;");

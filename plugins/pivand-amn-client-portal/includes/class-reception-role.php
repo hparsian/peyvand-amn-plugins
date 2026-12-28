@@ -9,8 +9,9 @@ if (!defined('ABSPATH')) {
 /**
  * ۱.۱۷.۰ — نقش «پذیرش» (zdp_reception).
  *
- * پذیرش فقط به صفحه‌های نوبت‌ها، رسیدها و بسته‌های جلسات نیاز دارد؛ نه به
- * تنظیمات، خدمات/قیمت‌ها، پیام‌ها، نظرسنجی، لاگ امنیتی یا هیچ قابلیت
+ * پذیرش فقط به صفحه‌های نوبت‌ها، رسیدها، بسته‌های جلسات و (از ۱.۲۲.۱) پیام‌های
+ * مراجعان (خواندن و پاسخ) نیاز دارد؛ نه به تنظیمات، خدمات/قیمت‌ها، نظرسنجی،
+ * فرم‌های ارزیابی، لیدها، لاگ امنیتی، پاک‌سازی جداول قدیمی یا هیچ قابلیت
  * نویسندگی وردپرس. پس نقش فقط دو قابلیت دارد: read و zdp_manage_bookings.
  *
  * هر کسی که zdp_manage_clients یا manage_options دارد (مدیر/درمانگر)، از
@@ -23,8 +24,11 @@ final class Reception_Role
     public const CAP     = 'zdp_manage_bookings';
     public const VERSION = '1';
 
-    /** تب‌هایی از «پیوند امن — زوج‌درمانی» که پذیرش می‌بیند. */
-    public const TABS = ['bookings', 'packages'];
+    /**
+     * تب‌هایی از «پیوند امن — زوج‌درمانی» که پذیرش می‌بیند.
+     * ۱.۲۲.۱: «messages» اضافه شد چون هشدار پیام تازه در بله به همین تب لینک می‌دهد.
+     */
+    public const TABS = ['bookings', 'messages', 'packages'];
 
     public static function boot(): void
     {
@@ -87,6 +91,17 @@ final class Reception_Role
     {
         return $user instanceof \WP_User
             && ($user->has_cap('edit_posts') || $user->has_cap('manage_options') || $user->has_cap(self::CAP) || $user->has_cap(Security::CAPABILITY));
+    }
+
+    /** تب درخواستی، یا «bookings» اگر پذیرشِ بدون دسترسی مدیریتی اجازه‌ی آن را ندارد. */
+    public static function allowed_tab(string $tab): string
+    {
+        $tab = $tab !== '' ? $tab : 'bookings';
+        if (self::is_reception_only() && !in_array($tab, self::TABS, true)) {
+            return 'bookings';
+        }
+
+        return $tab;
     }
 
     public static function require_can(): void

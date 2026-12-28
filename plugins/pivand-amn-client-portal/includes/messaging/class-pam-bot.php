@@ -321,7 +321,8 @@ class Pam_Bot
             return;
         }
         // ۱.۲۲.۰ — دکمه‌های تأیید/رد هشدارهای پذیرش (فقط گفتگوی پذیرشِ متصل).
-        if ($kind === 'sa' || $kind === 'sr') {
+        // ۱.۲۲.۱ — sm: نمایش و پاسخ پیام مراجع.
+        if ($kind === 'sa' || $kind === 'sr' || $kind === 'sm') {
             if (class_exists('Pam_Staff')) {
                 Pam_Staff::handle_callback($this->api, $chat_id, $from_id, $kind, $value);
             }

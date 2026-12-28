@@ -29,6 +29,14 @@ if (!defined('ABSPATH')) {
  *   Booking_State::reception_approve، Packages::activate/reject_pending)؛ هر فشار دوباره
  *   قابلیت کاربر و وضعیت فعلی را در سرور بررسی می‌کند و تاریخچه با منبع reception و actor_id
  *   همان کارمند ثبت می‌شود.
+ *
+ * ۱.۲۲.۱:
+ * - هشدار پیام تازه دکمه‌ی «✉️ نمایش و پاسخ» (sm:<id>) دارد. فشار آن (با بررسی دوباره‌ی قابلیت)
+ *   نام کوچک و متن پیام را فقط در همان گفتگوی پذیرش نشان می‌دهد و پاسخ را می‌خواهد (دست‌کم ۲ حرف،
+ *   «انصراف» لغو). پاسخ از همان Messages::reply پیشخوان ثبت می‌شود (صندوق پنل + یک‌بار به بله‌ی
+ *   مراجع با پیشوند «پاسخ پذیرش:» از هوک zdp_message_replied) و replied_by همان کارمند است.
+ *   وضعیت «منتظر پاسخ» در ذخیره‌ی گفتگو با کلید کانال جدا (bale_staff) و انقضای ۳۰ دقیقه است.
+ * - هشدار نوبت پرداخت‌نشده‌ی بی‌رسید دیگر دکمه‌ی تأیید/رد ندارد؛ به‌جای آن «⏳ منتظر واریز — مهلت تا …».
  */
 final class Pam_Staff
 {
@@ -36,6 +44,11 @@ final class Pam_Staff
     public const START_PREFIX = 'staff_';
     public const TOKEN_TTL    = 900;
     private const TOKEN_KEY   = 'pam_stf_';
+    /** ۱.۲۲.۱ — مرحله‌ی «منتظر متن پاسخ» در ذخیره‌ی گفتگو (کانال self::CHANNEL). */
+    public const REPLY_STEP   = 'staff_msg_reply';
+    public const REPLY_TTL    = 1800;
+    public const REPLY_MIN    = 2;
+    private const CANCEL_WORDS = ['/cancel', 'انصراف', '❌ انصراف'];
 
     private static ?Pam_Bale_Api $api = null;
 
@@ -240,6 +253,7 @@ final class Pam_Staff
         if (!self::can_receive($staff)) {
             self::unlink($from_id);
             Pam_Store::save_session(Pam_Bot::CHANNEL, $chat_id, '', []);
+            self::clear_reply($chat_id);
             $api->send($chat_id, 'دسترسی پذیرش این حساب برداشته شده است و اتصال این گفتگو قطع شد.');
 
             return true;
@@ -247,6 +261,7 @@ final class Pam_Staff
         if ($text === '/unlink') {
             self::unlink($from_id);
             Pam_Store::save_session(Pam_Bot::CHANNEL, $chat_id, '', []);
+            self::clear_reply($chat_id);
             self::log('bale_staff_chat_unlinked', ['user_id' => $staff]);
             $api->send($chat_id, 'اتصال این گفتگو به‌عنوان گفتگوی پذیرش قطع شد و دیگر هشداری نمی‌گیرد.');
 
@@ -254,13 +269,32 @@ final class Pam_Staff
         }
         $session = Pam_Store::get_session(Pam_Bot::CHANNEL, $chat_id);
         if ($session['step'] === 'staff_reject') {
-            if (in_array($text, ['/cancel', 'انصراف', '❌ انصراف'], true)) {
+            if (in_array($text, self::CANCEL_WORDS, true)) {
                 Pam_Store::save_session(Pam_Bot::CHANNEL, $chat_id, '', []);
                 $api->send($chat_id, 'رد لغو شد؛ چیزی تغییر نکرد.');
 
                 return true;
             }
             self::finish_reject($api, $chat_id, $staff, (array) $session['data'], $text);
+
+            return true;
+        }
+        $pending = Pam_Store::get_session(self::CHANNEL, $chat_id);
+        if ($pending['step'] === self::REPLY_STEP) {
+            $data = (array) $pending['data'];
+            if ((int) ($data['exp'] ?? 0) < time()) {
+                self::clear_reply($chat_id);
+                $api->send($chat_id, 'مهلت ۳۰ دقیقه‌ای نوشتن پاسخ تمام شد و چیزی ثبت نشد. برای پاسخ دوباره «✉️ نمایش و پاسخ» را بزنید.');
+
+                return true;
+            }
+            if (in_array($text, self::CANCEL_WORDS, true)) {
+                self::clear_reply($chat_id);
+                $api->send($chat_id, 'پاسخ لغو شد؛ چیزی برای مراجع فرستاده نشد.');
+
+                return true;
+            }
+            self::finish_reply($api, $chat_id, $staff, (int) ($data['id'] ?? 0), $text);
 
             return true;
         }
@@ -274,6 +308,7 @@ final class Pam_Staff
         return "این گفتگو «گفتگوی پذیرش» کلینیک است.\n"
             . "• هشدار نوبت تازه، رسید، پرداخت کیف پول، خرید بسته، جابه‌جایی نوبت و پیام تازه‌ی مراجع اینجا می‌آید.\n"
             . "• «✅ تأیید» و «❌ رد» زیر هر هشدار همان کار پیشخوان را انجام می‌دهند.\n"
+            . "• «✉️ نمایش و پاسخ» زیر هشدار پیام: متن پیام را همین‌جا می‌بینید و پاسخ‌تان مثل پاسخ پیشخوان برای مراجع می‌رود.\n"
             . "• /unlink: قطع اتصال این گفتگو.";
     }
 
@@ -296,12 +331,17 @@ final class Pam_Staff
         $api->send($chat_id, "✅ این گفتگو به‌عنوان گفتگوی پذیرش متصل شد.\n\n" . self::help_text());
     }
 
-    /** دکمه‌های sa:/sr: (تأیید/رد) از هشدارها. */
+    /** دکمه‌های sa:/sr: (تأیید/رد) و sm: (۱.۲۲.۱، نمایش و پاسخ پیام) از هشدارها. */
     public static function handle_callback(Pam_Bale_Api $api, string $chat_id, string $from_id, string $kind, string $value): void
     {
         $staff = self::staff_user($from_id);
         if ($staff <= 0) {
             $api->send($chat_id, 'این دکمه فقط برای گفتگوی پذیرشِ متصل است.');
+
+            return;
+        }
+        if ($kind === 'sm') {
+            self::show_message($api, $chat_id, $staff, (int) $value);
 
             return;
         }
@@ -322,6 +362,7 @@ final class Pam_Staff
 
             return;
         }
+        self::clear_reply($chat_id); // یک کار در انتظار در هر لحظه
         Pam_Store::save_session(Pam_Bot::CHANNEL, $chat_id, 'staff_reject', ['k' => $what, 'id' => $id]);
         $api->send($chat_id, ($what === 'b' ? 'رد رسید نوبت شماره ' : 'رد بسته‌ی شماره ') . self::fa((string) $id)
             . "\nدلیل رد را بنویسید (دست‌کم ۳ حرف؛ برای مراجع فرستاده می‌شود). برای انصراف /cancel");
@@ -339,6 +380,90 @@ final class Pam_Staff
         $id = (int) ($data['id'] ?? 0);
         $r  = ($data['k'] ?? '') === 'p' ? self::reject_package($staff, $id, $reason) : self::reject_booking($staff, $id, $reason);
         self::report($api, $chat_id, $staff, $r);
+    }
+
+    // ───────────────────────────── ۱.۲۲.۱: نمایش و پاسخ پیام ─────────────────────────────
+
+    private static function clear_reply(string $chat_id): void
+    {
+        $cur = Pam_Store::get_session(self::CHANNEL, $chat_id);
+        if ($cur['step'] !== '' || $cur['data'] !== []) {
+            Pam_Store::save_session(self::CHANNEL, $chat_id, '', []);
+        }
+    }
+
+    private static function messages(): ?object
+    {
+        $plugin = ZdpPlugin::instance();
+
+        return method_exists($plugin, 'messages') ? $plugin->messages() : null;
+    }
+
+    /** پیام مراجع (نام کوچک + متن) فقط در همین گفتگوی پذیرش؛ بعد متن پاسخ را می‌خواهد. */
+    private static function show_message(Pam_Bale_Api $api, string $chat_id, int $staff, int $msg_id): void
+    {
+        $ms = self::messages();
+        $m  = ($ms && $msg_id > 0) ? $ms->get_message($msg_id) : null;
+        if (!$m) {
+            $api->send($chat_id, 'پیام پیدا نشد.');
+
+            return;
+        }
+        $lines = ['✉️ پیام شماره ' . self::fa((string) $msg_id) . ' از ' . self::first_name((int) $m->user_id) . ':', (string) $m->message_text];
+        if (trim((string) ($m->admin_reply ?? '')) !== '') {
+            $meta    = \ZoojDarman\ClientPortal\Messages::reply_meta_label($m);
+            $lines[] = '';
+            $lines[] = '↩️ این پیام قبلاً پاسخ داده شده' . ($meta !== '' ? ' (' . $meta . ')' : '') . ':';
+            $lines[] = (string) $m->admin_reply;
+            $lines[] = 'پاسخ تازه جای پاسخ فعلی را می‌گیرد (مثل پیشخوان).';
+        }
+        $lines[] = '';
+        $lines[] = 'پاسخ خود را بنویسید (دست‌کم ' . self::fa((string) self::REPLY_MIN) . ' حرف؛ برای مراجع در پنل و بله فرستاده می‌شود). برای انصراف «انصراف» را بفرستید. مهلت: ۳۰ دقیقه.';
+        Pam_Store::save_session(Pam_Bot::CHANNEL, $chat_id, '', []); // ردِ در انتظار کنار گذاشته می‌شود
+        Pam_Store::save_session(self::CHANNEL, $chat_id, self::REPLY_STEP, ['id' => $msg_id, 'exp' => time() + self::REPLY_TTL]);
+        self::log('bale_staff_message_viewed', ['user_id' => $staff, 'msg_id' => $msg_id]);
+        $api->send($chat_id, implode("\n", $lines));
+    }
+
+    private static function finish_reply(Pam_Bale_Api $api, string $chat_id, int $staff, int $msg_id, string $text): void
+    {
+        $reply = trim(sanitize_textarea_field($text));
+        if (mb_strlen($reply) < self::REPLY_MIN) {
+            $api->send($chat_id, 'پاسخ را بنویسید (دست‌کم ' . self::fa((string) self::REPLY_MIN) . ' حرف). برای انصراف «انصراف».');
+
+            return;
+        }
+        self::clear_reply($chat_id);
+        self::report($api, $chat_id, $staff, self::reply_message($staff, $msg_id, $reply));
+    }
+
+    /**
+     * پاسخ به پیام مراجع از بله به نام همان کارمند، از همان مسیر پیشخوان (Messages::reply).
+     *
+     * @return array{ok:bool, message:string}
+     */
+    public static function reply_message(int $staff, int $msg_id, string $reply): array
+    {
+        if (!self::can_receive($staff)) {
+            return self::done(false, 'دسترسی پذیرش برای این حساب وجود ندارد.');
+        }
+        $ms = self::messages();
+        if (!$ms || $msg_id <= 0 || !$ms->get_message($msg_id)) {
+            return self::done(false, 'پیام پیدا نشد.');
+        }
+        $prev = get_current_user_id();
+        wp_set_current_user($staff);
+        try {
+            $ok = (bool) $ms->reply($msg_id, $reply);
+        } finally {
+            wp_set_current_user($prev);
+        }
+        if (!$ok) {
+            return self::done(false, 'ثبت پاسخ انجام نشد.');
+        }
+        self::log('bale_staff_message_replied', ['user_id' => $staff, 'msg_id' => $msg_id]);
+
+        return self::done(true, '✅ پاسخ پیام شماره ' . self::fa((string) $msg_id) . ' ثبت و برای مراجع فرستاده شد.');
     }
 
     /** @param array{ok:bool, message:string} $r */
@@ -599,8 +724,45 @@ final class Pam_Staff
             return;
         }
         $state  = (string) ($b->booking_state ?? '');
+        $text   = "🆕 نوبت تازه\n" . self::booking_summary($b) . "\n• وضعیت: " . Booking_State::booking_label($state);
+        // ۱.۲۲.۱: نوبت پرداخت‌نشده‌ی بی‌رسید چیزی برای تأیید/رد ندارد؛ فقط مهلت واریز نشان داده می‌شود.
+        if (self::is_unpaid_without_receipt($b)) {
+            self::broadcast($text . "\n" . self::awaiting_payment_line($b));
+
+            return;
+        }
         $markup = in_array($state, [Booking_State::PENDING_PAYMENT, Booking_State::AWAITING_RECEPTION], true) ? self::buttons('b', $booking_id) : null;
-        self::broadcast("🆕 نوبت تازه\n" . self::booking_summary($b) . "\n• وضعیت: " . Booking_State::booking_label($state), $markup);
+        self::broadcast($text, $markup);
+    }
+
+    /** نوبت «در انتظار تایید واریز» / «در انتظار پرداخت» که هنوز رسیدی برای بررسی ندارد. */
+    public static function is_unpaid_without_receipt(object $b): bool
+    {
+        $unpaid = (string) ($b->booking_state ?? '') === Booking_State::PENDING_PAYMENT
+            || in_array((string) ($b->status ?? ''), ['در انتظار تایید واریز', 'در انتظار پرداخت'], true);
+
+        return $unpaid && (string) ($b->receipt_path ?? '') === '' && !Booking_Receipts::pending_for_booking((int) $b->id);
+    }
+
+    /** «⏳ منتظر واریز — مهلت تا ۲۱:۰۵» (وقت تهران)؛ بدون ساعت اگر نوبت مهلت ندارد. */
+    public static function awaiting_payment_line(object $b): string
+    {
+        $hold = (string) ($b->hold_expires_at ?? '');
+        $line = '⏳ منتظر واریز';
+        if ($hold === '' || strtotime($hold . ' UTC') === false) {
+            return $line;
+        }
+        $tz  = new DateTimeZone('Asia/Tehran');
+        $d   = (new DateTimeImmutable($hold, new DateTimeZone('UTC')))->setTimezone($tz);
+        $now = new DateTimeImmutable('now', $tz);
+        $day = '';
+        if ($d->format('Y-m-d') !== $now->format('Y-m-d')) {
+            // مهلت‌های بلند (تا ۲۴ ساعت) ممکن است به روز بعد برسند.
+            [, $jm, $jd] = \ZoojDarman\ClientPortal\Jalali::to_jalali((int) $d->format('Y'), (int) $d->format('n'), (int) $d->format('j'));
+            $day = self::fa((string) $jd) . ' ' . \ZoojDarman\ClientPortal\Jalali::month_name((int) $jm) . ' ';
+        }
+
+        return $line . ' — مهلت تا ' . $day . self::fa($d->format('H:i'));
     }
 
     public static function on_receipt_recorded(int $receipt_id, int $booking_id, int $user_id = 0, bool $late = false): void
@@ -657,14 +819,18 @@ final class Pam_Staff
         self::broadcast("🧾 رسید خرید بسته\n" . self::package_summary($pkg), self::buttons('p', $package_id), $bytes, $mime);
     }
 
-    /** متن پیام مراجع عمداً فرستاده نمی‌شود (ممکن است جزئیات درمانی داشته باشد). */
+    /**
+     * متن پیام مراجع در هشدار همگانی عمداً نمی‌آید (ممکن است جزئیات درمانی داشته باشد)؛
+     * ۱.۲۲.۱: دکمه‌ی «نمایش و پاسخ» آن را فقط در گفتگوی کارمندی که دکمه را زده نشان می‌دهد.
+     */
     public static function on_client_message(int $msg_id, int $user_id, string $channel = 'site'): void
     {
         if (!self::enabled() || $user_id <= 0) {
             return;
         }
-        $via = in_array($channel, ['بله', 'bale'], true) ? 'بازوی بله' : 'پنل سایت';
-        self::broadcast('✉️ پیام تازه از ' . self::first_name($user_id) . ' (' . $via . ")\nبرای خواندن و پاسخ: پیشخوان ← پنل مراجعان ← پیام‌ها\n" . admin_url('admin.php?page=zdp-admin&tab=messages'));
+        $via    = in_array($channel, ['بله', 'bale'], true) ? 'بازوی بله' : 'پنل سایت';
+        $markup = $msg_id > 0 ? ['inline_keyboard' => [[['text' => '✉️ نمایش و پاسخ', 'callback_data' => 'sm:' . $msg_id]]]] : null;
+        self::broadcast('✉️ پیام تازه از ' . self::first_name($user_id) . ' (' . $via . ")\nبرای خواندن و پاسخ: دکمه‌ی زیر، یا پیشخوان ← پنل مراجعان ← پیام‌ها\n" . admin_url('admin.php?page=zdp-admin&tab=messages'), $markup);
     }
 
     public static function on_rescheduled(int $booking_id, string $old_date, string $old_time, string $new_date, string $new_time): void
