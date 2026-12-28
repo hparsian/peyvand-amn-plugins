@@ -172,6 +172,7 @@ final class Pam_Wallet
         if ($desc === '') {
             $desc = $title;
         }
+        $desc = self::format_desc_numbers($desc);
 
         return [
             'chat_id'        => $chat_id,
@@ -181,6 +182,21 @@ final class Pam_Wallet
             'provider_token' => self::provider_token(),
             'prices'         => [['label' => mb_substr((string) ($target['label'] ?? $title), 0, 64), 'amount' => $amount]],
         ];
+    }
+
+    /**
+     * ۱.۱۸.۱ (ظاهری): عددهای بلندِ بی‌جداکننده در متن توضیح صورتحساب (مثل
+     * مبلغ ۲۵000000) با جداکننده‌ی هزارگان نوشته می‌شوند. تاریخ/ساعت/شماره‌های
+     * کوتاه (کمتر از ۵ رقم، یا چسبیده به - : /) دست نمی‌خورند. مبلغ واقعی
+     * (prices) هرگز تغییر نمی‌کند.
+     */
+    public static function format_desc_numbers(string $text): string
+    {
+        return (string) preg_replace_callback(
+            '/(?<![\d\-:\/.,٬])\d{5,}(?![\d\-:\/.,٬])/u',
+            static fn (array $m): string => number_format((float) $m[0], 0, '.', ','),
+            $text
+        );
     }
 
     /** /start pay_<token> در گفتگوی خصوصی. */

@@ -150,21 +150,28 @@
     // سقف زمانی ۱۲ ثانیه‌ای اضافه شده: اگر تا آن موقع پاسخی نرسد، درخواست
     // abort می‌شود و به‌جای اسکلتونِ ابدی، همان جعبه‌ی خطا + دکمه‌ی «تلاش
     // مجدد» نمایش داده می‌شود.
-    function getRest(endpoint) {
+    // ۱.۱۸.۱: اگر nonceِ کش‌شده‌ی صفحه رد شود (403)، booking-grid یک بار
+    // بدون هدر X-WP-Nonce دوباره خوانده می‌شود (داده‌ی عمومی؛ پاسخ مهمان).
+    function getRest(endpoint, noNonce) {
         var url = restUrl(endpoint);
 
         var controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
         var timeoutId = controller ? setTimeout(function () { controller.abort(); }, 12000) : null;
+        var nonce = (window.ZDP && window.ZDP.rest_nonce) || '';
+        var headers = (noNonce || !nonce) ? {} : { 'X-WP-Nonce': nonce };
 
         return fetch(url, {
             method: 'GET',
             credentials: 'same-origin',
             cache: 'no-store',
-            headers: { 'X-WP-Nonce': (window.ZDP && window.ZDP.rest_nonce) || '' },
+            headers: headers,
             signal: controller ? controller.signal : undefined,
         })
             .then(function (res) {
                 if (timeoutId) clearTimeout(timeoutId);
+                if (res.status === 403 && !noNonce && nonce && endpoint.indexOf('booking-grid') === 0) {
+                    return getRest(endpoint, true);
+                }
                 return res.json().then(function (json) {
                     if (json && typeof json.success !== 'undefined') {
                         return json;
