@@ -711,6 +711,12 @@ final class Booking
 
         // ۱.۲۱.۰ — سقف نوبت پرداخت‌نشده‌ی هم‌زمان برای هر مراجع (پیش‌فرض ۱؛ ۰ = خاموش).
         if ($credit_pkg === null) {
+            // ۱.۲۳.۰ — نوبت‌های پرداخت‌نشده‌ی منقضی‌شده‌ی اخیر: رزرو آنلاین پرداختی موقتاً بسته است.
+            // نوبت با اعتبار بسته و ثبت دستی پذیرش/مدیر (create_manual_booking) شامل نمی‌شود.
+            $block_error = Anti_Abuse::booking_block_error($user_id);
+            if ($block_error !== null) {
+                return ['success' => false, 'data' => ['message' => $block_error, 'booking_blocked' => true]];
+            }
             $cap_error = Payment_Hold::cap_error($user_id);
             if ($cap_error !== null) {
                 return ['success' => false, 'data' => ['message' => $cap_error, 'unpaid_cap' => true]];

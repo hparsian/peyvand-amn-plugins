@@ -105,6 +105,34 @@ final class Security
         delete_transient('zdp_rl_' . $key);
     }
 
+    /**
+     * ۱.۲۳.۰ — پس‌دادن یک واحد از شمارنده (مثلاً وقتی پیامک کد واقعاً ارسال
+     * نشد). برخلاف reset کل پنجره را پاک نمی‌کند؛ برای سقف‌های روزانه لازم
+     * است تا یک شکست ارسال، شمارش بقیه‌ی روز را صفر نکند. زیر همان قفل allow.
+     */
+    public function release(string $key): void
+    {
+        global $wpdb;
+
+        $lock_name = 'zdp_rl_lock_' . md5($key);
+        if ((int) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 2)', $lock_name)) !== 1) {
+            return;
+        }
+
+        $transient_key = 'zdp_rl_' . $key;
+        $raw           = get_transient($transient_key);
+        if (is_array($raw) && isset($raw['n'], $raw['t']) && (int) $raw['n'] > 0) {
+            $n = (int) $raw['n'] - 1;
+            if ($n <= 0) {
+                delete_transient($transient_key);
+            } else {
+                // TTL دقیق پنجره را نمی‌دانیم؛ read_state خودش پنجره‌ی منقضی را با «t» تشخیص می‌دهد.
+                set_transient($transient_key, ['n' => $n, 't' => (int) $raw['t']], DAY_IN_SECONDS);
+            }
+        }
+        $wpdb->query($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name));
+    }
+
     public function current_attempts(string $key): int
     {
         $raw = get_transient('zdp_rl_' . $key);

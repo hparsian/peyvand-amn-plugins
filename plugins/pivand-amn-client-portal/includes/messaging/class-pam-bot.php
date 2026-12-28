@@ -448,7 +448,7 @@ class Pam_Bot
         Pam_Store::save_session(self::CHANNEL, $chat_id, 'await_phone', $data);
         $this->api->send(
             $chat_id,
-            "برای رزرو و پیگیری نوبت، یک‌بار شماره موبایل خود را تأیید کنید.\nدکمه‌ی «" . self::BTN_PHONE . "» را بزنید یا شماره را بنویسید (مثل ۰۹۱۲۱۲۳۴۵۶۷). یک کد پیامکی برایتان می‌آید.",
+            "برای رزرو و پیگیری نوبت، یک‌بار شماره موبایل خود را تأیید کنید.\n✅ با دکمه‌ی ارسال شماره، بدون پیامک وصل می‌شوید: دکمه‌ی «" . self::BTN_PHONE . "» را بزنید.\nیا شماره را بنویسید (مثل ۰۹۱۲۱۲۳۴۵۶۷) تا یک کد پیامکی برایتان بیاید.",
             [
                 'keyboard'          => [[['text' => self::BTN_PHONE, 'request_contact' => true]], [['text' => self::BTN_CANCEL]]],
                 'resize_keyboard'   => true,
@@ -457,15 +457,38 @@ class Pam_Bot
         );
     }
 
+    /**
+     * ۱.۲۳.۰ — شماره‌ی «خود» مراجع از دکمه‌ی request_contact (contact.user_id برابر from_id):
+     * بدون پیامک وصل می‌شود (فقط شماره‌ی ایرانی؛ بقیه → مسیر کد پیامکی). contact بی‌user_id
+     * (مثلاً فوروارد/کارت مخاطب) → مسیر کد پیامکی؛ شماره‌ی شخص دیگر → رد، مثل قبل.
+     */
     private function handle_contact(string $chat_id, string $from_id, array $contact, array $data): void
     {
         $owner = (string) ($contact['user_id'] ?? '');
+        $phone = (string) ($contact['phone_number'] ?? '');
         if ($owner !== '' && $owner !== $from_id) {
-            $this->api->send($chat_id, 'لطفاً شماره‌ی خودتان را بفرستید، نه شماره‌ی شخص دیگری.');
+            $this->api->send($chat_id, 'لطفاً شماره‌ی خودتان را بفرستید، نه شماره‌ی شخص دیگری. می‌توانید شماره‌ی خودتان را بنویسید تا کد پیامکی بیاید.');
 
             return;
         }
-        $this->start_otp($chat_id, (string) ($contact['phone_number'] ?? ''), $data);
+        if ($owner === '') {
+            $this->start_otp($chat_id, $phone, $data);
+
+            return;
+        }
+
+        $result = ZdpPlugin::instance()->channel_gateway()->link_verified_contact($phone, self::CHANNEL . ':' . $chat_id);
+        if (!empty($result['fallback'])) {
+            $this->start_otp($chat_id, $phone, $data);
+
+            return;
+        }
+        if (empty($result['success'])) {
+            $this->api->send($chat_id, (string) ($result['message'] ?? 'اتصال ممکن نشد. لطفاً با پذیرش تماس بگیرید.'));
+
+            return;
+        }
+        $this->complete_link($chat_id, $from_id, (int) $result['user_id'], (string) $result['mobile'], $data, '✅ شماره‌ی شما با دکمه‌ی بله تأیید شد و این گفتگو بدون پیامک به حساب شما در سایت پیوند امن وصل شد.');
     }
 
     private function start_otp(string $chat_id, string $mobile, array $data): void
@@ -496,11 +519,17 @@ class Pam_Bot
             return;
         }
 
-        Pam_Store::link(self::CHANNEL, $from_id, $chat_id, (int) $result['user_id'], $mobile);
+        $this->complete_link($chat_id, $from_id, (int) $result['user_id'], $mobile, $data, '✅ شماره تأیید شد و این گفتگو به حساب شما در سایت پیوند امن وصل شد.');
+    }
+
+    /** اتصال گفتگو به حساب و ادامه‌ی همان کاری که مراجع پیش از تأیید شماره خواسته بود. */
+    private function complete_link(string $chat_id, string $from_id, int $user_id, string $mobile, array $data, string $text): void
+    {
+        Pam_Store::link(self::CHANNEL, $from_id, $chat_id, $user_id, $mobile);
         $after = (string) ($data['after'] ?? 'book');
         unset($data['mobile'], $data['after']);
         Pam_Store::save_session(self::CHANNEL, $chat_id, '', $data);
-        $this->api->send($chat_id, '✅ شماره تأیید شد و این گفتگو به حساب شما در سایت پیوند امن وصل شد.', $this->main_menu());
+        $this->api->send($chat_id, $text, $this->main_menu());
 
         if ($after === 'track') {
             $this->send_tracking($chat_id, $from_id, $data);
@@ -694,6 +723,13 @@ class Pam_Bot
             'online_app'   => (string) ($data['online_app'] ?? ''),
         ]);
 
+        if (empty($result['success']) && !empty($result['data']['booking_blocked'])) {
+            // ۱.۲۳.۰: رزرو آنلاین به‌خاطر نوبت‌های پرداخت‌نشده‌ی اخیر بسته است؛ انتخاب روز دوباره بی‌معناست.
+            $this->reset($chat_id, $data['start_param'] ?? null);
+            $this->api->send($chat_id, (string) ($result['data']['message'] ?? ''), $this->main_menu());
+
+            return;
+        }
         if (empty($result['success']) && !empty($result['data']['unpaid_cap'])) {
             // ۱.۲۲.۰: سقف نوبت پرداخت‌نشده → همان پیام + دکمه‌های پرداخت/رسید نوبت قبلی (نه انتخاب روز دوباره).
             $this->reset($chat_id, $data['start_param'] ?? null);

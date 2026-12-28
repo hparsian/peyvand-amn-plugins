@@ -34,6 +34,7 @@ final class Admin
         // ۱.۱۷.۰: تأیید نهایی پذیرش، رسیدهای متعدد، گزینه‌ی «پرداخت ≠ تأیید».
         add_action('admin_post_zdp_reception_approve', [$this, 'handle_reception_approve']);
         add_action('admin_post_zdp_receipt_accept', [$this, 'handle_receipt_accept']);
+        add_action('admin_post_zdp_lift_booking_block', [$this, 'handle_lift_booking_block']);
         add_action('admin_post_zdp_receipt_reject', [$this, 'handle_receipt_reject']);
         add_action('admin_post_zdp_save_reception_gate', [$this, 'handle_save_reception_gate']);
         add_action('admin_post_zdp_set_survey_approved', [$this, 'handle_set_survey_approved']);
@@ -368,9 +369,28 @@ final class Admin
             <?php if (empty($bookings)) : ?>
                 <tr><td colspan="12">نوبتی یافت نشد.</td></tr>
             <?php endif; ?>
+            <?php $blocks = []; ?>
             <?php foreach ($bookings as $b) : ?>
+                <?php
+                // ۱.۲۳.۰ — رزرو آنلاین بسته (نوبت‌های پرداخت‌نشده‌ی اخیر)؛ برای هر مراجع یک‌بار محاسبه می‌شود.
+                $buid = (int) ($b->user_id ?? 0);
+                if ($buid > 0 && !array_key_exists($buid, $blocks)) {
+                    $blocks[$buid] = Anti_Abuse::booking_block($buid);
+                }
+                $blk = $buid > 0 ? $blocks[$buid] : null;
+                ?>
                 <tr>
-                    <td><?php echo esc_html($b->full_name ?? '-'); ?></td>
+                    <td><?php echo esc_html($b->full_name ?? '-'); ?>
+                        <?php if ($blk !== null) : ?>
+                            <br><small style="color:#b32d2e;">🚫 رزرو آنلاین بسته تا <?php echo esc_html(Anti_Abuse::jalali_date((int) $blk['until'])); ?></small>
+                            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="margin-top:4px;">
+                                <input type="hidden" name="action" value="zdp_lift_booking_block">
+                                <input type="hidden" name="user_id" value="<?php echo (int) $buid; ?>">
+                                <?php wp_nonce_field('zdp_lift_booking_block_' . $buid, 'zdp_lift_block_nonce'); ?>
+                                <button class="button button-small">برداشتن محدودیت رزرو</button>
+                            </form>
+                        <?php endif; ?>
+                    </td>
                     <td dir="ltr"><?php echo esc_html($b->mobile ?? '-'); ?></td>
                     <td><?php echo esc_html($b->service_name); ?></td>
                     <td><?php echo esc_html(Jalali::gregorian_to_jalali_string($b->booking_date)); ?></td>
@@ -1351,6 +1371,50 @@ final class Admin
                     </td>
                 </tr>
             </table>
+
+            <h2>محافظت در برابر سوءاستفاده</h2>
+            <p class="description">
+                محدودیت‌های کد ورود و رزرو آنلاین. در همه‌ی فیلدهای عددی، ۰ یعنی خاموش. ورود با دکمه‌ی «ارسال شماره» در بله پیامک نمی‌فرستد و شامل این سقف‌ها نیست.
+            </p>
+            <table class="form-table">
+                <tr>
+                    <th><label for="<?php echo esc_attr(Anti_Abuse::OPT_DAY_MOBILE); ?>">سقف روزانه‌ی کد برای هر موبایل / ایمیل</label></th>
+                    <td>
+                        <input type="number" id="<?php echo esc_attr(Anti_Abuse::OPT_DAY_MOBILE); ?>" name="<?php echo esc_attr(Anti_Abuse::OPT_DAY_MOBILE); ?>" min="0" max="<?php echo (int) Anti_Abuse::NUMERIC[Anti_Abuse::OPT_DAY_MOBILE]['max']; ?>" value="<?php echo esc_attr((string) Anti_Abuse::setting(Anti_Abuse::OPT_DAY_MOBILE)); ?>" style="width:100px;"> در ۲۴ ساعت
+                        <p class="description">پیش‌فرض ۵. برای هر شماره جمع سایت و بله شمرده می‌شود؛ کد ایمیلی جدا برای هر ایمیل.</p>
+                    </td>
+                </tr>
+                <tr>
+                    <th><label for="<?php echo esc_attr(Anti_Abuse::OPT_DAY_IP); ?>">سقف روزانه‌ی کد برای هر IP (سایت)</label></th>
+                    <td>
+                        <input type="number" id="<?php echo esc_attr(Anti_Abuse::OPT_DAY_IP); ?>" name="<?php echo esc_attr(Anti_Abuse::OPT_DAY_IP); ?>" min="0" max="<?php echo (int) Anti_Abuse::NUMERIC[Anti_Abuse::OPT_DAY_IP]['max']; ?>" value="<?php echo esc_attr((string) Anti_Abuse::setting(Anti_Abuse::OPT_DAY_IP)); ?>" style="width:100px;"> در ۲۴ ساعت
+                        <p class="description">پیش‌فرض ۲۰ (پیامک و ایمیل هرکدام جدا).</p>
+                    </td>
+                </tr>
+                <tr>
+                    <th><label for="<?php echo esc_attr(Anti_Abuse::OPT_SMS_BUDGET); ?>">سقف کل پیامک کد در یک ساعت</label></th>
+                    <td>
+                        <input type="number" id="<?php echo esc_attr(Anti_Abuse::OPT_SMS_BUDGET); ?>" name="<?php echo esc_attr(Anti_Abuse::OPT_SMS_BUDGET); ?>" min="0" max="<?php echo (int) Anti_Abuse::NUMERIC[Anti_Abuse::OPT_SMS_BUDGET]['max']; ?>" value="<?php echo esc_attr((string) Anti_Abuse::setting(Anti_Abuse::OPT_SMS_BUDGET)); ?>" style="width:100px;"> پیامک
+                        <p class="description">پیش‌فرض ۱۰۰ (سایت + بله، ۶۰ دقیقه‌ی غلتان). وقتی پر شود کد پیامکی تازه فرستاده نمی‌شود و حداکثر یک‌بار در ساعت به ایمیل مدیر و گفتگوهای پذیرش بله هشدار می‌رود. ارسال در ۶۰ دقیقه‌ی گذشته: <?php echo (int) Anti_Abuse::budget_used(); ?></p>
+                    </td>
+                </tr>
+                <tr>
+                    <th><label for="<?php echo esc_attr(Anti_Abuse::OPT_FORM_GUARD); ?>">محافظت فرم درخواست کد</label></th>
+                    <td>
+                        <label><input type="checkbox" id="<?php echo esc_attr(Anti_Abuse::OPT_FORM_GUARD); ?>" name="<?php echo esc_attr(Anti_Abuse::OPT_FORM_GUARD); ?>" value="1" <?php checked(Anti_Abuse::form_guard_enabled()); ?>>
+                            فیلد تله و حداقل ۳ ثانیه فاصله بین نمایش فرم و درخواست کد (بدون کپچا)</label>
+                    </td>
+                </tr>
+                <tr>
+                    <th><label for="<?php echo esc_attr(Anti_Abuse::OPT_NOSHOW_THRESHOLD); ?>">بستن رزرو آنلاین بعد از</label></th>
+                    <td>
+                        <input type="number" id="<?php echo esc_attr(Anti_Abuse::OPT_NOSHOW_THRESHOLD); ?>" name="<?php echo esc_attr(Anti_Abuse::OPT_NOSHOW_THRESHOLD); ?>" min="0" max="<?php echo (int) Anti_Abuse::NUMERIC[Anti_Abuse::OPT_NOSHOW_THRESHOLD]['max']; ?>" value="<?php echo esc_attr((string) Anti_Abuse::setting(Anti_Abuse::OPT_NOSHOW_THRESHOLD)); ?>" style="width:70px;"> نوبت پرداخت‌نشده‌ی منقضی در
+                        <input type="number" name="<?php echo esc_attr(Anti_Abuse::OPT_NOSHOW_WINDOW); ?>" min="0" max="<?php echo (int) Anti_Abuse::NUMERIC[Anti_Abuse::OPT_NOSHOW_WINDOW]['max']; ?>" value="<?php echo esc_attr((string) Anti_Abuse::setting(Anti_Abuse::OPT_NOSHOW_WINDOW)); ?>" style="width:70px;" aria-label="بازه (روز)"> روز، به مدت
+                        <input type="number" name="<?php echo esc_attr(Anti_Abuse::OPT_NOSHOW_BLOCK); ?>" min="0" max="<?php echo (int) Anti_Abuse::NUMERIC[Anti_Abuse::OPT_NOSHOW_BLOCK]['max']; ?>" value="<?php echo esc_attr((string) Anti_Abuse::setting(Anti_Abuse::OPT_NOSHOW_BLOCK)); ?>" style="width:70px;" aria-label="مدت بستن (روز)"> روز
+                        <p class="description">پیش‌فرض ۲ / ۷ / ۷. فقط رزرو پرداختی آنلاین (سایت، پنل، بله) بسته می‌شود؛ نوبت با اعتبار بسته و ثبت دستی پذیرش آزاد است. پذیرش از فهرست نوبت‌ها می‌تواند محدودیت را بردارد.</p>
+                    </td>
+                </tr>
+            </table>
             <?php endif; ?>
 
             <h2>یادآوری خودکار نوبت</h2>
@@ -1608,6 +1672,19 @@ final class Admin
         $this->reception_redirect($r['success'], $r['message']);
     }
 
+    /** ۱.۲۳.۰ — پذیرش/مدیر محدودیت رزرو آنلاین مراجع را برمی‌دارد. */
+    public function handle_lift_booking_block(): void
+    {
+        Reception_Role::require_can();
+        $user_id = (int) ($_POST['user_id'] ?? 0);
+        check_admin_referer('zdp_lift_booking_block_' . $user_id, 'zdp_lift_block_nonce');
+        if ($user_id <= 0) {
+            $this->reception_redirect(false, 'مراجع پیدا نشد.');
+        }
+        Anti_Abuse::lift_booking_block($user_id, get_current_user_id());
+        $this->reception_redirect(true, 'محدودیت رزرو آنلاین این مراجع برداشته شد.');
+    }
+
     public function handle_receipt_accept(): void
     {
         Reception_Role::require_can();
@@ -1699,6 +1776,15 @@ final class Admin
                 }
                 if (isset($_POST[Payment_Hold::OPTION_CAP])) {
                     update_option(Payment_Hold::OPTION_CAP, Payment_Hold::sanitize_cap(wp_unslash($_POST[Payment_Hold::OPTION_CAP]), Payment_Hold::cap()));
+                }
+                // ۱.۲۳.۰ — محافظت در برابر سوءاستفاده (فقط وقتی همین فرم فیلدها را فرستاده).
+                foreach (array_keys(Anti_Abuse::NUMERIC) as $opt) {
+                    if (isset($_POST[$opt])) {
+                        update_option($opt, Anti_Abuse::sanitize_setting($opt, wp_unslash($_POST[$opt]), Anti_Abuse::setting($opt)));
+                    }
+                }
+                if (isset($_POST[Anti_Abuse::OPT_DAY_MOBILE])) {
+                    update_option(Anti_Abuse::OPT_FORM_GUARD, !empty($_POST[Anti_Abuse::OPT_FORM_GUARD]) ? 1 : 0);
                 }
             }
         }

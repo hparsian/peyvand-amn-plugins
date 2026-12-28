@@ -56,6 +56,14 @@ $options = [
     'zdp_pkg_refund_hours',
     'zdp_reception_gate',
     'zdp_roles_version',
+    // ۱.۲۳.۰ — محافظت در برابر سوءاستفاده
+    'zdp_otp_daily_per_mobile',
+    'zdp_otp_daily_per_ip',
+    'zdp_sms_hourly_budget',
+    'zdp_otp_form_guard',
+    'zdp_noshow_threshold',
+    'zdp_noshow_window_days',
+    'zdp_noshow_block_days',
 ];
 
 // ۱.۱۷.۰: نقش «پذیرش» و قابلیتش روی مدیر
@@ -73,7 +81,7 @@ foreach ($options as $option) {
 // متاهای اختصاصی کاربران. توجه: عمداً 'cellphone' اینجا نیست — آن کلید
 // مشترک کل اکوسیستم پیوند امن است (سایر پلاگین‌ها هم آن را می‌خوانند/می‌نویسند)
 // و حذف این پلاگین نباید هویت مراجعین را برای بقیه‌ی سیستم از بین ببرد.
-$wpdb->query("DELETE FROM {$wpdb->usermeta} WHERE meta_key IN ('zdp_mobile', 'zdp_full_name')");
+$wpdb->query("DELETE FROM {$wpdb->usermeta} WHERE meta_key IN ('zdp_mobile', 'zdp_full_name', 'zdp_booking_block_lifted_at')");
 
 // ترنزینت‌های OTP/کوییز/rate-limit (کلید و timeout هر دو به‌صورت options ذخیره می‌شوند)
 $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '\_transient\_zdp\_%' OR option_name LIKE '\_transient\_timeout\_zdp\_%'");
