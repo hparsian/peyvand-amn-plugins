@@ -1,0 +1,820 @@
+<?php
+
+declare(strict_types=1);
+
+use ZoojDarman\ClientPortal\Booking;
+use ZoojDarman\ClientPortal\Booking_Receipts;
+use ZoojDarman\ClientPortal\Booking_State;
+use ZoojDarman\ClientPortal\Plugin as ZdpPlugin;
+use ZoojDarman\ClientPortal\Receipt_Access;
+use ZoojDarman\ClientPortal\Reception_Role;
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+/**
+ * ۱.۲۲.۰ — هشدارهای پذیرش در بازوی بله.
+ *
+ * - کارکنان (zdp_manage_bookings یا manage_options، از جمله نقش «پذیرش») از
+ *   پروفایل خودشان یا صفحه‌ی «ربات بله پیوند امن» یک لینک یک‌بارمصرف ۱۵ دقیقه‌ای
+ *   (ble.ir/<bot>?start=staff_<token>) می‌گیرند و گفتگوی بله‌شان «گفتگوی پذیرش» می‌شود.
+ *   توکن فقط به‌صورت هش در transient نگه داشته می‌شود و هرگز لاگ نمی‌شود.
+ * - اتصال پذیرش در همان جدول pam_channel_links با کانال «bale_staff» است (بدون جدول تازه)؛
+ *   اتصال مراجع (کانال bale) جداست و حساب کارکنان همچنان به‌عنوان مراجع وصل نمی‌شود.
+ * - هشدارها: نوبت تازه، رسید تازه (عکس رسید با sendPhoto از ذخیره‌ی خصوصی)، پرداخت کیف پول
+ *   بله، درخواست/رسید خرید بسته، پیام تازه‌ی مراجع، جابه‌جایی نوبت. در متن هشدار جز نام خدمت
+ *   هیچ جزئیات درمانی و جز نام کوچک هیچ اطلاعات هویتی نمی‌آید؛ متن پیام مراجع هم نمی‌آید.
+ * - دکمه‌های «✅ تأیید» / «❌ رد» همان مسیرهای پیشخوان را می‌روند (Booking_Receipts::accept/reject،
+ *   Booking_State::reception_approve، Packages::activate/reject_pending)؛ هر فشار دوباره
+ *   قابلیت کاربر و وضعیت فعلی را در سرور بررسی می‌کند و تاریخچه با منبع reception و actor_id
+ *   همان کارمند ثبت می‌شود.
+ */
+final class Pam_Staff
+{
+    public const CHANNEL      = 'bale_staff';
+    public const START_PREFIX = 'staff_';
+    public const TOKEN_TTL    = 900;
+    private const TOKEN_KEY   = 'pam_stf_';
+
+    private static ?Pam_Bale_Api $api = null;
+
+    /** برای آزمون‌ها. */
+    public static function set_api(?Pam_Bale_Api $api): void
+    {
+        self::$api = $api;
+    }
+
+    private static function api(): Pam_Bale_Api
+    {
+        return self::$api ??= new Pam_Bale_Api();
+    }
+
+    public static function boot(): void
+    {
+        add_action('show_user_profile', [self::class, 'render_profile_box']);
+        add_action('admin_post_pam_staff_link', [self::class, 'handle_issue']);
+        add_action('admin_post_pam_staff_revoke', [self::class, 'handle_revoke']);
+
+        add_action('zdp_booking_created', [self::class, 'on_booking_created'], 30, 2);
+        add_action('zdp_booking_receipt_recorded', [self::class, 'on_receipt_recorded'], 30, 4);
+        add_action('pam_wallet_payment_recorded', [self::class, 'on_wallet_paid'], 30, 3);
+        add_action('zdp_package_purchase_requested', [self::class, 'on_package_requested'], 30, 2);
+        add_action('zdp_package_receipt_uploaded', [self::class, 'on_package_receipt'], 30, 2);
+        add_action('zdp_client_message_received', [self::class, 'on_client_message'], 30, 3);
+        add_action('zdp_booking_rescheduled', [self::class, 'on_rescheduled'], 30, 5);
+    }
+
+    public static function enabled(): bool
+    {
+        return Pam_Bale_Api::token() !== '' && (bool) get_option('pam_bale_enabled');
+    }
+
+    /** فقط کارکنانی که نوبت‌ها را مدیریت می‌کنند (پذیرش یا مدیر). */
+    public static function can_receive(int $user_id): bool
+    {
+        return $user_id > 0 && (user_can($user_id, Reception_Role::CAP) || user_can($user_id, 'manage_options'));
+    }
+
+    private static function log(string $action, array $ctx = []): void
+    {
+        if (function_exists('ZoojDarman\\ClientPortal\\audit_log')) {
+            \ZoojDarman\ClientPortal\audit_log($action, $ctx);
+        }
+    }
+
+    // ───────────────────────────── توکن اتصال ─────────────────────────────
+
+    /** توکن یک‌بارمصرف ۱۵ دقیقه‌ای؛ فقط هش آن ذخیره می‌شود. '' اگر کاربر کارمند نیست. */
+    public static function issue_token(int $user_id): string
+    {
+        if (!self::can_receive($user_id)) {
+            return '';
+        }
+        $token = bin2hex(random_bytes(16));
+        set_transient(self::TOKEN_KEY . hash('sha256', $token), ['uid' => $user_id, 'exp' => time() + self::TOKEN_TTL], self::TOKEN_TTL);
+        self::log('bale_staff_link_code_issued', ['user_id' => $user_id]);
+
+        return $token;
+    }
+
+    /** مصرف توکن (همیشه حذف می‌شود، حتی اگر منقضی باشد). شناسه‌ی کارمند یا ۰. */
+    public static function consume_token(string $token): int
+    {
+        $token = strtolower(trim($token));
+        if (!preg_match('/^[a-f0-9]{32}$/', $token)) {
+            return 0;
+        }
+        $key = self::TOKEN_KEY . hash('sha256', $token);
+        $v   = get_transient($key);
+        if (!is_array($v)) {
+            return 0;
+        }
+        delete_transient($key);
+        if ((int) ($v['exp'] ?? 0) < time()) {
+            return 0;
+        }
+        $uid = (int) ($v['uid'] ?? 0);
+
+        return self::can_receive($uid) ? $uid : 0;
+    }
+
+    public static function bot_username(): string
+    {
+        return class_exists('Pam_Wallet') ? Pam_Wallet::bot_username() : 'peyvandamn_bot';
+    }
+
+    public static function deep_link(string $token): string
+    {
+        return 'https://ble.ir/' . rawurlencode(self::bot_username()) . '?start=' . self::START_PREFIX . $token;
+    }
+
+    // ───────────────────────────── ذخیره‌ی اتصال ─────────────────────────────
+
+    private static function table(): string
+    {
+        global $wpdb;
+
+        return $wpdb->prefix . 'pam_channel_links';
+    }
+
+    public static function link(string $external_id, string $chat_id, int $user_id): void
+    {
+        global $wpdb;
+        $t   = self::table();
+        $now = gmdate('Y-m-d H:i:s');
+        $id  = (int) $wpdb->get_var($wpdb->prepare("SELECT id FROM $t WHERE channel = %s AND external_id = %s", self::CHANNEL, $external_id));
+        $row = ['chat_id' => $chat_id, 'user_id' => $user_id, 'mobile' => '', 'verified_at' => $now, 'revoked_at' => null];
+        if ($id > 0) {
+            $wpdb->update($t, $row, ['id' => $id]);
+        } else {
+            $wpdb->insert($t, $row + ['channel' => self::CHANNEL, 'external_id' => $external_id, 'created_at' => $now]);
+        }
+        self::log('bale_staff_chat_linked', ['user_id' => $user_id]);
+    }
+
+    public static function unlink(string $external_id): bool
+    {
+        global $wpdb;
+        $t = self::table();
+        $n = (int) $wpdb->query($wpdb->prepare(
+            "UPDATE $t SET revoked_at = %s WHERE channel = %s AND external_id = %s AND revoked_at IS NULL",
+            gmdate('Y-m-d H:i:s'),
+            self::CHANNEL,
+            $external_id
+        ));
+
+        return $n > 0;
+    }
+
+    public static function revoke_user(int $user_id): int
+    {
+        global $wpdb;
+        $t = self::table();
+
+        return (int) $wpdb->query($wpdb->prepare(
+            "UPDATE $t SET revoked_at = %s WHERE channel = %s AND user_id = %d AND revoked_at IS NULL",
+            gmdate('Y-m-d H:i:s'),
+            self::CHANNEL,
+            $user_id
+        ));
+    }
+
+    /** کارمندِ متصل به این حساب بله (بدون بررسی قابلیت). */
+    public static function linked_staff(string $external_id): int
+    {
+        global $wpdb;
+        $t = self::table();
+
+        return (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT user_id FROM $t WHERE channel = %s AND external_id = %s AND revoked_at IS NULL AND verified_at IS NOT NULL",
+            self::CHANNEL,
+            $external_id
+        ));
+    }
+
+    /** کارمندِ متصل که هنوز قابلیت دارد؛ وگرنه ۰. */
+    public static function staff_user(string $external_id): int
+    {
+        $uid = self::linked_staff($external_id);
+
+        return self::can_receive($uid) ? $uid : 0;
+    }
+
+    /** @return array<int, array{chat_id:string, user_id:int, verified_at:string}> اتصال‌های فعال */
+    public static function links(): array
+    {
+        global $wpdb;
+        $t    = self::table();
+        $rows = (array) $wpdb->get_results($wpdb->prepare(
+            "SELECT chat_id, user_id, verified_at FROM $t WHERE channel = %s AND revoked_at IS NULL AND verified_at IS NOT NULL ORDER BY id ASC",
+            self::CHANNEL
+        ));
+
+        return array_map(static fn ($r) => ['chat_id' => (string) $r->chat_id, 'user_id' => (int) $r->user_id, 'verified_at' => (string) $r->verified_at], $rows);
+    }
+
+    /** گفتگوهای پذیرش که هشدار می‌گیرند (قابلیت هنگام ارسال دوباره بررسی می‌شود). */
+    public static function staff_chats(): array
+    {
+        return array_values(array_filter(self::links(), static fn ($l) => self::can_receive($l['user_id'])));
+    }
+
+    // ───────────────────────────── گفتگوی پذیرش ─────────────────────────────
+
+    /**
+     * پیام متنی از گفتگوی خصوصی؛ true اگر مربوط به پذیرش بود (لینک staff_ یا گفتگوی پذیرش).
+     * گفتگوی پذیرش هرگز وارد جریان مراجع (رزرو، رسید، …) نمی‌شود.
+     */
+    public static function handle_message(Pam_Bale_Api $api, string $chat_id, string $from_id, string $text): bool
+    {
+        if (str_starts_with($text, '/start ' . self::START_PREFIX)) {
+            self::handle_link($api, $chat_id, $from_id, substr($text, 7 + strlen(self::START_PREFIX)));
+
+            return true;
+        }
+        $staff = self::linked_staff($from_id);
+        if ($staff <= 0) {
+            return false;
+        }
+        if (!self::can_receive($staff)) {
+            self::unlink($from_id);
+            Pam_Store::save_session(Pam_Bot::CHANNEL, $chat_id, '', []);
+            $api->send($chat_id, 'دسترسی پذیرش این حساب برداشته شده است و اتصال این گفتگو قطع شد.');
+
+            return true;
+        }
+        if ($text === '/unlink') {
+            self::unlink($from_id);
+            Pam_Store::save_session(Pam_Bot::CHANNEL, $chat_id, '', []);
+            self::log('bale_staff_chat_unlinked', ['user_id' => $staff]);
+            $api->send($chat_id, 'اتصال این گفتگو به‌عنوان گفتگوی پذیرش قطع شد و دیگر هشداری نمی‌گیرد.');
+
+            return true;
+        }
+        $session = Pam_Store::get_session(Pam_Bot::CHANNEL, $chat_id);
+        if ($session['step'] === 'staff_reject') {
+            if (in_array($text, ['/cancel', 'انصراف', '❌ انصراف'], true)) {
+                Pam_Store::save_session(Pam_Bot::CHANNEL, $chat_id, '', []);
+                $api->send($chat_id, 'رد لغو شد؛ چیزی تغییر نکرد.');
+
+                return true;
+            }
+            self::finish_reject($api, $chat_id, $staff, (array) $session['data'], $text);
+
+            return true;
+        }
+        $api->send($chat_id, self::help_text());
+
+        return true;
+    }
+
+    public static function help_text(): string
+    {
+        return "این گفتگو «گفتگوی پذیرش» کلینیک است.\n"
+            . "• هشدار نوبت تازه، رسید، پرداخت کیف پول، خرید بسته، جابه‌جایی نوبت و پیام تازه‌ی مراجع اینجا می‌آید.\n"
+            . "• «✅ تأیید» و «❌ رد» زیر هر هشدار همان کار پیشخوان را انجام می‌دهند.\n"
+            . "• /unlink: قطع اتصال این گفتگو.";
+    }
+
+    private static function handle_link(Pam_Bale_Api $api, string $chat_id, string $from_id, string $token): void
+    {
+        if (Pam_Store::linked_user(Pam_Bot::CHANNEL, $from_id) > 0) {
+            $api->send($chat_id, 'این حساب بله به‌عنوان مراجع متصل است. برای اتصال گفتگوی پذیرش، از یک حساب بله‌ی دیگر استفاده کنید یا اول /unlink را بزنید.');
+
+            return;
+        }
+        $uid = self::consume_token($token);
+        if ($uid <= 0) {
+            self::log('bale_staff_link_refused', []);
+            $api->send($chat_id, 'لینک اتصال پذیرش نامعتبر، مصرف‌شده یا منقضی است. از پروفایل خود در پیشخوان لینک تازه بگیرید.');
+
+            return;
+        }
+        self::link($from_id, $chat_id, $uid);
+        Pam_Store::save_session(Pam_Bot::CHANNEL, $chat_id, '', []);
+        $api->send($chat_id, "✅ این گفتگو به‌عنوان گفتگوی پذیرش متصل شد.\n\n" . self::help_text());
+    }
+
+    /** دکمه‌های sa:/sr: (تأیید/رد) از هشدارها. */
+    public static function handle_callback(Pam_Bale_Api $api, string $chat_id, string $from_id, string $kind, string $value): void
+    {
+        $staff = self::staff_user($from_id);
+        if ($staff <= 0) {
+            $api->send($chat_id, 'این دکمه فقط برای گفتگوی پذیرشِ متصل است.');
+
+            return;
+        }
+        [$what, $id] = array_pad(explode(':', $value, 2), 2, '');
+        $id = (int) $id;
+        if (!in_array($what, ['b', 'p'], true) || $id <= 0) {
+            return;
+        }
+        if ($kind === 'sa') {
+            $r = $what === 'b' ? self::approve_booking($staff, $id) : self::approve_package($staff, $id);
+            self::report($api, $chat_id, $staff, $r);
+
+            return;
+        }
+        $block = $what === 'b' ? self::booking_reject_block($id) : self::package_reject_block($id);
+        if ($block !== '') {
+            $api->send($chat_id, $block);
+
+            return;
+        }
+        Pam_Store::save_session(Pam_Bot::CHANNEL, $chat_id, 'staff_reject', ['k' => $what, 'id' => $id]);
+        $api->send($chat_id, ($what === 'b' ? 'رد رسید نوبت شماره ' : 'رد بسته‌ی شماره ') . self::fa((string) $id)
+            . "\nدلیل رد را بنویسید (دست‌کم ۳ حرف؛ برای مراجع فرستاده می‌شود). برای انصراف /cancel");
+    }
+
+    private static function finish_reject(Pam_Bale_Api $api, string $chat_id, int $staff, array $data, string $text): void
+    {
+        $reason = trim(sanitize_textarea_field($text));
+        if (mb_strlen($reason) < 3) {
+            $api->send($chat_id, 'دلیل رد را بنویسید (دست‌کم ۳ حرف). برای انصراف /cancel');
+
+            return;
+        }
+        Pam_Store::save_session(Pam_Bot::CHANNEL, $chat_id, '', []);
+        $id = (int) ($data['id'] ?? 0);
+        $r  = ($data['k'] ?? '') === 'p' ? self::reject_package($staff, $id, $reason) : self::reject_booking($staff, $id, $reason);
+        self::report($api, $chat_id, $staff, $r);
+    }
+
+    /** @param array{ok:bool, message:string} $r */
+    private static function report(Pam_Bale_Api $api, string $chat_id, int $staff, array $r): void
+    {
+        if (empty($r['ok'])) {
+            $api->send($chat_id, (string) $r['message']);
+
+            return;
+        }
+        $who  = function_exists('get_userdata') && get_userdata($staff) ? (string) get_userdata($staff)->display_name : 'پذیرش';
+        $text = (string) $r['message'] . ' (توسط ' . $who . ')';
+        $sent = false;
+        foreach (self::staff_chats() as $l) {
+            $api->send($l['chat_id'], $text);
+            $sent = $sent || $l['chat_id'] === $chat_id;
+        }
+        if (!$sent) {
+            $api->send($chat_id, $text);
+        }
+    }
+
+    // ───────────────────────────── اقدام‌ها ─────────────────────────────
+
+    /** @return array{ok:bool, message:string} */
+    private static function done(bool $ok, string $message): array
+    {
+        return ['ok' => $ok, 'message' => $message];
+    }
+
+    /** اجرای اقدام به نام همان کارمند (actor_id) و با منبع reception؛ قابلیت دوباره بررسی می‌شود. */
+    private static function as_staff(int $staff, string $reason, callable $fn): array
+    {
+        if (!self::can_receive($staff)) {
+            return self::done(false, 'دسترسی پذیرش برای این حساب وجود ندارد.');
+        }
+        $prev = get_current_user_id();
+        wp_set_current_user($staff);
+        try {
+            return Booking_State::with_context($reason, 'reception', $fn);
+        } finally {
+            wp_set_current_user($prev);
+        }
+    }
+
+    public static function approve_booking(int $staff, int $id): array
+    {
+        return self::as_staff($staff, 'تأیید پذیرش از بله', static function () use ($id): array {
+            if (!ZdpPlugin::instance()->booking()->get_booking($id)) {
+                return self::done(false, 'نوبت پیدا نشد.');
+            }
+            $label   = 'نوبت شماره ' . self::fa((string) $id);
+            $pending = Booking_Receipts::pending_for_booking($id);
+            if ($pending) {
+                $r = Booking_Receipts::accept((int) $pending->id, true);
+
+                return self::done(!empty($r['success']), !empty($r['success']) ? '✅ واریز ' . $label . ' پذیرفته و نوبت تأیید شد.' : (string) $r['message']);
+            }
+            $cur = Booking_State::get($id);
+            if (($cur['booking_state'] ?? '') === Booking_State::AWAITING_RECEPTION) {
+                $r = Booking_State::reception_approve($id, 'از بله');
+
+                return self::done(!empty($r['success']), !empty($r['success']) ? '✅ ' . $label . ' تأیید نهایی شد.' : (string) $r['message']);
+            }
+            if (($cur['booking_state'] ?? '') === Booking_State::PENDING_PAYMENT) {
+                return self::done(false, $label . ' هنوز پرداخت نشده و رسیدی برای بررسی ندارد؛ تأیید بعد از پرداخت یا رسید ممکن است.');
+            }
+
+            return self::done(false, 'این مورد قبلاً رسیدگی شده است (' . $label . ': ' . Booking_State::booking_label($cur['booking_state'] ?? '') . ').');
+        });
+    }
+
+    /** '' اگر رد ممکن است؛ وگرنه پیام. */
+    private static function booking_reject_block(int $id): string
+    {
+        if (!ZdpPlugin::instance()->booking()->get_booking($id)) {
+            return 'نوبت پیدا نشد.';
+        }
+        if (Booking_Receipts::pending_for_booking($id)) {
+            return '';
+        }
+        $cur = Booking_State::get($id);
+        if (($cur['booking_state'] ?? '') === Booking_State::PENDING_PAYMENT) {
+            return 'این نوبت رسید در انتظار بررسی ندارد. برای لغو نوبت از پیشخوان اقدام کنید.';
+        }
+
+        return 'این مورد قبلاً رسیدگی شده است (' . Booking_State::booking_label($cur['booking_state'] ?? '') . ').';
+    }
+
+    public static function reject_booking(int $staff, int $id, string $reason): array
+    {
+        return self::as_staff($staff, 'رد رسید از بله: ' . mb_substr($reason, 0, 200), static function () use ($id, $reason): array {
+            $pending = Booking_Receipts::pending_for_booking($id);
+            if (!$pending) {
+                return self::done(false, 'این مورد قبلاً رسیدگی شده است؛ رسیدی در انتظار بررسی نیست.');
+            }
+            $r = Booking_Receipts::reject((int) $pending->id, $reason);
+
+            return self::done(!empty($r['success']), !empty($r['success']) ? '❌ رسید نوبت شماره ' . self::fa((string) $id) . ' رد شد و به مراجع اطلاع داده شد.' : (string) $r['message']);
+        });
+    }
+
+    private static function packages(): ?object
+    {
+        $plugin = ZdpPlugin::instance();
+
+        return method_exists($plugin, 'packages') ? $plugin->packages() : null;
+    }
+
+    public static function approve_package(int $staff, int $id): array
+    {
+        return self::as_staff($staff, 'تأیید بسته از بله', static function () use ($id): array {
+            $pk  = self::packages();
+            $pkg = $pk ? $pk->get_package($id) : null;
+            if (!$pkg) {
+                return self::done(false, 'بسته پیدا نشد.');
+            }
+            if (!in_array((string) $pkg->status, ['pending_receipt', 'pending_payment'], true)) {
+                return self::done(false, 'این مورد قبلاً رسیدگی شده است (بسته‌ی شماره ' . self::fa((string) $id) . ').');
+            }
+            if ((string) $pkg->receipt_path === '' && !str_starts_with((string) $pkg->authority, 'BW:')) {
+                return self::done(false, 'برای این بسته هنوز رسید یا پرداختی ثبت نشده است.');
+            }
+            if (!$pk->activate($id, '', 'reception')) {
+                return self::done(false, 'این مورد قبلاً رسیدگی شده است (بسته‌ی شماره ' . self::fa((string) $id) . ').');
+            }
+            if (class_exists('Pam_Bot')) {
+                Pam_Bot::notify_user((int) $pkg->user_id, '✅ بسته‌ی ' . self::fa((string) (int) $pkg->sessions_total) . ' جلسه‌ای «' . (string) $pkg->service_name . '» تأیید و فعال شد. حالا می‌توانید با اعتبار بسته نوبت بگیرید.');
+            }
+
+            return self::done(true, '✅ بسته‌ی شماره ' . self::fa((string) $id) . ' تأیید و فعال شد.');
+        });
+    }
+
+    private static function package_reject_block(int $id): string
+    {
+        $pk  = self::packages();
+        $pkg = $pk ? $pk->get_package($id) : null;
+        if (!$pkg) {
+            return 'بسته پیدا نشد.';
+        }
+
+        return in_array((string) $pkg->status, ['pending_receipt', 'pending_payment'], true) ? '' : 'این مورد قبلاً رسیدگی شده است.';
+    }
+
+    public static function reject_package(int $staff, int $id, string $reason): array
+    {
+        return self::as_staff($staff, 'رد بسته از بله', static function () use ($id, $reason): array {
+            $pk  = self::packages();
+            $pkg = $pk ? $pk->get_package($id) : null;
+            if (!$pkg || !$pk->reject_pending($id)) {
+                return self::done(false, 'این مورد قبلاً رسیدگی شده است.');
+            }
+            if (class_exists('Pam_Bot')) {
+                Pam_Bot::notify_user((int) $pkg->user_id, '⚠️ درخواست خرید بسته‌ی «' . (string) $pkg->service_name . '» توسط پذیرش رد شد.' . "\nدلیل: " . $reason);
+            }
+
+            return self::done(true, '❌ بسته‌ی شماره ' . self::fa((string) $id) . ' رد شد و به مراجع اطلاع داده شد.');
+        });
+    }
+
+    // ───────────────────────────── هشدارها ─────────────────────────────
+
+    /** @return int تعداد گفتگوهای پذیرش که هشدار گرفتند */
+    public static function broadcast(string $text, ?array $markup = null, string $photo = '', string $mime = 'image/jpeg'): int
+    {
+        if (!self::enabled()) {
+            return 0;
+        }
+        $n = 0;
+        foreach (self::staff_chats() as $l) {
+            $ok = $photo !== '' && self::api()->send_photo($l['chat_id'], $photo, $text, $markup, $mime);
+            if (!$ok) {
+                self::api()->send($l['chat_id'], $text, $markup);
+            }
+            $n++;
+        }
+
+        return $n;
+    }
+
+    private static function buttons(string $what, int $id, bool $reject = true): array
+    {
+        $row = [['text' => '✅ تأیید', 'callback_data' => 'sa:' . $what . ':' . $id]];
+        if ($reject) {
+            $row[] = ['text' => '❌ رد', 'callback_data' => 'sr:' . $what . ':' . $id];
+        }
+
+        return ['inline_keyboard' => [$row]];
+    }
+
+    public static function fa(string $s): string
+    {
+        return strtr($s, ['0' => '۰', '1' => '۱', '2' => '۲', '3' => '۳', '4' => '۴', '5' => '۵', '6' => '۶', '7' => '۷', '8' => '۸', '9' => '۹', ',' => '٬']);
+    }
+
+    /** فقط نام کوچک مراجع (حریم خصوصی). */
+    public static function first_name(int $user_id): string
+    {
+        $full  = trim((string) get_user_meta($user_id, 'zdp_full_name', true));
+        $parts = $full !== '' ? preg_split('/\s+/u', $full) : [];
+        $first = is_array($parts) && isset($parts[0]) ? (string) $parts[0] : '';
+
+        return $first !== '' ? $first : 'مراجع';
+    }
+
+    private static function money(int $toman): string
+    {
+        return self::fa(number_format($toman)) . ' تومان';
+    }
+
+    private static function bot(): Pam_Bot
+    {
+        return new Pam_Bot(self::api());
+    }
+
+    /** خلاصه‌ی نوبت برای پذیرش: خدمت، زمان شمسی، منبع، مبلغ، نام کوچک — بدون جزئیات درمانی. */
+    public static function booking_summary(object $b): string
+    {
+        $bot    = self::bot();
+        $source = (string) ($b->booking_source ?? 'site');
+        $price  = (int) preg_replace('/\D+/', '', (string) ($b->price ?? '0'));
+        $lines  = [
+            '• خدمت: ' . (string) $b->service_name,
+            '• زمان: ' . $bot->jalali((string) $b->booking_date) . ' ساعت ' . $bot->fa_digits(substr((string) $b->booking_time, 0, 5)),
+            '• منبع: ' . (Booking::ALL_SOURCES[$source] ?? $source),
+            '• مبلغ: ' . ($price > 0 ? self::money($price) : 'بدون پرداخت (اعتبار بسته/ثبت دستی)'),
+            '• مراجع: ' . self::first_name((int) $b->user_id),
+            '• شماره نوبت: ' . self::fa((string) (int) $b->id),
+        ];
+        $app = (string) ($b->online_app ?? '');
+        if ($app !== '' && isset(Booking::ONLINE_APPS[$app])) {
+            $lines[] = '• تماس آنلاین با: ' . Booking::ONLINE_APPS[$app];
+        }
+
+        return implode("\n", $lines);
+    }
+
+    private static function package_summary(object $p): string
+    {
+        return implode("\n", [
+            '• بسته: ' . self::fa((string) (int) $p->sessions_total) . ' جلسه‌ای — ' . (string) $p->service_name,
+            '• مبلغ: ' . self::money((int) $p->amount),
+            '• مراجع: ' . self::first_name((int) $p->user_id),
+            '• شماره بسته: ' . self::fa((string) (int) $p->id),
+        ]);
+    }
+
+    private static function booking(int $id): ?object
+    {
+        return ZdpPlugin::instance()->booking()->get_booking($id);
+    }
+
+    public static function on_booking_created(int $booking_id, int $user_id = 0): void
+    {
+        $b = self::enabled() ? self::booking($booking_id) : null;
+        if (!$b) {
+            return;
+        }
+        $state  = (string) ($b->booking_state ?? '');
+        $markup = in_array($state, [Booking_State::PENDING_PAYMENT, Booking_State::AWAITING_RECEPTION], true) ? self::buttons('b', $booking_id) : null;
+        self::broadcast("🆕 نوبت تازه\n" . self::booking_summary($b) . "\n• وضعیت: " . Booking_State::booking_label($state), $markup);
+    }
+
+    public static function on_receipt_recorded(int $receipt_id, int $booking_id, int $user_id = 0, bool $late = false): void
+    {
+        $b = self::enabled() ? self::booking($booking_id) : null;
+        if (!$b) {
+            return;
+        }
+        $r = Booking_Receipts::get($receipt_id);
+        [$bytes, $mime] = self::private_receipt_bytes($r ? (string) $r->file_path : '');
+        $head = $late
+            ? "🧾 رسید دیرهنگام (مهلت پرداخت گذشته و بازه پر شده؛ برگشت وجه یا زمان دیگر را پیگیری کنید)\n"
+            : "🧾 رسید تازه برای بررسی\n";
+        self::broadcast($head . self::booking_summary($b), $late ? null : self::buttons('b', $booking_id), $bytes, $mime);
+    }
+
+    public static function on_wallet_paid(string $kind, int $ref_id, int $toman = 0): void
+    {
+        if (!self::enabled()) {
+            return;
+        }
+        if ($kind === 'package') {
+            $pk  = self::packages();
+            $pkg = $pk ? $pk->get_package($ref_id) : null;
+            if ($pkg) {
+                self::broadcast("👛 پرداخت کیف پول بله برای بسته\n" . self::package_summary($pkg) . "\nبرای فعال‌سازی تأیید کنید.", self::buttons('p', $ref_id, false));
+            }
+
+            return;
+        }
+        $b = self::booking($ref_id);
+        if ($b) {
+            self::broadcast("👛 پرداخت کیف پول بله\n" . self::booking_summary($b) . ($toman > 0 ? "\n• مبلغ پرداختی: " . self::money($toman) : '') . "\nمنتظر تأیید نهایی پذیرش.", self::buttons('b', $ref_id, false));
+        }
+    }
+
+    public static function on_package_requested(int $package_id, int $user_id = 0): void
+    {
+        $pk  = self::enabled() ? self::packages() : null;
+        $pkg = $pk ? $pk->get_package($package_id) : null;
+        if ($pkg) {
+            self::broadcast("🎁 درخواست خرید بسته (کارت‌به‌کارت)\n" . self::package_summary($pkg) . "\nمنتظر رسید واریز مراجع.", self::buttons('p', $package_id));
+        }
+    }
+
+    public static function on_package_receipt(int $package_id, string $channel = 'site'): void
+    {
+        $pk  = self::enabled() ? self::packages() : null;
+        $pkg = $pk ? $pk->get_package($package_id) : null;
+        if (!$pkg) {
+            return;
+        }
+        [$bytes, $mime] = self::private_receipt_bytes((string) $pkg->receipt_path);
+        self::broadcast("🧾 رسید خرید بسته\n" . self::package_summary($pkg), self::buttons('p', $package_id), $bytes, $mime);
+    }
+
+    /** متن پیام مراجع عمداً فرستاده نمی‌شود (ممکن است جزئیات درمانی داشته باشد). */
+    public static function on_client_message(int $msg_id, int $user_id, string $channel = 'site'): void
+    {
+        if (!self::enabled() || $user_id <= 0) {
+            return;
+        }
+        $via = in_array($channel, ['بله', 'bale'], true) ? 'بازوی بله' : 'پنل سایت';
+        self::broadcast('✉️ پیام تازه از ' . self::first_name($user_id) . ' (' . $via . ")\nبرای خواندن و پاسخ: پیشخوان ← پنل مراجعان ← پیام‌ها\n" . admin_url('admin.php?page=zdp-admin&tab=messages'));
+    }
+
+    public static function on_rescheduled(int $booking_id, string $old_date, string $old_time, string $new_date, string $new_time): void
+    {
+        $b = self::enabled() ? self::booking($booking_id) : null;
+        if (!$b) {
+            return;
+        }
+        $bot = self::bot();
+        self::broadcast("🔁 جابه‌جایی نوبت توسط مراجع\n• از: " . $bot->jalali($old_date) . ' ساعت ' . $bot->fa_digits(substr($old_time, 0, 5))
+            . "\n• به: " . $bot->jalali($new_date) . ' ساعت ' . $bot->fa_digits(substr($new_time, 0, 5)) . "\n" . self::booking_summary($b));
+    }
+
+    /**
+     * بایت‌های تصویر رسید فقط از پوشه‌ی خصوصی zdp-receipts (realpath محدود)؛ هیچ آدرس عمومی ساخته نمی‌شود.
+     *
+     * @return array{0:string, 1:string} [bytes, mime] یا ['', '']
+     */
+    public static function private_receipt_bytes(string $relative): array
+    {
+        if ($relative === '' || !function_exists('wp_upload_dir')) {
+            return ['', ''];
+        }
+        $basedir = rtrim((string) wp_upload_dir()['basedir'], '/\\');
+        $root    = realpath($basedir . '/' . Receipt_Access::DIR);
+        $file    = realpath($basedir . '/' . ltrim($relative, '/\\'));
+        if (!$root || !$file || !str_starts_with($file, $root . DIRECTORY_SEPARATOR) || !is_file($file) || filesize($file) > 5 * 1024 * 1024) {
+            return ['', ''];
+        }
+        $bytes = (string) file_get_contents($file);
+        $info  = @getimagesizefromstring($bytes);
+        $type  = is_array($info) ? (int) ($info[2] ?? 0) : 0;
+        if ($type === IMAGETYPE_JPEG) {
+            return [$bytes, 'image/jpeg'];
+        }
+        if ($type === IMAGETYPE_PNG) {
+            return [$bytes, 'image/png'];
+        }
+
+        return ['', ''];
+    }
+
+    // ───────────────────────────── پیشخوان ─────────────────────────────
+
+    /** باکس «هشدارهای پذیرش در بله» در پروفایل خودِ کارمند. */
+    public static function render_profile_box($user): void
+    {
+        if (!is_object($user) || (int) $user->ID !== get_current_user_id() || !self::can_receive((int) $user->ID)) {
+            return;
+        }
+        $mine = array_values(array_filter(self::links(), static fn ($l) => $l['user_id'] === (int) $user->ID));
+        ?>
+        <h2 id="pam-staff">هشدارهای پذیرش در بله</h2>
+        <table class="form-table" role="presentation"><tr><th>اتصال بله</th><td>
+            <p><?php echo $mine ? esc_html(self::fa((string) count($mine)) . ' گفتگوی بله به حساب شما متصل است و هشدار نوبت، رسید، پرداخت، بسته و پیام می‌گیرد.') : 'هنوز گفتگوی بله‌ای به حساب شما متصل نیست.'; ?></p>
+            <?php self::render_buttons((int) $user->ID, (bool) $mine); ?>
+        </td></tr></table>
+        <?php
+    }
+
+    /** بخش «گفتگوهای پذیرش» در صفحه‌ی تنظیمات ربات (فقط مدیر). */
+    public static function render_admin_section(): void
+    {
+        $links = self::links();
+        ?>
+        <h2>هشدارهای پذیرش در بله</h2>
+        <p class="description">هر کارمند (نقش پذیرش یا مدیر) از «پروفایل» خودش یک لینک یک‌بارمصرف ۱۵ دقیقه‌ای می‌گیرد و گفتگوی بله‌اش را متصل می‌کند. متن هشدارها جز نام خدمت و نام کوچک مراجع اطلاعاتی ندارد.</p>
+        <?php if ($links) : ?>
+            <table class="widefat striped" style="max-width:640px"><thead><tr><th>کارمند</th><th>اتصال (UTC)</th><th></th></tr></thead><tbody>
+            <?php foreach ($links as $l) : $u = get_userdata($l['user_id']); ?>
+                <tr>
+                    <td><?php echo esc_html($u ? (string) $u->display_name : ('#' . $l['user_id'])); ?><?php echo self::can_receive($l['user_id']) ? '' : ' <em>(بدون دسترسی — هشدار نمی‌گیرد)</em>'; ?></td>
+                    <td dir="ltr"><?php echo esc_html($l['verified_at']); ?></td>
+                    <td><form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+                        <input type="hidden" name="action" value="pam_staff_revoke">
+                        <input type="hidden" name="user_id" value="<?php echo (int) $l['user_id']; ?>">
+                        <?php wp_nonce_field('pam_staff_revoke'); ?>
+                        <?php submit_button('قطع اتصال', 'secondary small', 'submit', false); ?>
+                    </form></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody></table>
+        <?php else : ?>
+            <p>هنوز گفتگوی پذیرشی متصل نیست.</p>
+        <?php endif; ?>
+        <?php self::render_buttons(get_current_user_id(), false); ?>
+        <?php
+    }
+
+    private static function render_buttons(int $user_id, bool $show_revoke): void
+    {
+        ?>
+        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block;margin-left:8px">
+            <input type="hidden" name="action" value="pam_staff_link">
+            <?php wp_nonce_field('pam_staff_link'); ?>
+            <?php submit_button('ساخت لینک یک‌بارمصرف اتصال (۱۵ دقیقه)', 'secondary', 'submit', false); ?>
+        </form>
+        <?php if ($show_revoke) : ?>
+            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block">
+                <input type="hidden" name="action" value="pam_staff_revoke">
+                <input type="hidden" name="user_id" value="<?php echo (int) $user_id; ?>">
+                <?php wp_nonce_field('pam_staff_revoke'); ?>
+                <?php submit_button('قطع همه‌ی اتصال‌های من', 'secondary', 'submit', false); ?>
+            </form>
+        <?php endif;
+    }
+
+    /** لینک فقط همین یک‌بار در پاسخ همین درخواست نمایش داده می‌شود؛ هیچ‌جا ذخیره یا لاگ نمی‌شود. */
+    public static function handle_issue(): void
+    {
+        $uid = get_current_user_id();
+        if (!self::can_receive($uid)) {
+            wp_die(esc_html('شما مجاز به دسترسی به این بخش نیستید.'), 403);
+        }
+        check_admin_referer('pam_staff_link');
+        $token = self::issue_token($uid);
+        $link  = self::deep_link($token);
+        if (function_exists('nocache_headers')) {
+            nocache_headers();
+        }
+        $back = esc_url(wp_get_referer() ?: admin_url('profile.php#pam-staff'));
+        wp_die(
+            '<div dir="rtl"><h1>اتصال گفتگوی پذیرش در بله</h1>'
+            . '<p>این لینک را روی گوشی‌ای که بله دارد باز کنید (یک‌بارمصرف، تا ۱۵ دقیقه):</p>'
+            . '<p><a href="' . esc_url($link) . '" dir="ltr">' . esc_html($link) . '</a></p>'
+            . '<p>یا در بازو این پیام را بفرستید: <code dir="ltr">/start ' . esc_html(self::START_PREFIX . $token) . '</code></p>'
+            . '<p>این لینک را برای کس دیگری نفرستید. این صفحه را بعد از استفاده ببندید.</p>'
+            . '<p><a href="' . $back . '">بازگشت</a></p></div>',
+            'اتصال بله پذیرش',
+            ['response' => 200]
+        );
+    }
+
+    public static function handle_revoke(): void
+    {
+        $me = get_current_user_id();
+        if ($me <= 0) {
+            wp_die(esc_html('شما مجاز به دسترسی به این بخش نیستید.'), 403);
+        }
+        check_admin_referer('pam_staff_revoke');
+        $target = (int) ($_POST['user_id'] ?? 0);
+        if ($target <= 0) {
+            $target = $me;
+        }
+        if ($target !== $me && !current_user_can('manage_options')) {
+            wp_die(esc_html('شما مجاز به دسترسی به این بخش نیستید.'), 403);
+        }
+        self::revoke_user($target);
+        self::log('bale_staff_chat_revoked', ['user_id' => $target, 'by' => $me]);
+        wp_safe_redirect(wp_get_referer() ?: admin_url('profile.php#pam-staff'));
+        exit;
+    }
+}

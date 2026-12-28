@@ -110,6 +110,8 @@ final class Pam_Admin
             <hr>
             <?php self::render_profile(); ?>
             <hr>
+            <?php if (class_exists('Pam_Staff')) { Pam_Staff::render_admin_section(); } ?>
+            <hr>
             <h2>اتصال</h2>
             <p>آدرس Webhook (محرمانه): <code><?php echo esc_html(preg_replace('#/[A-Za-z0-9]{40}$#', '/••••', Pam_Webhook::url())); ?></code></p>
             <?php foreach (['test' => 'تست اتصال (getMe)', 'set' => 'ثبت Webhook', 'info' => 'وضعیت Webhook', 'delete' => 'حذف Webhook'] as $key => $label) : ?>

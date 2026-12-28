@@ -2,7 +2,7 @@
 /**
  * Plugin Name: پیوند امن — پنل مراجعان
  * Description: بازطراحی کامل و ماژولار پنل مراجعان OTP، نوبت‌دهی + زرین‌پال، پیام‌ها، نظرسنجی، لید مگنت و اتصال فیلتر-محور به افزونه‌ی آزمون‌ها (psy-quiz-enterprise). جایگزین کامل «custom-psychology-portal».
- * Version: 1.21.0
+ * Version: 1.22.0
  * Requires at least: 6.6
  * Tested up to: 7.1
  * Author: Hadi Parsaeian
@@ -34,7 +34,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('ZDP_VERSION', '1.21.0');
+define('ZDP_VERSION', '1.22.0');
 
 /**
  * تاریخ میلادی محلی سایت، مصون از فیلتر Persian Calendar (پنل مراجع).
@@ -54,7 +54,7 @@ if ( ! function_exists( 'zdp_gdate' ) ) {
 define('ZDP_PLUGIN_FILE', __FILE__);
 define('ZDP_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('ZDP_PLUGIN_URL', plugin_dir_url(__FILE__));
-define('ZDP_DB_VERSION', '1.0.9'); // 1.0.9: مهلت پرداخت نوبت (ستون‌های افزایشی hold_expires_at، hold_reminder_sent_at، hold_expired_at + ایندکس؛ ردیف‌های قدیمی NULL می‌مانند). 1.0.8: ماشین حالت نوبت (booking_state، payment_state، zdp_booking_state_log، zdp_booking_receipts). 1.0.7: جدول‌های بسته‌ی جلسات (zdp_packages، zdp_package_ledger). 1.0.6: جدول فرم ارزیابی (zdp_intake). 1.0.5: افزودن ستون rating (امتیاز ستاره‌ای ۱ تا ۵) به جدول surveys
+define('ZDP_DB_VERSION', '1.0.10'); // 1.0.10: ارتقای بازوی بله (ستون‌های افزایشی reschedule_count، online_app، bale_reminder_24h_at، bale_reminder_2h_at، survey_sent_at، survey_done_at؛ ردیف‌های قدیمی مقدار پیش‌فرض/NULL می‌گیرند). 1.0.9: مهلت پرداخت نوبت (ستون‌های افزایشی hold_expires_at، hold_reminder_sent_at، hold_expired_at + ایندکس؛ ردیف‌های قدیمی NULL می‌مانند). 1.0.8: ماشین حالت نوبت (booking_state، payment_state، zdp_booking_state_log، zdp_booking_receipts). 1.0.7: جدول‌های بسته‌ی جلسات (zdp_packages، zdp_package_ledger). 1.0.6: جدول فرم ارزیابی (zdp_intake). 1.0.5: افزودن ستون rating (امتیاز ستاره‌ای ۱ تا ۵) به جدول surveys
 
 // --------------------------------------------------------------------------
 // اتولودر PSR-4 ساده اختصاصی — بدون composer، چون هاست‌های اشتراکی معمولاً
@@ -101,6 +101,8 @@ require_once ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-admin.php';
 require_once ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-wallet.php';
 require_once ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-wallet-store.php';
 require_once ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-wallet-web.php';
+require_once ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-staff.php';
+require_once ZDP_PLUGIN_DIR . 'includes/messaging/class-pam-reminders.php';
 
 add_action('plugins_loaded', static function (): void {
     if (get_option('pam_msg_db_version') !== PAM_MSG_DB_VERSION) {
@@ -110,7 +112,12 @@ add_action('plugins_loaded', static function (): void {
     Pam_Webhook::boot();
     Pam_Wallet_Web::boot();
     add_action('zdp_booking_status_changed', ['Pam_Bot', 'on_booking_status_changed'], 20, 3);
+    // ۱.۲۲.۰ — هشدار پذیرش، یادآوری جلسه و پاسخ پذیرش در بله.
+    Pam_Staff::boot();
+    Pam_Reminders::boot();
+    add_action('zdp_message_replied', ['Pam_Bot', 'on_message_replied'], 20, 3);
 }, 20);
+register_deactivation_hook(__FILE__, ['Pam_Reminders', 'clear']);
 
 // ── قرارداد فیلتری مشترک: pas_lookup_known_client_name ──────────────────
 // اولویت ۵ (بالاترین) چون نامی که خودِ مراجع موقع ورود OTP روی حساب خودش

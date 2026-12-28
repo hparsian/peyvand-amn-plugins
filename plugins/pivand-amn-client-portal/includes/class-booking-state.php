@@ -364,6 +364,10 @@ final class Booking_State
 
     public static function current_source(): string
     {
+        // ۱.۲۲.۰: منبعِ تعیین‌شده‌ی بیرونی (مثلاً «reception» برای دکمه‌های هشدار بله) بر حدس نقش کاربر مقدم است.
+        if (self::$context !== null && self::$context['source'] !== '') {
+            return self::$context['source'];
+        }
         if (function_exists('wp_doing_cron') && wp_doing_cron()) {
             return 'cron';
         }
@@ -378,6 +382,31 @@ final class Booking_State
         }
 
         return 'client';
+    }
+
+    /**
+     * ۱.۲۲.۰ — یادداشت در تاریخچه بدون تغییر حالت (مثلاً جابه‌جایی زمان توسط مراجع).
+     * from_state = to_state = حالت فعلی، تا گزارش‌های انتقال دست نخورند.
+     */
+    public static function log_note(int $booking_id, string $reason, string $source, int $actor_id = 0): void
+    {
+        $cur = self::get($booking_id);
+        if ($cur === null) {
+            return;
+        }
+        global $wpdb;
+        $wpdb->insert(Installer::table('booking_state_log'), [
+            'booking_id'    => $booking_id,
+            'field'         => 'booking',
+            'from_state'    => $cur['booking_state'],
+            'to_state'      => $cur['booking_state'],
+            'actor_id'      => $actor_id > 0 ? $actor_id : get_current_user_id(),
+            'source'        => mb_substr($source, 0, 20),
+            'reason'        => mb_substr($reason, 0, 250),
+            'legacy_status' => '',
+            'forced'        => 0,
+            'created_at'    => now_utc(),
+        ]);
     }
 
     // ───────────────────────── تأیید نهایی پذیرش ─────────────────────────

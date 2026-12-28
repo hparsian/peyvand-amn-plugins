@@ -58,6 +58,7 @@ final class Messages
         }
 
         audit_log('message_sent_by_client', ['user_id' => $user_id, 'msg_id' => (int) $wpdb->insert_id]);
+        do_action('zdp_client_message_received', (int) $wpdb->insert_id, $user_id, 'site');
         wp_send_json_success(['message' => 'پیام شما ارسال شد.']);
     }
 
@@ -96,6 +97,11 @@ final class Messages
 		}
 
 		global $wpdb;
+		// ۱.۲۲.۰: متن قبلی برای تشخیص «پاسخ تازه» (ارسال دوباره‌ی همان متن به بله نمی‌رود).
+		$previous = $wpdb->get_row($wpdb->prepare(
+			'SELECT user_id, admin_reply FROM ' . Installer::table('messages') . ' WHERE id = %d',
+			$msg_id
+		));
 		$updated = $wpdb->update(
 			Installer::table('messages'),
 			['admin_reply' => $reply, 'status' => 'پاسخ داده شده'],
@@ -106,6 +112,10 @@ final class Messages
 
 		if ((int) $updated > 0) {
 			audit_log('message_replied', ['msg_id' => $msg_id]);
+			// ۱.۲۲.۰: پاسخ تازه (نه ارسال دوباره‌ی همان متن) به گفتگوهای بله‌ی متصل مراجع هم می‌رود.
+			if ($previous && (string) $previous->admin_reply !== $reply) {
+				do_action('zdp_message_replied', $msg_id, (int) $previous->user_id, $reply);
+			}
 			return true;
 		}
 

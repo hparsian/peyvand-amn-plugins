@@ -117,6 +117,7 @@ final class Booking_Receipts
             'booking_state' => Booking_State::AWAITING_RECEPTION,
             'payment_state' => Booking_State::PAY_RECEIPT_SUBMITTED,
         ], 'رسید واریز ارسال شد (' . $channel . ')', ['force' => true]);
+        do_action('zdp_booking_receipt_recorded', $id, $booking_id, $user_id, false);
 
         return $id;
     }
@@ -137,9 +138,11 @@ final class Booking_Receipts
             'status'      => self::PENDING,
             'created_at'  => now_utc(),
         ]);
+        $id = (int) $wpdb->insert_id;
         audit_log('booking_late_receipt_stored', ['booking_id' => $booking_id]);
+        do_action('zdp_booking_receipt_recorded', $id, $booking_id, $user_id, true);
 
-        return (int) $wpdb->insert_id;
+        return $id;
     }
 
     /**
@@ -237,6 +240,12 @@ final class Booking_Receipts
         }
 
         return $n;
+    }
+
+    /** ۱.۲۲.۰ — آخرین رسیدِ در انتظار بررسی یک نوبت (برای دکمه‌های هشدار پذیرش در بله). */
+    public static function pending_for_booking(int $booking_id): ?object
+    {
+        return self::latest_pending($booking_id);
     }
 
     private static function latest_pending(int $booking_id): ?object
