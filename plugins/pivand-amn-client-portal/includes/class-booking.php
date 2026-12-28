@@ -124,8 +124,59 @@ final class Booking
         register_rest_route('zdp/v1', '/booking-grid', [
             'methods'             => 'GET',
             'callback'            => [$this, 'rest_booking_grid'],
-            'permission_callback' => [$this, 'rest_permission_check'],
+            // ۱.۱۸.۱: جدول بازه‌ها داده‌ی عمومیِ فقط‌خواندنی است (فقط آزاد/پر/گذشته،
+            // بدون هیچ داده‌ی شخصی) — دیگر nonce لازم ندارد. nonce کش‌شده در HTML
+            // صفحه‌ی /checkout/ برای مهمان‌ها 403 «نشست شما منقضی شده» می‌داد.
+            'permission_callback' => [$this, 'rest_grid_permission_check'],
         ]);
+    }
+
+    /** سقف پیش‌فرض درخواست booking-grid برای هر IP در هر دقیقه (فیلتر `zdp_booking_grid_rate_limit`). */
+    public const GRID_RATE_LIMIT_PER_MINUTE = 60;
+
+    /**
+     * دسترسی عمومی به booking-grid + محدودیت نرخ سبک برای هر IP (پنجره‌ی ثابت
+     * یک‌دقیقه‌ای با transient). بیش از سقف → 429.
+     */
+    public function rest_grid_permission_check(\WP_REST_Request $request): bool|\WP_Error
+    {
+        $limit = (int) apply_filters('zdp_booking_grid_rate_limit', self::GRID_RATE_LIMIT_PER_MINUTE);
+        if ($limit <= 0) {
+            return true;
+        }
+        $ip  = get_client_ip();
+        $key = 'zdp_grid_rl_' . md5($ip . '|' . (int) floor(time() / 60));
+        $hits = (int) get_transient($key);
+        if ($hits >= $limit) {
+            return new \WP_Error(
+                'zdp_rate_limited',
+                'تعداد درخواست‌ها زیاد است. لطفاً یک دقیقه‌ی دیگر دوباره تلاش کنید.',
+                ['status' => 429]
+            );
+        }
+        set_transient($key, $hits + 1, 2 * MINUTE_IN_SECONDS);
+
+        return true;
+    }
+
+    /**
+     * کاربرِ واقعاً لاگین‌شده برای این درخواست REST: فقط اگر وردپرس کاربر را
+     * شناخته باشد **و** nonce معتبر wp_rest همراه درخواست باشد. بدون nonce
+     * (یا با nonce نامعتبر) درخواست مهمان حساب می‌شود — نه 403 — تا داده‌ی
+     * شخصی (نام، اعتبار بسته) هرگز بدون nonce (مثلاً درخواست cross-origin با
+     * کوکی) بیرون نرود.
+     */
+    public static function grid_request_user_id(\WP_REST_Request $request): int
+    {
+        if (!is_user_logged_in()) {
+            return 0;
+        }
+        $nonce = (string) $request->get_header('X-WP-Nonce');
+        if ($nonce === '' || !wp_verify_nonce($nonce, 'wp_rest')) {
+            return 0;
+        }
+
+        return (int) get_current_user_id();
     }
 
     /** همان الگوی تکرارشده‌ی nonce استاندارد REST در OTP_Auth/Client_Panel — عمداً بدون وابستگیِ مستقیم بین کلاس‌ها. */
@@ -171,12 +222,15 @@ final class Booking
         // شده (برخلاف HTML اسکلتِ ویجت که ممکن است کش شود)، پس همین‌جا منبع
         // امنِ وضعیتِ واقعیِ لاگین است — نگاه کن به یادداشت‌های
         // render_booking_widget_shortcode برای چرایی این تغییر.
-        $logged_in = is_user_logged_in();
-        $full_name = $logged_in ? (string) get_user_meta(get_current_user_id(), 'zdp_full_name', true) : '';
+        // ۱.۱۸.۱: لاگین فقط با nonce معتبر شناخته می‌شود (grid_request_user_id)؛
+        // در غیر این صورت پاسخ مهمان (بدون نام و اعتبار) برمی‌گردد.
+        $uid       = self::grid_request_user_id($request);
+        $logged_in = $uid > 0;
+        $full_name = $logged_in ? (string) get_user_meta($uid, 'zdp_full_name', true) : '';
 
         // ۱.۱۵.۰: اعتبار بسته‌ی کاربرِ لاگین‌شده به تفکیک خدمت (credits) — این
         // پاسخ no-store است، پس داده‌ی شخصی فقط از همین مسیر به JS می‌رسد.
-        $extra = (array) apply_filters('zdp_booking_grid_extra', [], $logged_in ? get_current_user_id() : 0);
+        $extra = (array) apply_filters('zdp_booking_grid_extra', [], $uid);
 
         return new \WP_REST_Response([
             'success' => true,
