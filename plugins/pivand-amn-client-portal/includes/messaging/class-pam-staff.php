@@ -765,8 +765,18 @@ final class Pam_Staff
         return $line . ' — مهلت تا ' . $day . self::fa($d->format('H:i'));
     }
 
+    /** @var array<string,int> ۱.۲۳.۱: تعداد گفتگوهای پذیرش که آخرین هشدار هر رویداد را گرفتند (برای پیامک جایگزین مدیر). */
+    private static array $delivered = [];
+
+    /** تعداد تحویل آخرین هشدار رویداد ('receipt' | 'wallet') برای این نوبت در همین درخواست؛ ۰ = تحویل نشد. */
+    public static function delivered(string $event, int $booking_id): int
+    {
+        return self::$delivered[$event . ':' . $booking_id] ?? 0;
+    }
+
     public static function on_receipt_recorded(int $receipt_id, int $booking_id, int $user_id = 0, bool $late = false): void
     {
+        self::$delivered['receipt:' . $booking_id] = 0;
         $b = self::enabled() ? self::booking($booking_id) : null;
         if (!$b) {
             return;
@@ -776,11 +786,14 @@ final class Pam_Staff
         $head = $late
             ? "🧾 رسید دیرهنگام (مهلت پرداخت گذشته و بازه پر شده؛ برگشت وجه یا زمان دیگر را پیگیری کنید)\n"
             : "🧾 رسید تازه برای بررسی\n";
-        self::broadcast($head . self::booking_summary($b), $late ? null : self::buttons('b', $booking_id), $bytes, $mime);
+        self::$delivered['receipt:' . $booking_id] = self::broadcast($head . self::booking_summary($b), $late ? null : self::buttons('b', $booking_id), $bytes, $mime);
     }
 
     public static function on_wallet_paid(string $kind, int $ref_id, int $toman = 0): void
     {
+        if ($kind !== 'package') {
+            self::$delivered['wallet:' . $ref_id] = 0;
+        }
         if (!self::enabled()) {
             return;
         }
@@ -795,7 +808,7 @@ final class Pam_Staff
         }
         $b = self::booking($ref_id);
         if ($b) {
-            self::broadcast("👛 پرداخت کیف پول بله\n" . self::booking_summary($b) . ($toman > 0 ? "\n• مبلغ پرداختی: " . self::money($toman) : '') . "\nمنتظر تأیید نهایی پذیرش.", self::buttons('b', $ref_id, false));
+            self::$delivered['wallet:' . $ref_id] = self::broadcast("👛 پرداخت کیف پول بله\n" . self::booking_summary($b) . ($toman > 0 ? "\n• مبلغ پرداختی: " . self::money($toman) : '') . "\nمنتظر تأیید نهایی پذیرش.", self::buttons('b', $ref_id, false));
         }
     }
 

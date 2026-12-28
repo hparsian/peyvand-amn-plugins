@@ -169,8 +169,8 @@ namespace {
     $wpdb->pdo->exec("CREATE TABLE wp_usermeta (umeta_id INTEGER PRIMARY KEY AUTOINCREMENT, user_id bigint NOT NULL DEFAULT 0, meta_key varchar(255), meta_value text)");
 
     $main = file_get_contents(ZDP_PLUGIN_DIR . 'pivand-amn-client-portal.php');
-    check('version 1.23.0 (header + ZDP_VERSION), ZDP_DB_VERSION unchanged 1.0.11 (no schema change)',
-        str_contains($main, 'Version: 1.23.0') && str_contains($main, "define('ZDP_VERSION', '1.23.0')") && str_contains($main, "define('ZDP_DB_VERSION', '1.0.11')"));
+    check('version ≥ 1.23.0 (header = ZDP_VERSION), ZDP_DB_VERSION unchanged 1.0.11 (no schema change)',
+        preg_match("/define\\('ZDP_VERSION', '([0-9.]+)'\\)/", $main, $zv) === 1 && version_compare($zv[1], '1.23.0', '>=') && str_contains($main, 'Version: ' . $zv[1]) && str_contains($main, "define('ZDP_DB_VERSION', '1.0.11')"));
 
     update_option('pam_bale_enabled', 1);
     update_option('pam_bale_token', '1:x');
