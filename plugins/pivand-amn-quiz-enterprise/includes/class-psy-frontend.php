@@ -13,6 +13,10 @@ if ( isset( $_GET['psy_exam'] ) ) {
     add_filter( 'show_admin_bar', '__return_false' );
 }
 
+// از 3.9.9: صفحهٔ خصوصی آزمون noindex, nofollow، بدون canonical و فقط با یک
+// <title> (پیش‌تر Rank Math عنوان/robots/canonical صفحهٔ اصلی را هم چاپ می‌کرد).
+Psy_Quiz_Exam_Seo::register();
+
 class Psy_Quiz_Frontend {
 
     /** کش دعوتنامه validate‌شده برای جلوگیری از دوباره‌کاری DB */
@@ -446,8 +450,14 @@ add_action( 'template_redirect', function () {
 <head>
 <meta charset="<?php bloginfo( 'charset' ); ?>">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title><?php echo esc_html( get_bloginfo( 'name' ) ); ?> — آزمون آنلاین</title>
-<?php wp_head(); ?>
+<?php
+    // دقیقاً یک <title> و یک meta robots؛ خروجی wp_head از عنوان/robots/canonical
+    // تکراری (مثلاً Rank Math با داده‌های صفحهٔ اصلی) پاک می‌شود.
+    echo Psy_Quiz_Exam_Seo::head_tags(); // phpcs:ignore WordPress.Security.EscapeOutput
+    ob_start();
+    wp_head();
+    echo Psy_Quiz_Exam_Seo::sanitize_head( (string) ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput
+?>
 </head>
 <body class="psy-exam-standalone-body">
 <?php

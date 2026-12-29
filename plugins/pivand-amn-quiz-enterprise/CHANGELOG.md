@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.9.9 — صفحهٔ خصوصی آزمون: noindex, nofollow و فقط یک عنوان
+- صفحهٔ مستقل آزمون (`?psy_exam=1&token=...`) دو `<title>` داشت: عنوان خود آزمون و عنوان صفحهٔ اصلی که Rank Math در `wp_head` چاپ می‌کرد؛ همراه با robots «follow, index» و canonical به صفحهٔ اصلی. کلاس تازهٔ `Psy_Quiz_Exam_Seo` (فقط وقتی `psy_exam` در URL هست) robots را با `wp_robots` و `rank_math/frontend/robots` به `noindex, nofollow, noarchive` می‌برد، canonical را با `rank_math/frontend/canonical` → false و حذف `rel_canonical` خاموش می‌کند، عنوان سند را با `pre_get_document_title` / `rank_math/frontend/title` عنوان آزمون می‌کند و خروجی `wp_head` را از هر `<title>`، meta robots و canonical تکراری پاک می‌کند. سربرگ `X-Robots-Tag: noindex, nofollow, noarchive` مثل قبل فرستاده می‌شود.
+- **EN:** The private per-client exam page now outputs exactly one `<title>`, `noindex, nofollow` robots (meta + `X-Robots-Tag`) and no canonical; Rank Math's home-page title/robots/canonical no longer leak into it. No change to other pages, quizzes, answers, reports, REST or schema.
+- آزمون: `tests/exam-landing-seo-tests.php` (تازه). سطح شواهد: آزمون واحد.
+
 ## 3.9.8 — زمان کران در صفحهٔ عیب‌یابی به وقت محلی
 - صفحهٔ عیب‌یابی (فقط مدیر): «اجرای بعدی کران» با `date()` (منطقهٔ زمانی PHP = UTC) ساخته می‌شد و ۳:۳۰ ساعت عقب نشان می‌داد. حالا با `psy_gdate()` (پوستهٔ `pa_core_gdate()` هسته با جایگزین محلی) به وقت سایت ساخته و سپس شمسی نمایش داده می‌شود.
 - هیچ تغییری در آزمون‌ها، پاسخ‌ها، گزارش‌ها، REST (`psy/v1`) یا اسکیما نیست.
