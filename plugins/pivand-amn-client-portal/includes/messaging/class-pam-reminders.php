@@ -20,6 +20,9 @@ final class Pam_Reminders
     public const HOOK     = 'pam_bale_session_reminders';
     public const SCHEDULE = 'zdp_every_five_minutes';
 
+    /** ۱.۲۴.۲ — زیر این فاصله تا جلسه، نوبتِ بی‌یادآوریِ ۲۴ ساعته «دیر تأییدشده» حساب می‌شود. */
+    public const LATE_WINDOW = 3 * 3600;
+
     public static function boot(): void
     {
         add_action(self::HOOK, [self::class, 'run']);
@@ -60,6 +63,10 @@ final class Pam_Reminders
             if (!empty($b->$col)) {
                 continue;
             }
+            // ۱.۲۴.۲: نوبتی که دیر (کمتر از ~۳ ساعت مانده) تأیید شده و یادآوری ۲۴ ساعته نگرفته، یادآوری
+            // پشت‌سرهم نمی‌گیرد: ۲ تا ۳ ساعت → ۲۴ ساعته بی‌صدا علامت می‌خورد (فقط ۲ ساعته بعداً)؛
+            // زیر ۲ ساعت → هیچ‌کدام (هر دو بی‌صدا علامت می‌خورند). پیام تأیید نوبت کافی است.
+            $late = empty($b->bale_reminder_24h_at) && $left <= self::LATE_WINDOW;
             // گفتگوی متصل ندارد: علامت نمی‌خورد تا اگر بعداً متصل شد هنوز یادآوری بگیرد.
             $has_chat = false;
             foreach ($channels as $channel) {
@@ -69,6 +76,13 @@ final class Pam_Reminders
                 }
             }
             if (!$has_chat) {
+                continue;
+            }
+            if ($late) {
+                $booking->claim_once((int) $b->id, 'bale_reminder_24h_at');
+                if ($which === '2h') {
+                    $booking->claim_once((int) $b->id, 'bale_reminder_2h_at');
+                }
                 continue;
             }
             if (!$booking->claim_once((int) $b->id, $col)) {
