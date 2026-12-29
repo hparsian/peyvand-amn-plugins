@@ -4,7 +4,7 @@ Tags: therapist, dashboard, clinical, persian, rtl
 Requires at least: 5.8
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.13.0
+Stable tag: 2.13.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -117,6 +117,12 @@ PHP 8.1 یا بالاتر می‌خواهند. داشبورد روی PHP 7.4 ه�
 فرم پاسخ ندارد و ثبت پاسخ آن در سرور هم رد می‌شود.
 
 == Changelog ==
+
+= 2.13.1 =
+* رفع باگ: به‌روزرسانی از ماژول «به‌روزرسانی‌ها» (دکمهٔ «به‌روزرسانی») دیگر افزونه‌ها را غیرفعال رها نمی‌کند. `Plugin_Upgrader::upgrade()` وردپرس افزونه را پیش از جایگزینی فایل‌ها غیرفعال می‌کند و فقط صفحهٔ update.php خود وردپرس آن را دوباره فعال می‌کرد؛ اکنون وضعیت فعال هر افزونه (تک‌سایت یا شبکه) پیش از آپدیت ثبت می‌شود و پس از آپدیت با `activate_plugin(…, silent)` برگردانده می‌شود؛ افزونهٔ غیرفعال غیرفعال می‌ماند و خطای فعال‌سازی در پیام نتیجه گزارش می‌شود
+* هسته اول و خود داشبورد آخر آپدیت و فعال می‌شود؛ فهرست معلق در گزینهٔ `pas_dashboard_pending_reactivation` نگه داشته می‌شود تا اگر درخواست (مثلاً هنگام خودآپدیت داشبورد) قطع شود، تابع خاموشی یا بارگذاری بعدی پیشخوان کار را تمام کند. مسیر آپدیت خودکار وردپرس دست نخورده است
+* Fix: updating from the dashboard's Updates module no longer leaves plugins deactivated. WordPress's `Plugin_Upgrader::upgrade()` deactivates a plugin before replacing its files and only core's update.php reactivates it; the dashboard now records each plugin's active state (site or network) before updating and silently reactivates it afterwards. Inactive plugins stay inactive; reactivation errors are reported in the result message.
+* Core is updated and reactivated first and the dashboard itself last; the pending list is kept in the `pas_dashboard_pending_reactivation` option so an interrupted request (e.g. during the dashboard's self-update) is finished by a shutdown handler or the next admin load. WordPress auto-updates are unchanged.
 
 = 2.13.0 =
 * امنیت: به‌روزرسانی خودکار از گیت‌هاب پیش‌فرض خاموش شد. مهاجرت یک‌بارهٔ `maybe_enable_auto_updates()` (که از ۲.۱۰.۱ گزینه را خودکار روشن می‌کرد) حذف شد و مقدار روشنی که فقط از آن مهاجرت آمده بود اثری ندارد؛ فقط ذخیرهٔ صریح مدیر در ماژول «به‌روزرسانی‌ها» (نشانگر `updates_auto_admin_set`) آن را روشن می‌کند. گزینهٔ ذخیره‌شده دست نمی‌خورد و دکمهٔ «به‌روزرسانی» دستی مثل قبل کار می‌کند

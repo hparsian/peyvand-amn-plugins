@@ -64,6 +64,7 @@ final class PAS_Dashboard_Updater {
 		add_filter( 'auto_update_plugin', array( __CLASS__, 'auto_update' ), 20, 2 );
 		add_filter( 'http_request_args', array( __CLASS__, 'github_request_args' ), 20, 2 );
 		add_action( 'upgrader_process_complete', array( __CLASS__, 'after_upgrade' ), 10, 2 );
+		add_action( 'admin_init', array( __CLASS__, 'resume_reactivation' ), 1 );
 	}
 
 	/* ── تنظیمات ───────────────────────────────────────────────────────── */
@@ -805,9 +806,14 @@ final class PAS_Dashboard_Updater {
 			);
 		}
 
+		// خطای فعال‌سازی دوباره (پس از آپدیت موفق) پنهان نماند.
+		$notes = ! empty( $result['errors'] ) && $result['failed'] === 0
+			? ' ' . implode( ' ', array_slice( $result['errors'], 0, 2 ) )
+			: '';
+
 		return array(
 			'ok'       => true,
-			'message'  => $result['failed'] > 0
+			'message'  => ( $result['failed'] > 0
 				? sprintf(
 					/* translators: 1: updated, 2: failed */
 					__( '%1$d افزونه به‌روز شد و %2$d افزونه ناموفق بود.', 'peyvand-amn-dashboard' ),
@@ -818,7 +824,7 @@ final class PAS_Dashboard_Updater {
 					/* translators: %d: updated plugins */
 					__( '%d افزونه از مخزن گیت‌هاب به‌روز شد.', 'peyvand-amn-dashboard' ),
 					(int) $result['done']
-				),
+				) ) . $notes,
 			'id'       => 0,
 			'redirect' => self::module_url(),
 		);
@@ -833,11 +839,9 @@ final class PAS_Dashboard_Updater {
 	 * سفید). اکنون هر فایل جدا آپدیت می‌شود، خطای یک بسته بقیه را متوقف
 	 * نمی‌کند و هیچ استثنایی از این تابع بیرون نمی‌زند.
 	 *
-	 * @return array{done:int,failed:int,errors:array<int,string>}
+	 * @return array{done:int,failed:int,errors:array<int,string>,reactivated:array<int,string>}
 	 */
 	private static function perform_updates( array $files ) {
-		$out = array( 'done' => 0, 'failed' => 0, 'errors' => array() );
-
 		// ترنزینت تازه تا بسته‌های همین بررسی در آپ‌گریدر دیده شوند.
 		delete_site_transient( 'update_plugins' );
 
@@ -873,42 +877,249 @@ final class PAS_Dashboard_Updater {
 			wp_raise_memory_limit( 'admin' );
 		}
 
-		foreach ( $files as $file ) {
-			$file = (string) $file;
-
-			if ( '' === $file ) {
-				continue;
-			}
-
-			try {
-				$upgrader = new Plugin_Upgrader(
+		return self::upgrade_files(
+			$files,
+			static function () {
+				return new Plugin_Upgrader(
 					class_exists( 'Automatic_Upgrader_Skin' )
 						? new Automatic_Upgrader_Skin()
 						: new WP_Upgrader_Skin()
 				);
+			}
+		);
+	}
+
+	/* ── حفظ وضعیت فعال پس از آپدیت ───────────────────────────────────── */
+
+	/** گزینهٔ فهرست افزونه‌هایی که باید پس از آپدیت دوباره فعال شوند. */
+	const REACTIVATE_OPTION = 'pas_dashboard_pending_reactivation';
+
+	/** @var bool ثبت یک‌بارهٔ تابع خاموشی در هر درخواست */
+	private static $shutdown_registered = false;
+
+	/**
+	 * ترتیب آپدیت: هسته اول، داشبورد آخر.
+	 *
+	 * `Plugin_Upgrader::upgrade()` بیرون از کران افزونه را پیش از جایگزینی
+	 * فایل‌ها غیرفعال می‌کند (`deactivate_plugin_before_upgrade`) و فقط صفحهٔ
+	 * update.php خود وردپرس آن را در iframe دوباره فعال می‌کند؛ مسیر داشبورد
+	 * آن iframe را ندارد. داشبورد آخر آپدیت می‌شود چون کد خودش وسط همین
+	 * درخواست جایگزین می‌شود؛ بقیه پیش از آن کامل و فعال شده‌اند.
+	 *
+	 * @param array<int,string> $files
+	 * @return array<int,string>
+	 */
+	public static function order_files( array $files ) {
+		$whitelist = array_values( self::plugins() );
+		$core      = self::plugins()['pivand-amn-core'];
+		$self      = self::plugins()['peyvand-amn-unified-dashboard'];
+
+		$rank = static function ( $file ) use ( $whitelist, $core, $self ) {
+			if ( $file === $core ) {
+				return -1;
+			}
+			if ( $file === $self ) {
+				return 1000;
+			}
+			$i = array_search( $file, $whitelist, true );
+			return false === $i ? 500 : (int) $i;
+		};
+
+		$files = array_values( array_unique( array_filter( array_map( 'strval', $files ), 'strlen' ) ) );
+		usort(
+			$files,
+			static function ( $a, $b ) use ( $rank ) {
+				return $rank( $a ) <=> $rank( $b );
+			}
+		);
+
+		return $files;
+	}
+
+	/**
+	 * وضعیت فعال هر فایل پیش از آپدیت (فایل ← فعال‌بودن در کل شبکه).
+	 *
+	 * فقط افزونه‌های فعال در فهرست می‌آیند؛ افزونهٔ غیرفعال غیرفعال می‌ماند.
+	 *
+	 * @param array<int,string> $files
+	 * @return array<string,bool>
+	 */
+	public static function active_snapshot( array $files ) {
+		$active = array();
+
+		foreach ( $files as $file ) {
+			$network = is_multisite() && function_exists( 'is_plugin_active_for_network' ) && is_plugin_active_for_network( $file );
+
+			if ( $network || is_plugin_active( $file ) ) {
+				$active[ $file ] = (bool) $network;
+			}
+		}
+
+		return $active;
+	}
+
+	/**
+	 * آپدیت هر فایل جداگانه و بازگرداندن وضعیت فعال آن.
+	 *
+	 * فهرست فایل‌های فعال پیش از حلقه در گزینه‌ای ذخیره می‌شود و یک تابع
+	 * خاموشی ثبت می‌شود؛ اگر درخواست وسط کار (مثلاً با پایان زمان اجرا یا
+	 * جایگزینی کد خود داشبورد) قطع شود، همان تابع یا بارگذاری بعدی پیشخوان
+	 * (`resume_reactivation`) افزونه‌ها را دوباره فعال می‌کند.
+	 *
+	 * @param array<int,string> $files
+	 * @param callable          $make_upgrader سازندهٔ Plugin_Upgrader (برای آزمون جایگزین‌پذیر).
+	 * @return array{done:int,failed:int,errors:array<int,string>,reactivated:array<int,string>}
+	 */
+	public static function upgrade_files( array $files, callable $make_upgrader ) {
+		$out = array( 'done' => 0, 'failed' => 0, 'errors' => array(), 'reactivated' => array() );
+
+		$files      = self::order_files( $files );
+		$was_active = self::active_snapshot( $files );
+
+		if ( ! empty( $was_active ) ) {
+			update_option( self::REACTIVATE_OPTION, $was_active, false );
+			self::register_shutdown_reactivation();
+		}
+
+		foreach ( $files as $file ) {
+			try {
+				$upgrader = $make_upgrader();
 				$result   = $upgrader->upgrade( $file );
 
 				if ( true === $result ) {
 					$out['done']++;
 					self::record_update_time( self::slug_for_file( $file ) );
-					continue;
-				}
+				} else {
+					$out['failed']++;
 
-				$out['failed']++;
-
-				if ( is_wp_error( $result ) ) {
-					$out['errors'][] = $result->get_error_message();
-				} elseif ( isset( $upgrader->skin->result ) && is_wp_error( $upgrader->skin->result ) ) {
-					$out['errors'][] = $upgrader->skin->result->get_error_message();
+					if ( is_wp_error( $result ) ) {
+						$out['errors'][] = $result->get_error_message();
+					} elseif ( isset( $upgrader->skin->result ) && is_wp_error( $upgrader->skin->result ) ) {
+						$out['errors'][] = $upgrader->skin->result->get_error_message();
+					}
 				}
 			} catch ( Throwable $e ) {
 				// خطای یک بسته نباید کل درخواست را قطع کند.
 				$out['failed']++;
 				$out['errors'][] = $e->getMessage();
 			}
+
+			// بلافاصله پس از هر تلاش (موفق یا ناموفق) دوباره فعال شود تا سایت
+			// حتی اگر درخواست بعداً قطع شود، بی‌هسته یا بی‌پورتال نماند.
+			if ( isset( $was_active[ $file ] ) ) {
+				self::reactivate_one( $file, $was_active[ $file ], $out );
+			}
 		}
 
+		// گذر پایانی: هر فایلی که هنوز غیرفعال است (مثلاً پس از آپدیت خود
+		// داشبورد) دوباره فعال شود؛ سپس گزینهٔ معلق پاک شود.
+		self::reactivate_pending( $out );
+
 		return $out;
+	}
+
+	/**
+	 * فعال‌سازی بی‌صدای یک فایل اگر غیرفعال شده باشد.
+	 *
+	 * @param array{errors:array<int,string>,reactivated:array<int,string>} $out
+	 */
+	private static function reactivate_one( $file, $network_wide, array &$out ) {
+		$network_wide = (bool) $network_wide && is_multisite();
+		$is_active    = $network_wide
+			? ( function_exists( 'is_plugin_active_for_network' ) && is_plugin_active_for_network( $file ) )
+			: is_plugin_active( $file );
+
+		if ( $is_active ) {
+			return true;
+		}
+
+		$result = activate_plugin( $file, '', $network_wide, true );
+
+		if ( is_wp_error( $result ) ) {
+			$out['errors'][] = sprintf(
+				/* translators: 1: plugin file, 2: error */
+				__( 'فعال‌سازی دوبارهٔ %1$s پس از به‌روزرسانی ناموفق بود: %2$s', 'peyvand-amn-dashboard' ),
+				$file,
+				$result->get_error_message()
+			);
+			return false;
+		}
+
+		if ( ! in_array( $file, $out['reactivated'], true ) ) {
+			$out['reactivated'][] = $file;
+		}
+
+		return true;
+	}
+
+	/**
+	 * فعال‌سازی همهٔ فایل‌های معلق در گزینه، به ترتیب وابستگی (هسته اول).
+	 *
+	 * @param array|null $out
+	 * @return array{errors:array<int,string>,reactivated:array<int,string>}
+	 */
+	public static function reactivate_pending( &$out = null ) {
+		if ( ! is_array( $out ) ) {
+			$out = array( 'errors' => array(), 'reactivated' => array() );
+		}
+		$out += array( 'errors' => array(), 'reactivated' => array() );
+
+		$pending = get_option( self::REACTIVATE_OPTION, array() );
+
+		if ( ! is_array( $pending ) || empty( $pending ) ) {
+			return $out;
+		}
+
+		$whitelist = array_values( self::plugins() );
+
+		foreach ( self::order_files( array_keys( $pending ) ) as $file ) {
+			// فقط فایل‌های فهرست سفید؛ گزینهٔ دستکاری‌شده نمی‌تواند افزونهٔ دیگری را روشن کند.
+			if ( ! in_array( $file, $whitelist, true ) ) {
+				continue;
+			}
+			self::reactivate_one( $file, ! empty( $pending[ $file ] ), $out );
+		}
+
+		delete_option( self::REACTIVATE_OPTION );
+
+		return $out;
+	}
+
+	/** مسیر نجات درخواست قطع‌شده؛ فقط توابع هستهٔ وردپرس. */
+	private static function register_shutdown_reactivation() {
+		if ( self::$shutdown_registered ) {
+			return;
+		}
+		self::$shutdown_registered = true;
+
+		register_shutdown_function(
+			static function () {
+				if ( ! function_exists( 'get_option' ) || ! function_exists( 'activate_plugin' ) ) {
+					return;
+				}
+				try {
+					self::reactivate_pending();
+				} catch ( Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- خاموشی نباید خطای تازه بسازد.
+				}
+			}
+		);
+	}
+
+	/**
+	 * بارگذاری بعدی پیشخوان: اگر گزینهٔ معلق مانده باشد، کار تمام شود.
+	 */
+	public static function resume_reactivation() {
+		$pending = get_option( self::REACTIVATE_OPTION, array() );
+
+		if ( ! is_array( $pending ) || empty( $pending ) || ! current_user_can( 'activate_plugins' ) ) {
+			return;
+		}
+
+		if ( ! function_exists( 'activate_plugin' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+
+		self::reactivate_pending();
 	}
 
 	/* ── نمایش ─────────────────────────────────────────────────────────── */
