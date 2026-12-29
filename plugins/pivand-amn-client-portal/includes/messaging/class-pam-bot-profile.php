@@ -268,9 +268,21 @@ final class Pam_Bot_Profile
     /** تبدیل هر تصویر قابل‌خواندن با GD (JPG/PNG/WEBP/GIF) به JPG مربعی با حاشیه‌ی سفید. */
     public static function square_jpeg_from_bytes(string $bytes, int $size = 640): ?string
     {
-        if ($bytes === '' || !function_exists('imagecreatefromstring')) {
+        // ۱.۲۴.۲: GD بدون پشتیبانی JPEG (imagejpeg تعریف نشده) دیگر خطای مرگبار نمی‌دهد؛ null → لوگوی داخل افزونه.
+        if ($bytes === '' || !function_exists('imagecreatefromstring') || !function_exists('imagejpeg') || !function_exists('imagecreatetruecolor')) {
             return null;
         }
+        try {
+            return self::square_jpeg_gd($bytes, $size);
+        } catch (\Throwable $e) {
+            error_log('PAM square_jpeg failed: ' . get_class($e));
+
+            return null;
+        }
+    }
+
+    private static function square_jpeg_gd(string $bytes, int $size): ?string
+    {
         $src = @imagecreatefromstring($bytes);
         if ($src === false) {
             return null;
@@ -407,10 +419,23 @@ final class Pam_Bot_Profile
                 return true;
             }
         }
-        $photo = $att > 0 ? self::square_jpeg($att) : null;
+        try {
+            $photo = $att > 0 ? self::square_jpeg($att) : null;
+        } catch (\Throwable $e) {
+            // ۱.۲۴.۲: تبدیل ناموفق (هر خطایی) → همان لوگوی JPEG داخل افزونه، بدون تبدیل.
+            error_log('PAM welcome photo prep failed: ' . get_class($e));
+            $photo = null;
+        }
         if ($photo === null && $default !== '') {
+            $key = 'asset|' . (string) @filemtime($default) . '|' . (string) @filesize($default);
+            // ۱.۲۴.۲: تبدیل تصویر انتخابی ممکن نشد ولی لوگوی داخلی قبلاً آپلود شده → همان file_id (بدون آپلود دوباره).
+            if (is_array($cache) && ($cache['key'] ?? '') === $key && !empty($cache['file_id'])) {
+                $r = $api->call_detailed('sendPhoto', $base + ['photo' => (string) $cache['file_id']]);
+                if ($r['ok']) {
+                    return true;
+                }
+            }
             $photo = ['peyvandamn-welcome.jpg', (string) file_get_contents($default)];
-            $key   = 'asset|' . (string) @filemtime($default) . '|' . (string) @filesize($default);
         }
         if ($photo === null || $photo[1] === '') {
             return false;

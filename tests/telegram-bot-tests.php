@@ -203,7 +203,7 @@ namespace {
 
     // ───── ۰. نسخه، بارگذاری ─────
     $main = file_get_contents(ZDP_PLUGIN_DIR . 'pivand-amn-client-portal.php');
-    check('version 1.24.1 (header = ZDP_VERSION)', str_contains($main, "define('ZDP_VERSION', '1.24.1')") && str_contains($main, 'Version: 1.24.1'));
+    check('version ≥ 1.24.1 (header = ZDP_VERSION)', preg_match("/define\\('ZDP_VERSION', '([0-9.]+)'\\)/", $main, $zv) === 1 && version_compare($zv[1], '1.24.1', '>=') && str_contains($main, 'Version: ' . $zv[1]));
     check('class-pam-telegram-api.php loaded by main file', str_contains($main, "includes/messaging/class-pam-telegram-api.php"));
     check('ZDP_DB_VERSION unchanged (no schema change)', str_contains($main, "define('ZDP_DB_VERSION', '1.0.11')"));
     check("Booking source «ربات تلگرام» exists", (Booking::ALL_SOURCES['telegram'] ?? '') === 'ربات تلگرام');

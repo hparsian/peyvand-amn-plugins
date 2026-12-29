@@ -182,11 +182,17 @@ namespace {
     $GLOBALS['files'][1137] = $tmp;
     $GLOBALS['theme']['custom_logo'] = 1137;
     $sq = Pam_Bot_Profile::square_jpeg(1137);
-    $info = $sq ? getimagesizefromstring($sq[1]) : false;
-    check('logo → square 640 JPEG', $info && $info[0] === 640 && $info[1] === 640 && $info['mime'] === 'image/jpeg');
-    $px = imagecreatefromstring($sq[1]);
-    $c  = imagecolorsforindex($px, imagecolorat($px, 5, 5));
-    check('transparent padding flattened to white', $c['red'] > 240 && $c['green'] > 240 && $c['blue'] > 240);
+    // ۱.۲۴.۲ (L4): GD بدون JPEG → null بی‌خطا (نه Fatal)؛ بررسی تصویر فقط وقتی imagejpeg هست.
+    $HAS_JPEG = function_exists('imagejpeg');
+    if ($HAS_JPEG) {
+        $info = $sq ? getimagesizefromstring($sq[1]) : false;
+        check('logo → square 640 JPEG', $info && $info[0] === 640 && $info[1] === 640 && $info['mime'] === 'image/jpeg');
+        $px = imagecreatefromstring($sq[1]);
+        $c  = imagecolorsforindex($px, imagecolorat($px, 5, 5));
+        check('transparent padding flattened to white', $c['red'] > 240 && $c['green'] > 240 && $c['blue'] > 240);
+    } else {
+        check('no GD JPEG: square_jpeg returns null without fatal (1.24.2)', $sq === null);
+    }
     check('profile photo default = logo when no site icon', Pam_Bot_Profile::profile_attachment_id() === 1137);
     $GLOBALS['opts']['site_icon'] = 55;
     check('profile photo prefers site icon', Pam_Bot_Profile::profile_attachment_id() === 55);
@@ -197,9 +203,13 @@ namespace {
     $api = new Fake_Api();
     $res = Pam_Bot_Profile::sync($api);
     check('sync calls methods in order', array_column($api->calls, 0) === ['setMyName', 'setMyShortDescription', 'setMyDescription', 'setMyCommands']);
-    check('sync result per method', array_keys($res) === ['setMyName', 'setMyShortDescription', 'setMyDescription', 'setMyCommands', 'setMyProfilePhoto'] && !in_array(false, array_column($res, 'ok'), true));
-    [$m, $fields, $upl] = $api->multipart[0];
-    check('profile photo multipart', $m === 'setMyProfilePhoto' && json_decode($fields['photo'], true) === ['type' => 'static', 'photo' => 'attach://avatar'] && isset($upl["avatar"]) && $upl["avatar"][2] === 'image/jpeg');
+    check('sync result per method', array_keys($res) === ['setMyName', 'setMyShortDescription', 'setMyDescription', 'setMyCommands', 'setMyProfilePhoto'] && (!$HAS_JPEG || !in_array(false, array_column($res, 'ok'), true)));
+    if ($HAS_JPEG) {
+        [$m, $fields, $upl] = $api->multipart[0];
+        check('profile photo multipart', $m === 'setMyProfilePhoto' && json_decode($fields['photo'], true) === ['type' => 'static', 'photo' => 'attach://avatar'] && isset($upl["avatar"]) && $upl["avatar"][2] === 'image/jpeg');
+    } else {
+        check('no GD JPEG: profile photo reported as failed, sync does not crash', ($res['setMyProfilePhoto']['ok'] ?? true) === false && $api->multipart === []);
+    }
     check('sync results stored', ($GLOBALS['opts'][Pam_Bot_Profile::OPTION_RESULTS]['results']['setMyName']['ok'] ?? false) === true);
     $GLOBALS['files'] = [];
     $res = Pam_Bot_Profile::sync(new Fake_Api());

@@ -173,13 +173,90 @@ class Pam_Bale_Api
         return ['ok' => true, 'result' => is_array($result) ? $result : ['value' => $result], 'error' => ''];
     }
 
+    /** ۱.۲۴.۲ — سقف هر پیام: ۴۰۹۶ (واحد UTF-16 مثل Bot API)، با کمی حاشیه. */
+    public const TEXT_LIMIT = 4000;
+
+    /** ۱.۲۴.۲ — بیشترین شمار بخش‌های یک پیام بلند؛ بیشتر از آن با «…» کوتاه می‌شود. */
+    public const MAX_PARTS = 4;
+
     public function send(string $chat_id, string $text, ?array $markup = null): void
     {
-        $params = ['chat_id' => $chat_id, 'text' => $text];
-        if ($markup !== null) {
-            $params['reply_markup'] = $markup;
+        // ۱.۲۴.۲: متن بلندتر از سقف (پاسخ پذیرش، نمایش پیام برای پذیرش، …) به‌جای خطای ۴۰۰ بی‌صدا،
+        // چندبخشی فرستاده می‌شود؛ دکمه‌ها فقط روی بخش آخر.
+        $parts = self::split_text($text);
+        $last  = count($parts) - 1;
+        foreach ($parts as $i => $part) {
+            $params = ['chat_id' => $chat_id, 'text' => $part];
+            if ($markup !== null && $i === $last) {
+                $params['reply_markup'] = $markup;
+            }
+            $this->call('sendMessage', $params);
         }
-        $this->call('sendMessage', $params);
+    }
+
+    /** طول به واحد UTF-16 (شکلک‌های بیرون از BMP دو واحد). */
+    public static function utf16_len(string $text): int
+    {
+        return (int) (strlen((string) mb_convert_encoding($text, 'UTF-16LE', 'UTF-8')) / 2);
+    }
+
+    /**
+     * ۱.۲۴.۲ — تقسیم متن به بخش‌های ≤ $limit (ترجیحاً سر خط، بعد فاصله)، حداکثر $max_parts بخش؛
+     * اگر باز هم بلندتر بود بخش آخر با «…» کوتاه می‌شود. هیچ نویسه‌ی چندبایتی نصف نمی‌شود.
+     *
+     * @return string[]
+     */
+    public static function split_text(string $text, int $limit = self::TEXT_LIMIT, int $max_parts = self::MAX_PARTS): array
+    {
+        if (self::utf16_len($text) <= $limit) {
+            return [$text];
+        }
+        $parts = [];
+        $rest  = $text;
+        while ($rest !== '' && count($parts) < $max_parts) {
+            if (self::utf16_len($rest) <= $limit) {
+                $parts[] = $rest;
+                break;
+            }
+            if (count($parts) === $max_parts - 1) {
+                $parts[] = self::truncate($rest, $limit);
+                break;
+            }
+            $chunk = self::truncate_raw($rest, $limit);
+            $half  = (int) (mb_strlen($chunk) / 2);
+            $cut   = mb_strrpos($chunk, "\n");
+            if ($cut === false || $cut < $half) {
+                $sp  = mb_strrpos($chunk, ' ');
+                $cut = ($sp !== false && $sp >= $half) ? $sp : false;
+            }
+            if ($cut !== false && $cut > 0) {
+                $chunk = mb_substr($chunk, 0, $cut);
+            }
+            $parts[] = rtrim($chunk);
+            $rest    = ltrim(mb_substr($rest, mb_strlen($chunk)));
+        }
+
+        return array_values(array_filter($parts, static fn ($p) => $p !== ''));
+    }
+
+    /** کوتاه‌کردن تا $limit واحد UTF-16 با «…» در انتها. */
+    public static function truncate(string $text, int $limit = self::TEXT_LIMIT): string
+    {
+        if (self::utf16_len($text) <= $limit) {
+            return $text;
+        }
+
+        return rtrim(self::truncate_raw($text, $limit - 1)) . '…';
+    }
+
+    private static function truncate_raw(string $text, int $limit): string
+    {
+        $out = mb_substr($text, 0, $limit);
+        while ($out !== '' && self::utf16_len($out) > $limit) {
+            $out = mb_substr($out, 0, mb_strlen($out) - max(1, intdiv(self::utf16_len($out) - $limit + 1, 2)));
+        }
+
+        return $out;
     }
 
     /**

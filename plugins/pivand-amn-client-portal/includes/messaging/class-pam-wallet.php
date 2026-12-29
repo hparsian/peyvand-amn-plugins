@@ -152,6 +152,12 @@ final class Pam_Wallet
     /** از داخل ربات (دکمه‌ی «پرداخت با کیف پول بله» بعد از ثبت نوبت). */
     public function start_for(string $kind, int $ref_id, int $user_id, string $chat_id): void
     {
+        if (method_exists($this->repo, 'receipt_submitted') && $this->repo->receipt_submitted($kind, $ref_id)) {
+            // ۱.۲۴.۲: رسید کارت‌به‌کارت رسیده؛ صورتحساب تازه ساخته نمی‌شود (پرداخت دوباره).
+            $this->api->send($chat_id, '🧾 برای این مورد رسید کارت‌به‌کارت فرستاده‌اید و در انتظار بررسی پذیرش است؛ پرداخت با کیف پول لازم نیست.');
+
+            return;
+        }
         $payment = $this->ensure_payment($kind, $ref_id, $user_id);
         if ($payment === null) {
             $this->api->send($chat_id, 'برای این مورد امکان پرداخت با کیف پول بله وجود ندارد. لطفاً از کارت‌به‌کارت و ارسال رسید استفاده کنید.');

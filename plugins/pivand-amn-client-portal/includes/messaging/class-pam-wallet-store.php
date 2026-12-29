@@ -93,6 +93,35 @@ final class Pam_Wallet_Store implements Pam_Wallet_Repo
         return is_array($r) ? $r : null;
     }
 
+    /** ۱.۲۴.۲ — نوبت رسید دارد: receipt_path پر است یا ردیف در انتظار در zdp_booking_receipts. */
+    public static function booking_receipt_submitted(array $b): bool
+    {
+        if ((string) ($b['receipt_path'] ?? '') !== '') {
+            return true;
+        }
+
+        return class_exists('\\ZoojDarman\\ClientPortal\\Booking_Receipts')
+            && \ZoojDarman\ClientPortal\Booking_Receipts::pending_for_booking((int) ($b['id'] ?? 0)) !== null;
+    }
+
+    /** ۱.۲۴.۲ — برای پیام روشن «رسید فرستاده‌اید» به‌جای «قابل پرداخت نیست». */
+    public function receipt_submitted(string $kind, int $ref_id): bool
+    {
+        global $wpdb;
+        if ($kind === Pam_Wallet::KIND_BOOKING) {
+            $b = $this->row($wpdb->prepare('SELECT * FROM ' . Installer::table('bookings') . ' WHERE id = %d', $ref_id));
+
+            return $b !== null && self::booking_receipt_submitted($b);
+        }
+        if ($kind === Pam_Wallet::KIND_PACKAGE) {
+            $p = $this->row($wpdb->prepare('SELECT * FROM ' . Installer::table('packages') . ' WHERE id = %d', $ref_id));
+
+            return $p !== null && (string) ($p['receipt_path'] ?? '') !== '';
+        }
+
+        return false;
+    }
+
     public function payable_target(string $kind, int $ref_id): ?array
     {
         global $wpdb;
@@ -106,6 +135,10 @@ final class Pam_Wallet_Store implements Pam_Wallet_Repo
             }
             // ۱.۲۱.۰: نوبتی که مهلت پرداختش گذشته (حتی پیش از اجرای کرون) قابل پرداخت نیست.
             if (class_exists('\\ZoojDarman\\ClientPortal\\Payment_Hold') && \ZoojDarman\ClientPortal\Payment_Hold::is_expired_row((object) $b)) {
+                return null;
+            }
+            // ۱.۲۴.۲: رسید کارت‌به‌کارت فرستاده شده (یا در انتظار بررسی است) → پرداخت کیف پول = پرداخت دوباره.
+            if (self::booking_receipt_submitted($b)) {
                 return null;
             }
             $price = (int) preg_replace('/\D+/', '', (string) $b['price']);
@@ -122,6 +155,10 @@ final class Pam_Wallet_Store implements Pam_Wallet_Repo
         if ($kind === Pam_Wallet::KIND_PACKAGE) {
             $p = $this->row($wpdb->prepare('SELECT * FROM ' . Installer::table('packages') . ' WHERE id = %d', $ref_id));
             if ($p === null || (string) $p['status'] !== 'pending_receipt' || str_starts_with((string) $p['authority'], 'BW:')) {
+                return null;
+            }
+            // ۱.۲۴.۲: رسید کارت‌به‌کارت بسته رسیده → با کیف پول دوباره پرداخت نمی‌شود.
+            if ((string) ($p['receipt_path'] ?? '') !== '') {
                 return null;
             }
 
