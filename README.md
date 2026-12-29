@@ -8,8 +8,8 @@
 |---|---|---|
 | [`pivand-amn-core`](plugins/pivand-amn-core) | 1.11.1 | هستهٔ مشترک، رمزنگاری، جدول‌ها، سلامت سیستم |
 | [`pivand-amn-case-file`](plugins/pivand-amn-case-file) | 1.17.2 | پروندهٔ مراجعین و فایل‌های رمزنگاری‌شده |
-| [`pivand-amn-client-portal`](plugins/pivand-amn-client-portal) | 1.25.0 | پنل مراجعان |
-| [`pivand-amn-quiz-enterprise`](plugins/pivand-amn-quiz-enterprise) | 3.9.2 | آزمون‌های روان‌سنجی و گزارش‌ها |
+| [`pivand-amn-client-portal`](plugins/pivand-amn-client-portal) | 1.25.1 | پنل مراجعان |
+| [`pivand-amn-quiz-enterprise`](plugins/pivand-amn-quiz-enterprise) | 3.9.9 | آزمون‌های روان‌سنجی و گزارش‌ها |
 | [`peyvand-amn-unified-dashboard`](plugins/peyvand-amn-unified-dashboard) | 2.13.0 | داشبورد یکپارچهٔ درمانگر |
 | [`pivand-amn-sms-bridge`](plugins/pivand-amn-sms-bridge) | 1.2.1 | پل پیامک (ملی پیامک) |
 | [`pivand-amn-smtp-mailer`](plugins/pivand-amn-smtp-mailer) | 1.5.9 | ارسال ایمیل SMTP |

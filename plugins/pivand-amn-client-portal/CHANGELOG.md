@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.25.1 — صفحهٔ فرود کوییز رایگان: noindex, follow
+- صفحه‌های فرود `?zdp_quiz_landing=<topic>` (connection، trust، attachment، intimacy، anxiety، conflict) نسخهٔ کوئری‌استرینگیِ صفحهٔ اصلی‌اند و meta robots نداشتند. حالا `<meta name="robots" content="noindex, follow">` و سربرگ `X-Robots-Tag: noindex, follow` دارند؛ همچنان دقیقاً یک `<title>` و بدون canonical (متد تازهٔ `Quiz_Funnel::landing_head()`).
+- **EN:** Free quiz landing pages are now `noindex, follow` (meta + `X-Robots-Tag`), with a single `<title>` and no canonical. Quiz questions, lead capture and everything else unchanged; no DB change (`ZDP_DB_VERSION` stays 1.0.11).
+- آزمون: `tests/exam-landing-seo-tests.php` (تازه). سطح شواهد: آزمون واحد.
+
 ## 1.25.0 — پایان خودترمیمی ساعتی صفحه‌ها و حذف نوشتن خودکار در post_content
 - **بدون خودترمیمی ساعتی:** قلاب `init` دیگر هر ساعت (ترنزینت `zdp_panel_page_check`) صفحه‌ها را بررسی/بازسازی نمی‌کند. صفحه‌های `/panel/` و `/panel-guide/` فقط با `Installer::seed_pages()` در فعال‌سازی افزونه (`activation`) یا تغییر نسخه (`zdp_installed_version` ≠ `ZDP_VERSION`، `upgrade`) seed می‌شوند. تغییر `zdp_db_version` فقط جدول‌ها و مهاجرت را اجرا می‌کند.
 - **صفحهٔ مدیر دست نمی‌خورد:** صفحهٔ ذخیره‌شده در هر وضعیتی (Trash، پیش‌نویس، در انتظار، خصوصی) هرگز بازگردانده یا منتشر نمی‌شود و نامکش اجباری `panel-guide` نمی‌گیرد. صفحهٔ کاملاً پاک‌شده با ارتقا دوباره ساخته نمی‌شود؛ فقط فعال‌سازی صریح دوباره آن را می‌سازد.

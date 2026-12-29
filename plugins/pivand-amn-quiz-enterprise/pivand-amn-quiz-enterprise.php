@@ -2,7 +2,7 @@
 /**
  * Plugin Name: پیوند امن — آزمون‌های روان‌سنجی
  * Description: پلتفرم جامع آزمون‌های روان‌سنجی با سیستم توکن مراجع، گزارش تخصصی و ارسال واتساپ.
- * Version: 3.9.8
+ * Version: 3.9.9
  * Requires at least: 6.6
  * Tested up to: 7.1
  * Requires PHP: 8.1
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 define( 'PSY_DIR',        plugin_dir_path( __FILE__ ) );
 define( 'PSY_URL',        plugin_dir_url( __FILE__ ) );
-define( 'PSY_VERSION',    '3.9.8' );
+define( 'PSY_VERSION',    '3.9.9' );
 
 /**
  * تاریخ میلادی محلی سایت، مصون از فیلتر Persian Calendar (آزمون‌ها).
@@ -73,6 +73,7 @@ require_once PSY_DIR . 'includes/class-psy-rest-handler.php';
 require_once PSY_DIR . 'includes/class-psy-pdf-export.php';
 require_once PSY_DIR . 'includes/class-psy-offline-export.php';
 require_once PSY_DIR . 'includes/class-psy-manual-entry.php';
+require_once PSY_DIR . 'includes/class-psy-exam-seo.php';
 require_once PSY_DIR . 'includes/class-psy-frontend.php';
 require_once PSY_DIR . 'admin/class-psy-admin.php';
 require_once PSY_DIR . 'admin/class-psy-debug.php';

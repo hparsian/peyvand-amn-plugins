@@ -20,6 +20,9 @@ if (!defined('ABSPATH')) {
  */
 final class Quiz_Funnel
 {
+    /** robots صفحهٔ فرود ?zdp_quiz_landing=… (از 1.25.1). */
+    public const LANDING_ROBOTS = 'noindex, follow';
+
     private Security $security;
     private Leads $leads;
 
@@ -317,6 +320,19 @@ final class Quiz_Funnel
     // Landing page
     // ------------------------------------------------------------------
 
+    /**
+     * سربرگ صفحهٔ فرود کوییز: دقیقاً یک <title>، meta robots «noindex, follow»
+     * و بدون canonical (صفحه wp_head ندارد، پس افزونهٔ سئو چیزی اضافه نمی‌کند).
+     */
+    public static function landing_head(string $title): string
+    {
+        return '    <meta charset="UTF-8">' . "\n"
+            . '    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">' . "\n"
+            . '    <title>' . esc_html($title) . '</title>' . "\n"
+            . '    <meta name="robots" content="' . self::LANDING_ROBOTS . '">' . "\n"
+            . '    <link rel="stylesheet" href="' . esc_url(ZDP_PLUGIN_URL . 'assets/css/panel.css') . '">' . "\n";
+    }
+
     public function render_landing_page(): void
     {
         $topic = get_query_var('zdp_quiz_landing');
@@ -338,13 +354,15 @@ final class Quiz_Funnel
 
         status_header(200);
         nocache_headers();
+        // از 1.25.1: صفحهٔ فرود کوییز نسخهٔ کوئری‌استرینگیِ صفحهٔ اصلی است و
+        // نباید ایندکس شود (لینک‌هایش دنبال می‌شوند): noindex, follow.
+        if (!headers_sent()) {
+            header('X-Robots-Tag: ' . self::LANDING_ROBOTS);
+        }
         ?><!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-    <title><?php echo esc_html($quiz['title']); ?></title>
-    <link rel="stylesheet" href="<?php echo esc_url(ZDP_PLUGIN_URL . 'assets/css/panel.css'); ?>">
+<?php echo self::landing_head((string) $quiz['title']); // phpcs:ignore WordPress.Security.EscapeOutput ?>
 </head>
 <body class="zdp-landing-body">
     <?php echo do_shortcode('[zdp_public_quiz topic="' . esc_attr($topic) . '"]'); ?>
