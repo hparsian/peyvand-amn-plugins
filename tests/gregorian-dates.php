@@ -68,12 +68,9 @@ if ( ! $no_core ) {
 
 // ---- each plugin's local helper (extracted from its main file) -------------
 $helpers = array(
-	'gso_gdate'           => 'gemini-site-operator/gemini-site-operator.php',
-	'aco_gdate'           => 'pivand-amn-content-writer/pivand-amn-content-writer.php',
 	'zdp_gdate'           => 'pivand-amn-client-portal/pivand-amn-client-portal.php',
 	'pas_dashboard_gdate' => 'peyvand-amn-unified-dashboard/peyvand-amn-unified-dashboard.php',
 	'psy_gdate'           => 'pivand-amn-quiz-enterprise/pivand-amn-quiz-enterprise.php',
-	'pwdf_gdate'          => 'piwand-daily-feed/piwand-daily-feed.php',
 );
 foreach ( $helpers as $fn => $file ) {
 	$src = file_get_contents( $root . '/plugins/' . $file );
@@ -89,17 +86,17 @@ if ( preg_match( '/    private static function gdate\(.*?\n    \}\n/s', $smtp, $
 } else { check( 'ZSM gdate found', false ); }
 
 // ---- real-world consequences (before vs after) ----------------------------
-// GSC window (class-gso-gsc.php)
-check( 'GSC startDate before fix was Jalali (bug reproduced)', 0 === strpos( wp_date( 'Y-m-d', time() - 30 * 86400 ), '14' ) );
-check( 'GSC startDate after fix is Gregorian', $is_greg( gso_gdate( 'Y-m-d', time() - 30 * 86400 ) ) );
+// 30-day window used for machine dates (was the GSC window of the removed gemini-site-operator)
+check( '30-day window before fix was Jalali (bug reproduced)', 0 === strpos( wp_date( 'Y-m-d', time() - 30 * 86400 ), '14' ) );
+check( '30-day window after fix is Gregorian', $is_greg( pas_dashboard_gdate( 'Y-m-d', time() - 30 * 86400 ) ) );
 // SMTP retention: rows created 40 days ago (Gregorian current_time('mysql'))
 $created = ( new DateTimeImmutable( '@' . ( time() - 40 * 86400 ) ) )->setTimezone( wp_timezone() )->format( 'Y-m-d H:i:s' );
 check( 'SMTP retention before fix never purged ("2026…" < "1405…" false)', ! ( $created < wp_date( 'Y-m-d H:i:s', time() - 30 * 86400 ) ) );
 check( 'SMTP retention after fix purges old rows', $created < zdp_gdate( 'Y-m-d H:i:s', time() - 30 * 86400 ) );
-// Indexer daily quota: a URL sent 3 days ago must not count as "today"
+// Daily quota: a row sent 3 days ago must not count as "today"
 $sent3 = ( new DateTimeImmutable( '@' . ( time() - 3 * 86400 ) ) )->setTimezone( wp_timezone() )->format( 'Y-m-d H:i:s' );
-check( 'Indexer sent_today before fix counted old rows', $sent3 >= wp_date( 'Y-m-d 00:00:00' ) );
-check( 'Indexer sent_today after fix excludes old rows', ! ( $sent3 >= gso_gdate( 'Y-m-d 00:00:00' ) ) );
+check( 'Daily quota before fix counted old rows', $sent3 >= wp_date( 'Y-m-d 00:00:00' ) );
+check( 'Daily quota after fix excludes old rows', ! ( $sent3 >= psy_gdate( 'Y-m-d 00:00:00' ) ) );
 // Intake birth date: 1370/05/21 → 1991-08-12
 $greg_birth = '1991-08-12';
 check( 'Intake before fix rejected a 1991 birth date as future', $greg_birth > wp_date( 'Y-m-d' ) );
