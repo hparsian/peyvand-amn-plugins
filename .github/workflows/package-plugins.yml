@@ -103,7 +103,6 @@ jobs:
       - name: Run standalone PHP tests
         run: |
           set -euo pipefail
-          php tests/support.php
           php tests/intimacy-needs-tests.php
           php tests/intimacy-e2e.php
           php tests/gregorian-dates.php
@@ -113,6 +112,7 @@ jobs:
           php tests/booking-state-tests.php
           php tests/booking-payment-hold-tests.php
           php tests/bale-bot-upgrades-tests.php
+          php tests/client-portal-page-seed-tests.php
 
       - name: Build missing plugin zips in dist/
         run: |

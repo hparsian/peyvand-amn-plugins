@@ -102,8 +102,8 @@ final class Plugin
         Installer::create_or_upgrade_tables();
         Installer::migrate_from_legacy_plugin();
         Cron::schedule_events();
-        Installer::ensure_booking_page_exists();
-        Installer::ensure_guide_page_exists();
+        Installer::seed_pages('activation');
+        update_option('zdp_installed_version', ZDP_VERSION);
         Installer::seed_default_sms_templates();
     }
 
@@ -181,30 +181,21 @@ final class Plugin
             if (get_option('zdp_db_version') !== ZDP_DB_VERSION) {
                 Installer::create_or_upgrade_tables();
                 Installer::migrate_from_legacy_plugin();
-                Installer::ensure_booking_page_exists();
-                Installer::ensure_guide_page_exists();
+                // صفحه‌ها در قلاب init زیر با تغییر نسخه seed می‌شوند.
             }
         }, 20);
 
-        // خودترمیمیِ مستقل از آپگرید نسخه: اگر ادمین صفحه‌ی /panel/ را از
-        // داخل وردپرس پاک/Trash کند، دیگر منتظر یک آپدیت جدید (که db_version
-        // را عوض کند) نمی‌مانیم. این چک هر بار اجرا می‌شود، اما با یک
-        // transient یک‌ساعته محدود شده تا روی هر page-view یک کوئری اضافه
-        // به دیتابیس زده نشود.
+        // seed صفحه‌های /panel/ و /panel-guide/ فقط هنگام ارتقای نسخه (و در
+        // activate()). از ۱.۲۵.۰ دیگر «خودترمیمی» ساعتی وجود ندارد: صفحه‌ای
+        // که مدیر Trash یا ویرایش کرده هرگز بازگردانده یا بازنویسی نمی‌شود.
+        // قواعد کامل در Installer::seed_pages().
         add_action('init', function (): void {
-            if (get_option('zdp_installed_version') !== ZDP_VERSION) {
-                Installer::ensure_booking_page_exists();
-                Installer::ensure_guide_page_exists();
-                update_option('zdp_installed_version', ZDP_VERSION);
-                delete_transient('zdp_panel_page_check');
+            if (get_option('zdp_installed_version') === ZDP_VERSION) {
                 return;
             }
-            if (get_transient('zdp_panel_page_check')) {
-                return;
-            }
-            set_transient('zdp_panel_page_check', 1, HOUR_IN_SECONDS);
-            Installer::ensure_booking_page_exists();
-            Installer::ensure_guide_page_exists();
+            Installer::seed_pages('upgrade');
+            update_option('zdp_installed_version', ZDP_VERSION);
+            delete_transient('zdp_panel_page_check'); // ترنزینت میراث نسخه‌های پیشین
         }, 20);
 
         // ترمیم مستقل survey برای سایت‌هایی که پیش از رفع باگ ستون‌های
@@ -359,7 +350,15 @@ final class Plugin
             return;
         }
 
-        Installer::ensure_guide_page_exists();
+        // از ۱.۲۵.۰ این مسیر هیچ صفحه‌ای نمی‌سازد، منتشر نمی‌کند یا بازنویسی
+        // نمی‌کند. فقط اگر صفحهٔ راهنمای ذخیره‌شده منتشر است ولی قوانین
+        // بازنویسی کهنه‌اند، همان صفحه نمایش داده می‌شود؛ صفحه‌ای که مدیر
+        // Trash/پیش‌نویس یا پاک کرده، ۴۰۴ می‌ماند.
+        $guide_id = (int) get_option('zdp_guide_page_id');
+        $page     = $guide_id > 0 ? get_post($guide_id) : null;
+        if (!$page instanceof \WP_Post || $page->post_type !== 'page' || $page->post_status !== 'publish') {
+            return;
+        }
         if (!get_transient('zdp_guide_rewrite_flushed') && function_exists('flush_rewrite_rules')) {
             set_transient('zdp_guide_rewrite_flushed', 1, 10 * MINUTE_IN_SECONDS);
             flush_rewrite_rules(false);
@@ -367,11 +366,7 @@ final class Plugin
         if (class_exists('PUI')) {
             \PUI::enqueue('panel');
         }
-        $guide_id = (int) get_option('zdp_guide_page_id');
-        $page     = $guide_id > 0 ? get_post($guide_id) : null;
-        $content  = ($page && $page->post_status === 'publish')
-            ? apply_filters('the_content', (string) $page->post_content)
-            : Installer::guide_page_content();
+        $content = apply_filters('the_content', (string) $page->post_content);
 
         global $wp_query;
         if ($wp_query) {

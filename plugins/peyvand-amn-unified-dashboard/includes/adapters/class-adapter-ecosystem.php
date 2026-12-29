@@ -93,30 +93,6 @@ final class PAS_Dashboard_Adapter_Ecosystem {
 			__( 'اختیاری برای هر کاربر؛ از پروفایل خودش فعال می‌شود.', 'peyvand-amn-dashboard' )
 		);
 
-		$content = class_exists( 'ACO_Admin' );
-		$services[] = self::service(
-			'content',
-			__( 'تولید محتوا', 'peyvand-amn-dashboard' ),
-			'extras',
-			false,
-			$content,
-			self::version( 'pivand-amn-content-writer', 'pivand-amn-content-writer.php', 'ACO_VERSION' ),
-			null,
-			__( 'خارج از دامنهٔ بالینی؛ مصرف اعتبار سرویس هوش مصنوعی.', 'peyvand-amn-dashboard' )
-		);
-
-		$feed = class_exists( 'PWDF_Daily_Generator' );
-		$services[] = self::service(
-			'feed',
-			__( 'فید محتوای روزانه', 'peyvand-amn-dashboard' ),
-			'extras',
-			false,
-			$feed,
-			self::version( 'piwand-daily-feed', 'piwand-daily-feed.php', 'PWDF_VERSION' ),
-			null,
-			__( 'ابزار محتوایی سایت، مستقل از دادهٔ بالینی.', 'peyvand-amn-dashboard' )
-		);
-
 		$contact = function_exists( 'payvand_get_theme_colors' );
 		$services[] = self::service(
 			'contact',

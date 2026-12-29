@@ -156,7 +156,7 @@ namespace {
     $wpdb->pdo->exec("CREATE TABLE wp_pam_wallet_payments (id INTEGER PRIMARY KEY AUTOINCREMENT, kind varchar(20) NOT NULL DEFAULT '', ref_id bigint NOT NULL DEFAULT 0, user_id bigint NOT NULL DEFAULT 0, pay_token varchar(40) NULL, amount_rial bigint NOT NULL DEFAULT 0, status varchar(20) NOT NULL DEFAULT 'pending', test_mode int NOT NULL DEFAULT 0, chat_id varchar(64) NULL, payer_id varchar(64) NULL, charge_id varchar(100) NULL UNIQUE, provider_charge_id varchar(100) NULL, paid_amount bigint NULL, note varchar(255) NULL, created_at datetime NULL, updated_at datetime NULL, paid_at datetime NULL)");
 
     $main = file_get_contents(ZDP_PLUGIN_DIR . 'pivand-amn-client-portal.php');
-    check('version 1.24.2 (header = ZDP_VERSION)', str_contains($main, 'Version: 1.24.2') && str_contains($main, "define('ZDP_VERSION', '1.24.2')"));
+    check('version ≥ 1.24.2 (header = ZDP_VERSION)', preg_match("/define\\('ZDP_VERSION', '([0-9.]+)'\\)/", $main, $zv) === 1 && version_compare($zv[1], '1.24.2', '>=') && str_contains($main, 'Version: ' . $zv[1]));
     check('no DB schema change (ZDP_DB_VERSION still 1.0.11)', str_contains($main, "define('ZDP_DB_VERSION', '1.0.11')"));
 
     update_option('pam_bale_enabled', 1);

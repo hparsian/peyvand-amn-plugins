@@ -1,5 +1,10 @@
 # Changelog — پیوند امن: هسته مشترک (اضافه شده)
 
+## 1.11.1 — پاک‌سازی ارجاع‌های افزونه‌های حذف‌شده
+- افزونه‌های `pivand-amn-content-writer` و `piwand-daily-feed` از سایت و مخزن حذف شدند؛ ردیف «تولید محتوا» از کاتالوگ سلامت (`Pas_Core_Health`)، گروه جدول‌های `aco_*` از رجیستری جدول‌ها و پیشوندهای `ACO_`/`PWDF_` از نگاشت پیشوندها برداشته شد.
+- نبود جدول‌های `aco_*` دیگر هشدار «جدول غایب» در بررسی انطباق نمی‌سازد. جدول‌های باقی‌مانده در دیتابیس دست نمی‌خورند.
+- `ecosystem-map.md` به‌روز شد. بدون تغییر اسکیما، دسترسی یا قرارداد فیلترها.
+
 ## 1.11.0 — تاریخ میلادیِ مصون از فیلتر (رفع شکستن تاریخ‌های ماشینی با Persian Calendar)
 - توابع سراسری تازه `pa_core_gdate( $format, $timestamp = null )` (وقت محلی سایت) و `pa_core_gdate_utc()` در `includes/functions-dates.php`، پیاده‌شده با `DateTimeImmutable` + `wp_timezone()`؛ هیچ فیلتر `wp_date`/`date_i18n` رویشان اثر ندارد، پس افزونه‌ی Persian Calendar نمی‌تواند آن‌ها را شمسی کند.
 - پوسته‌های `Pas_Core_Helpers::date_g()` و `Pas_Core_Helpers::now_sql( $offset )`.

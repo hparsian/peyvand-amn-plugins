@@ -6,7 +6,7 @@ if (!defined('ABSPATH')) {
 
 /**
  * نگاشت مستندشده‌ی پیشوند کلاس‌ها به پلاگین صاحب آن‌ها. اکوسیستم پیوند امن
- * الان شش قاعده‌ی نام‌گذاری هم‌زمان دارد (Pas_, Psy_, ACO_, PWDF_, ZSM_، به‌علاوه
+ * الان چند قاعده‌ی نام‌گذاری هم‌زمان دارد (Pas_, Psy_, ZSM_، به‌علاوه
  * دو namespace مدرن ZoojDarman\ClientPortal و Pivand\SmtpMailer). یکی‌سازی
  * همه‌ی این‌ها ریسک شکستن اتولودرهای موجود را دارد، پس این فایل فقط مستند
  * می‌کند — چیزی را رجیستر یا لود نمی‌کند — تا موقع افزودن کلاس جدید، احتمال
@@ -49,18 +49,6 @@ final class Pas_Core_Prefix_Map
                 'plugin'  => 'پنل مراجعان — client-portal (04)',
                 'example' => 'ZoojDarman\\ClientPortal\\Installer',
                 'note'    => 'namespace مدرن PSR-4، نه پیشوند کلاس تخت. ثابت‌های سراسری این پلاگین ZDP_ هستند (ZDP_VERSION).',
-            ],
-            [
-                'prefix'  => 'ACO_',
-                'plugin'  => 'تولید محتوا و سئو — content-writer (09)',
-                'example' => 'ACO_Queue, ACO_Logger',
-                'note'    => '۱۰ کلاس. میراث نام «ACO Content Writer» قبل از ادغام در برند پیوند امن.',
-            ],
-            [
-                'prefix'  => 'PWDF_',
-                'plugin'  => 'فید محتوای روزانه — daily-feed (10)',
-                'example' => 'PWDF_Renderer',
-                'note'    => '۶ کلاس.',
             ],
             [
                 'prefix'  => 'ZSM_',

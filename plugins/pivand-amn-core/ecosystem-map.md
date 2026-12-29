@@ -19,8 +19,8 @@
 | 06 | pivand-amn-quiz-enterprise | آزمون‌های روان‌سنجی؛ ارائه‌دهنده‌ی سه قرارداد `psy_get_*_for_phone` | اگر case-file/client-portal به نتایج آزمون نیاز دارند، بله |
 | 07 | pivand-amn-client-portal | پنل مراجعان زوج‌درمان، نوبت‌دهی، پرداخت (زرین‌پال) | هسته‌ی اصلی تعامل با مراجع |
 | 08 | payvand-contact | فرم تماس عمومی سایت | مستقل |
-| 09 | pivand-amn-content-writer | تولید محتوا و سئو با AI (ادغام‌شده از Peyvand Amn SEO Assistant Pro) | مستقل |
-| 10 | piwand-daily-feed | کارت‌های محتوای روزانه (فید/اسلایدر) | مستقل |
+
+> افزونه‌های `pivand-amn-content-writer` (09)، `piwand-daily-feed` (10) و `gemini-site-operator` در ۲۰۲۶-۱۲-۲۹ از سایت و مخزن حذف شدند (هستهٔ ۱.۱۱.۱).
 
 ## قراردادهای فیلتری بین‌افزونه‌ای
 
@@ -109,15 +109,15 @@
 رفتار runtime را تغییر نمی‌دهند:
 
 - `class-table-registry.php` (`Pas_Core_Table_Registry`) — نگاشت پیشوند/نام
-  جدول‌های دیتابیس هر پلاگین (هفت پیشوند: `zdp_`, `psy_`, `pas_`, `pas_cf_`,
-  `aco_`, `pwdf_`, `payvand_`)، به‌علاوه علامت‌گذاری جدول‌های میراث `cpp_*`
+  جدول‌های دیتابیس هر پلاگین (پیشوندها: `zdp_`, `psy_`, `pas_`, `pas_cf_`,
+  `payvand_`, `zsm_`)، به‌علاوه علامت‌گذاری جدول‌های میراث `cpp_*`
   که فقط برای migration نگه داشته شده‌اند.
 - `class-capability-registry.php` (`Pas_Core_Capability_Registry`) — نگاشت
   کپابیلیتی‌های سفارشی (`zdp_manage_clients`, `pas_manage_case_files`,
   `pas_view_all_case_files`) و نقش‌هایی که فعلاً آن‌ها را دارند.
 - `class-prefix-map.php` (`Pas_Core_Prefix_Map`) — نگاشت پیشوند کلاس به
   پلاگین صاحب آن (شش قاعده‌ی نام‌گذاری هم‌زمان در اکوسیستم: `Pas_Core_`,
-  `Pas_CF_`, `Pas_`, `Psy_`, `ACO_`, `PWDF_`, `ZSM_`، به‌علاوه دو namespace
+  `Pas_CF_`, `Pas_`, `Psy_`, `ZSM_`، به‌علاوه دو namespace
   مدرن `ZoojDarman\ClientPortal` و `Pivand\SmtpMailer`).
 
 هر سه از همان الگوی self-registration پیروی می‌کنند که `class-dependency-checker.php`

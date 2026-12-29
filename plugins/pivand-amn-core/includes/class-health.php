@@ -78,13 +78,6 @@ final class Pas_Core_Health
                 'essential' => false,
                 'keywords'  => ['SMTP'],
             ],
-            'pivand-amn-content-writer' => [
-                'label'     => 'تولید محتوا',
-                'file'      => 'pivand-amn-content-writer/pivand-amn-content-writer.php',
-                'const'     => 'ACO_VERSION',
-                'essential' => false,
-                'keywords'  => ['تولید محتوا'],
-            ],
             'pivand-amn-payvand-contact' => [
                 'label'     => 'فرم تماس',
                 'file'      => 'payvand-contact/payvand-contact.php',

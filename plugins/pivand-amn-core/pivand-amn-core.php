@@ -2,7 +2,7 @@
 /**
  * Plugin Name: پیوند امن — هسته مشترک
  * Description: زیرساخت مشترک اکوسیستم پیوند امن — توابع تکراری (نرمال‌سازی موبایل، تاریخ شمسی، IP)، بررسی وابستگی بین افزونه‌ها با هشدار واضح در پیشخوان، و رجیستری مستندشده‌ی همه‌ی قراردادهای فیلتری بین‌افزونه‌ای. این افزونه باید همیشه فعال باشد و باید قبل از بقیه‌ی افزونه‌های خانواده لود شود.
- * Version: 1.11.0
+ * Version: 1.11.1
  * Requires at least: 6.6
  * Tested up to: 7.1
  * Author: Hadi Parsaeian
@@ -16,7 +16,7 @@
  * ==============================================================================
  * چرا این افزونه لازم شد؟
  * با رشد اکوسیستم (client-portal، quiz-enterprise، sms-bridge، smtp-mailer،
- * content-writer، daily-feed، payvand-contact، case-file) چند بی‌نظمی جمع شده
+ * payvand-contact، case-file) چند بی‌نظمی جمع شده
  * بود:
  *   ۱. هفت پیشوند جدول متفاوت (zdp_, psy_, pas_, zsm_, aco_, pwdf_, payvand)
  *      بدون قاعده‌ی مشترک.
@@ -38,7 +38,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('PAS_CORE_VERSION', '1.11.0');
+define('PAS_CORE_VERSION', '1.11.1');
 define('PAS_CORE_DIR', plugin_dir_path(__FILE__));
 define('PAS_CORE_URL', plugin_dir_url(__FILE__));
 
@@ -142,7 +142,8 @@ add_action('plugins_loaded', function (): void {
     Pas_Core_Table_Registry::register('پرونده مراجعین (case-file)', 'pas_cf_', ['pas_cf_cases', 'pas_cf_notes', 'pas_cf_note_history', 'pas_cf_audit_log']);
     Pas_Core_Table_Registry::register('آزمون‌های روان‌سنجی (quiz-enterprise)', 'psy_', ['psy_invitations', 'psy_attempts', 'psy_couples', 'psy_drafts', 'psy_logs']);
     Pas_Core_Table_Registry::register('پل پیامک (sms-bridge)', 'pas_', ['pas_sms_log']);
-    Pas_Core_Table_Registry::register('تولید محتوا و سئو (content-writer)', 'aco_', ['aco_queue', 'aco_logs', 'aco_keyword_bank']);
+    // جدول‌های aco_* افزونه‌ی حذف‌شده‌ی content-writer (۱.۱۱.۱) دیگر ثبت نمی‌شوند؛
+    // نبودشان هشدار «جدول غایب» نمی‌سازد و هسته به آن‌ها وابسته نیست.
     Pas_Core_Table_Registry::register('فرم تماس (payvand-contact)', 'payvand_', ['payvand_messages']);
     Pas_Core_Table_Registry::register('هسته — رجیستری هویت (core 1.4+)', 'pas_', ['pas_clients', 'pas_client_identifiers', 'pas_identity_conflicts']);
     // فاز ۹: جدول‌های فاز ۲ که قبلاً در رجیستری ثبت نشده بودند.

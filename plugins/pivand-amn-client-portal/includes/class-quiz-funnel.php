@@ -44,36 +44,10 @@ final class Quiz_Funnel
         });
         add_action('template_redirect', [$this, 'render_landing_page']);
 
-        add_action('save_post_post', [$this, 'autolink_quiz_into_aco_article'], 20, 3);
-        // نکته‌ی حیاتی: ACO Content Writer در هر سه مسیرش (نوشتن جدید، بازنویسی،
-        // بازنویسی مرحله‌ی دوم) اول wp_insert_post()/wp_update_post() را صدا
-        // می‌زند (که save_post_post را trigger می‌کند) و «بعدش» متای
-        // _aco_generated را ست می‌کند. یعنی روی خودِ هوک save_post_post، این
-        // متا هنوز وجود ندارد و autolink_quiz_into_aco_article همیشه زودتر از
-        // موعد return می‌کرد — لینک کوییز عملاً هیچ‌وقت درج نمی‌شد (به‌جز حالت
-        // تصادفیِ پست‌های status=future که دوباره wp_update_post صدا زده
-        // می‌شود). به همین دلیل، علاوه بر save_post_post (برای سازگاری با سایر
-        // ابزارهای تولید محتوا که ممکن است ترتیب متفاوتی داشته باشند)، مستقیماً
-        // به لحظه‌ی ست‌شدن همین متا هم گوش می‌دهیم.
-        add_action('added_post_meta', [$this, 'maybe_autolink_on_meta_change'], 10, 4);
-        add_action('updated_post_meta', [$this, 'maybe_autolink_on_meta_change'], 10, 4);
-    }
-
-    /**
-     * @param mixed $meta_value
-     */
-    public function maybe_autolink_on_meta_change(int $meta_id, int $post_id, string $meta_key, $meta_value): void
-    {
-        if ($meta_key !== '_aco_generated' || empty($meta_value)) {
-            return;
-        }
-
-        $post = get_post($post_id);
-        if (!$post instanceof \WP_Post || $post->post_type !== 'post') {
-            return;
-        }
-
-        $this->autolink_quiz_into_aco_article($post_id, $post, true);
+        // از ۱.۲۵.۰: درج خودکار لینک آزمون در post_content مقاله‌های
+        // content-writer (هوک‌های save_post_post/added_post_meta/updated_post_meta)
+        // حذف شد. آن افزونه از سایت حذف شده و این افزونه دیگر هرگز در
+        // post_content هیچ نوشته‌ای چیزی ذخیره نمی‌کند.
     }
 
     // ------------------------------------------------------------------
@@ -384,101 +358,5 @@ final class Quiz_Funnel
 </html>
         <?php
         exit;
-    }
-
-    // ------------------------------------------------------------------
-    // Autolink into ACO Content Writer articles
-    // ------------------------------------------------------------------
-
-    public function autolink_quiz_into_aco_article(int $post_id, \WP_Post $post, bool $update): void
-    {
-        if (!get_post_meta($post_id, '_aco_generated', true)) {
-            return;
-        }
-        if (get_post_meta($post_id, '_zdp_quiz_link_inserted', true)) {
-            return;
-        }
-
-        $keyword = get_post_meta($post_id, 'rank_math_focus_keyword', true);
-        if (!$keyword) {
-            $keyword = get_post_meta($post_id, '_yoast_wpseo_focuskw', true);
-        }
-        if (!$keyword) {
-            return;
-        }
-
-        $topic = $this->match_quiz_topic((string) $keyword);
-        if (!$topic) {
-            return;
-        }
-
-        $registry = $this->registry();
-        $quiz     = $registry[$topic];
-        $quiz_url = $this->quiz_url($topic);
-
-        $mid_cta = '<p class="zdp-quiz-cta-mid"><span class="zdp-icon-inline">' . zdp_icon('message', 18) . '</span> <a href="' . esc_url($quiz_url) . '"><strong>' . esc_html($quiz['title']) . '</strong></a> — فقط ۲ دقیقه وقت می‌گیره.</p>';
-        $end_cta = '<p class="zdp-quiz-cta-end"><span class="zdp-icon-inline">' . zdp_icon('clipboard', 18) . '</span> می‌خواید بدونید الان رابطه‌تون در چه وضعیتیه؟ <a href="' . esc_url($quiz_url) . '"><strong>' . esc_html($quiz['title']) . '</strong></a> را رایگان انجام بدید.</p>';
-
-        $content = $this->insert_html_at_middle_paragraph($post->post_content, $mid_cta) . $end_cta;
-
-        remove_action('save_post_post', [$this, 'autolink_quiz_into_aco_article'], 20);
-        wp_update_post(['ID' => $post_id, 'post_content' => $content]);
-        add_action('save_post_post', [$this, 'autolink_quiz_into_aco_article'], 20, 3);
-
-        update_post_meta($post_id, '_zdp_quiz_link_inserted', true);
-        update_post_meta($post_id, '_zdp_quiz_topic_matched', $topic);
-        audit_log('quiz_autolinked_into_article', ['post_id' => $post_id, 'topic' => $topic]);
-    }
-
-    private function match_quiz_topic(string $keyword): ?string
-    {
-        $keyword = mb_strtolower(trim($keyword));
-        if ($keyword === '') {
-            return null;
-        }
-
-        foreach ($this->registry() as $topic => $quiz) {
-            foreach ($quiz['keywords'] as $kw) {
-                if (mb_strpos($keyword, mb_strtolower($kw)) !== false) {
-                    return $topic;
-                }
-            }
-        }
-
-        return null;
-    }
-
-    private function insert_html_at_middle_paragraph(string $content, string $html_block): string
-    {
-        $paragraphs = preg_split('/(<\/p>)/i', $content, -1, PREG_SPLIT_DELIM_CAPTURE);
-        if ($paragraphs === false) {
-            return $content . $html_block;
-        }
-
-        $p_count = (int) floor(count($paragraphs) / 2);
-        if ($p_count < 2) {
-            // toE: strlen()/substr() روی بایت کار می‌کنند، نه کاراکتر. محتوای
-            // فارسی UTF-8 چندبایتی است (هر حرف معمولاً ۲ بایت)، پس شکستن
-            // دقیقاً از وسطِ strlen($content)/2 می‌توانست وسط یک کاراکتر
-            // چندبایتی بیفتد و متن مقاله را در همان نقطه خراب/نامفهوم کند.
-            // با mb_strlen/mb_substr، برش همیشه روی مرز یک کاراکتر کامل
-            // انجام می‌شود.
-            $half = (int) floor(mb_strlen($content) / 2);
-
-            return mb_substr($content, 0, $half) . $html_block . mb_substr($content, $half);
-        }
-
-        $middle_index = (int) floor($p_count / 2);
-        $insert_after = ($middle_index * 2) + 1;
-
-        $result = '';
-        foreach ($paragraphs as $i => $chunk) {
-            $result .= $chunk;
-            if ($i === $insert_after - 1) {
-                $result .= $html_block;
-            }
-        }
-
-        return $result;
     }
 }

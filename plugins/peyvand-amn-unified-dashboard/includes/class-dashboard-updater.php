@@ -46,7 +46,6 @@ final class PAS_Dashboard_Updater {
 	public static function plugins() {
 		return array(
 			'peyvand-amn-unified-dashboard' => 'peyvand-amn-unified-dashboard/peyvand-amn-unified-dashboard.php',
-			'gemini-site-operator'          => 'gemini-site-operator/gemini-site-operator.php',
 			'pivand-amn-core'               => 'pivand-amn-core/pivand-amn-core.php',
 			'pivand-amn-case-file'          => 'pivand-amn-case-file/pivand-amn-case-file.php',
 			'pivand-amn-client-portal'      => 'pivand-amn-client-portal/pivand-amn-client-portal.php',
@@ -54,8 +53,6 @@ final class PAS_Dashboard_Updater {
 			'pivand-amn-sms-bridge'         => 'pivand-amn-sms-bridge/pivand-amn-sms-bridge.php',
 			'pivand-amn-smtp-mailer'        => 'pivand-amn-smtp-mailer/pivand-amn-smtp-mailer.php',
 			'pivand-amn-2fa'                => 'pivand-amn-2fa/pivand-amn-2fa.php',
-			'pivand-amn-content-writer'     => 'pivand-amn-content-writer/pivand-amn-content-writer.php',
-			'piwand-daily-feed'             => 'piwand-daily-feed/piwand-daily-feed.php',
 			'payvand-contact'               => 'payvand-contact/payvand-contact.php',
 			'payvand-amn-ui-kit'            => 'payvand-amn-ui-kit/payvand-amn-ui-kit.php',
 		);
@@ -109,33 +106,32 @@ final class PAS_Dashboard_Updater {
 		return self::token() !== '';
 	}
 
-	public static function auto_updates_enabled() {
-		return (bool) PAS_Dashboard_Permissions::feature( 'enable_auto_updates' );
-	}
-
 	/**
-	 * یک‌بار روشن‌کردن به‌روزرسانی خودکار برای سایت‌هایی که از نسخهٔ پیشین
-	 * ارتقا می‌یابند.
+	 * به‌روزرسانی خودکار فقط وقتی روشن است که مدیر خودش آن را در ماژول
+	 * «به‌روزرسانی‌ها» روشن و ذخیره کرده باشد (از ۲.۱۳.۰).
 	 *
-	 * پیش‌فرض نسخهٔ ۲.۱۰.۰ خاموش بود؛ تا مدیر تیکش نمی‌زد، نسخهٔ تازه فقط
-	 * پیشنهاد می‌شد و نصب دستی لازم داشت. این مهاجرت یک‌بار اجرا می‌شود و
-	 * نشانگر `updates_auto_defaulted` می‌گذارد؛ بنابراین اگر مدیر بعداً
-	 * خاموشش کند، در آپدیت‌های بعدی دوباره روشن نمی‌شود.
+	 * پیش‌فرض خاموش است. نسخه‌های ۲.۱۰.۱ تا ۲.۱۲.۶ با مهاجرت
+	 * `maybe_enable_auto_updates()` این گزینه را خودکار روشن و نشانگر
+	 * `updates_auto_defaulted` را ثبت می‌کردند؛ آن مهاجرت حذف شد و مقدار
+	 * روشنی که فقط از آن مهاجرت آمده (بدون نشانگر ذخیرهٔ مدیر
+	 * `updates_auto_admin_set`) دیگر اثری ندارد. خود گزینهٔ ذخیره‌شده دست
+	 * نمی‌خورد؛ مدیر با یک‌بار ذخیرهٔ فرم با تیک روشن، دوباره فعالش می‌کند.
+	 * دکمهٔ «به‌روزرسانی» دستی همیشه کار می‌کند.
 	 */
-	public static function maybe_enable_auto_updates() {
+	public static function auto_updates_enabled() {
 		$saved = get_option( PAS_DASHBOARD_OPTION, array() );
 		$saved = is_array( $saved ) ? $saved : array();
 
-		if ( ! empty( $saved['updates_auto_defaulted'] ) ) {
-			return;
+		if ( empty( $saved['enable_auto_updates'] ) ) {
+			return false;
 		}
 
-		$saved = array_merge( PAS_Dashboard_Permissions::default_settings(), $saved );
-		$saved['enable_auto_updates']    = true;
-		$saved['updates_auto_defaulted'] = '1';
+		// روشن‌شده فقط به دست مهاجرت قدیمی، نه با ذخیرهٔ مدیر ← خاموش حساب می‌شود.
+		if ( ! empty( $saved['updates_auto_defaulted'] ) && empty( $saved['updates_auto_admin_set'] ) ) {
+			return false;
+		}
 
-		update_option( PAS_DASHBOARD_OPTION, $saved );
-		self::clear_cache();
+		return (bool) PAS_Dashboard_Permissions::feature( 'enable_auto_updates' );
 	}
 
 	/* ── فهرست مخزن ────────────────────────────────────────────────────── */
@@ -496,7 +492,7 @@ final class PAS_Dashboard_Updater {
 				unset( $transient->no_update[ $plugin_file ] );
 				$transient->response[ $plugin_file ] = (object) $item;
 			} else {
-				// اگر آپدیتر اختصاصیِ خود افزونه (مثل GSO_Updater) نسخهٔ تازه‌تری ثبت کرده، پاکش نکن.
+				// اگر آپدیتر اختصاصیِ خود افزونه نسخهٔ تازه‌تری ثبت کرده، پاکش نکن.
 				$existing_ver = ( isset( $transient->response[ $plugin_file ]->new_version ) )
 					? (string) $transient->response[ $plugin_file ]->new_version
 					: '';
@@ -681,6 +677,8 @@ final class PAS_Dashboard_Updater {
 		$current['updates_repo']      = $repo;
 		$current['updates_branch']    = $branch;
 		$current['enable_auto_updates'] = ! empty( $post['enable_auto_updates'] );
+		// نشانگر تصمیم صریح مدیر؛ فقط همین ذخیره می‌تواند آپدیت خودکار را روشن کند.
+		$current['updates_auto_admin_set'] = '1';
 
 		if ( $clear_token ) {
 			$current['github_token'] = '';

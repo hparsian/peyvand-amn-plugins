@@ -476,36 +476,102 @@ final class Installer
         return $results;
     }
 
+    /** آپشن ثبت آخرین seed صفحه‌ها: ['panel'|'guide' => ['id','modified_gmt','hash','at']]. */
+    public const SEED_OPTION = 'zdp_page_seed_state';
+
+    /** نسخهٔ متن پیش‌فرض صفحهٔ راهنما (guide_page_content). */
+    public const GUIDE_CONTENT_VERSION = '2.2';
+
     /**
-     * اطمینان از وجود صفحه‌ی «/panel/» حاوی شورت‌کد پنل مراجع. اگر قبلاً از
-     * افزونه‌ی قدیمی صفحه‌ای با شورت‌کد custom_client_panel وجود دارد، آن را
-     * دست نمی‌زنیم (چون احتمالاً لینک‌های تبلیغاتی/پیامکی به همان صفحه اشاره
-     * دارند)؛ فقط اگر هیچ صفحه‌ای با هیچ‌کدام از دو شورت‌کد پیدا نشد، صفحه
-     * جدید می‌سازیم.
+     * ساخت صفحه‌های /panel/ و /panel-guide/ — از ۱.۲۵.۰ فقط هنگام فعال‌سازی
+     * افزونه ($context = 'activation') یا ارتقای نسخه ($context = 'upgrade').
      *
-     * باگ رفع‌شده: نسخه‌ی قبلی فقط چک می‌کرد که option زدپ_panel_page_id ست
-     * شده یا نه — نه اینکه صفحه‌ی متناظر با آن شناسه واقعاً هنوز وجود دارد.
-     * یعنی اگر ادمین صفحه‌ی پنل را از داخل وردپرس پاک (یا حتی فقط به Trash
-     * منتقل) می‌کرد، این option همچنان مقدار قدیمی را نگه می‌داشت و تابع
-     * همیشه زودهنگام return می‌شد — پس هیچ صفحه‌ی جایگزینی، نه با فعال/
-     * غیرفعال‌کردن پلاگین و نه با هیچ کار دیگری، دوباره ساخته نمی‌شد.
-     * الان به‌جای اعتماد کورکورانه به وجود option، با get_post() بررسی
-     * می‌شود که آن شناسه هنوز به یک صفحه‌ی publish واقعی اشاره می‌کند؛ اگر
-     * نه (پاک شده، Trash شده، یا نوع پستش عوض شده)، option قدیمی دور ریخته
-     * می‌شود و مسیر جست‌وجو/ساختِ صفحه‌ی جدید از نو اجرا می‌شود.
+     * دیگر هیچ «خودترمیمی» ساعتی یا هنگام ۴۰۴ وجود ندارد. قواعد:
+     *   - صفحه‌ای که مدیر Trash/پیش‌نویس/خصوصی کرده هرگز بازگردانده یا منتشر
+     *     نمی‌شود و نامکش دست نمی‌خورد.
+     *   - صفحه‌ای که مدیر برای همیشه پاک کرده، فقط با فعال‌سازی صریح دوبارهٔ
+     *     افزونه از نو ساخته می‌شود، نه با ارتقا.
+     *   - محتوای صفحه فقط وقتی بازنویسی می‌شود که خود افزونه آن را seed کرده
+     *     و از آن زمان ویرایش نشده باشد (post_modified_gmt و هش محتوا با
+     *     ثبت seed یکی باشد). صفحهٔ بدون ثبت seed (نصب‌های پیش از ۱.۲۵.۰)
+     *     ویرایش‌شده فرض می‌شود و دست نمی‌خورد.
+     *   - صفحه هرگز با عنوانش پیدا نمی‌شود؛ فقط با شناسهٔ ذخیره‌شده، شورت‌کد
+     *     (برای پنل) یا نامک منتشرشدهٔ panel-guide (برای راهنما).
      */
-    public static function ensure_booking_page_exists(): void
+    public static function seed_pages(string $context = 'upgrade'): void
+    {
+        self::ensure_booking_page_exists($context);
+        self::ensure_guide_page_exists($context);
+    }
+
+    /** @return array<string,array<string,mixed>> */
+    private static function seed_state(): array
+    {
+        $state = get_option(self::SEED_OPTION, []);
+
+        return is_array($state) ? $state : [];
+    }
+
+    /** ثبت وضعیت صفحه درست پس از نوشتن خود افزونه، برای تشخیص ویرایش بعدی مدیر. */
+    private static function record_seed(string $key, int $page_id): void
+    {
+        if (function_exists('clean_post_cache')) {
+            clean_post_cache($page_id);
+        }
+        $page = get_post($page_id);
+        if (!$page instanceof \WP_Post) {
+            return;
+        }
+
+        $state       = self::seed_state();
+        $state[$key] = [
+            'id'           => $page_id,
+            'modified_gmt' => (string) $page->post_modified_gmt,
+            'hash'         => md5((string) $page->post_content),
+            'at'           => time(),
+        ];
+        update_option(self::SEED_OPTION, $state, false);
+    }
+
+    /**
+     * آیا محتوای این صفحه را می‌توان با متن پیش‌فرض تازه جایگزین کرد؟ فقط اگر
+     * آخرین نوشتهٔ روی آن همان seed خود افزونه باشد.
+     */
+    public static function is_unmodified_seed(string $key, \WP_Post $page): bool
+    {
+        $state = self::seed_state()[$key] ?? null;
+        if (!is_array($state) || (int) ($state['id'] ?? 0) !== (int) $page->ID) {
+            return false;
+        }
+        if ((string) $page->post_modified_gmt > (string) ($state['modified_gmt'] ?? '')) {
+            return false;
+        }
+
+        return hash_equals((string) ($state['hash'] ?? ''), md5((string) $page->post_content));
+    }
+
+    /**
+     * اطمینان از وجود صفحه‌ی «/panel/» حاوی شورت‌کد پنل مراجع (فقط از
+     * seed_pages()). صفحهٔ ذخیره‌شده در هر وضعیتی (حتی Trash) مال مدیر است و
+     * دست نمی‌خورد؛ صفحهٔ کاملاً پاک‌شده فقط با فعال‌سازی دوباره ساخته می‌شود.
+     * صفحهٔ موجود فقط با شورت‌کد درون محتوایش پذیرفته می‌شود، نه با عنوان.
+     */
+    public static function ensure_booking_page_exists(string $context = 'upgrade'): void
     {
         $stored_id = (int) get_option('zdp_panel_page_id');
 
         if ($stored_id) {
             $stored_page = get_post($stored_id);
 
-            if ($stored_page && $stored_page->post_type === 'page' && $stored_page->post_status === 'publish') {
+            if ($stored_page instanceof \WP_Post && $stored_page->post_type === 'page') {
+                // منتشر، پیش‌نویس، خصوصی یا Trash: تصمیم مدیر است؛ هیچ بازگردانی‌ای نیست.
                 return;
             }
 
-            // شناسه‌ی ذخیره‌شده دیگر معتبر نیست (صفحه پاک/Trash شده)؛ باید از نو ساخته شود.
+            if ($context !== 'activation') {
+                return; // پاک‌شدن دائمی هم تصمیم مدیر است؛ فقط فعال‌سازی صریح دوباره می‌سازد.
+            }
+
             delete_option('zdp_panel_page_id');
             audit_log('panel_page_missing_recreating', ['old_page_id' => $stored_id]);
         }
@@ -514,7 +580,7 @@ final class Installer
         $existing = $wpdb->get_var(
             "SELECT ID FROM {$wpdb->posts}
              WHERE (post_content LIKE '%custom_client_panel%' OR post_content LIKE '%zdp_client_panel%')
-             AND post_status = 'publish' AND post_type = 'page' LIMIT 1"
+             AND post_status = 'publish' AND post_type = 'page' ORDER BY ID ASC LIMIT 1"
         );
 
         if ($existing) {
@@ -523,104 +589,85 @@ final class Installer
             return;
         }
 
-        $page_id = wp_insert_post([
+        $page_id = wp_insert_post(wp_slash([
             'post_title'   => 'پنل مراجعان',
             'post_name'    => 'panel',
             'post_content' => '[zdp_client_panel]',
             'post_status'  => 'publish',
             'post_type'    => 'page',
-        ]);
+        ]));
 
         if (!is_wp_error($page_id) && $page_id) {
             update_option('zdp_panel_page_id', (int) $page_id);
+            self::record_seed('panel', (int) $page_id);
             audit_log('panel_page_created', ['page_id' => $page_id]);
         }
     }
 
     /**
-     * اطمینان از وجود صفحه‌ی مستقل «راهنمای پنل». متن راهنما قبلاً پایین خودِ
-     * صفحه‌ی /panel/ (در محتوای همان صفحه) چاپ می‌شد؛ حالا در صفحه‌ی جدا با
-     * نشانی /panel-guide/ است و پنل در فوترش «راهنمای پنل» را به آن لینک
-     * می‌کند. اگر ادمین از قبل صفحه‌ای با عنوان «راهنمای پنل» یا نامک
-     * panel-guide دارد، همان استفاده می‌شود و صفحه‌ی تکراری ساخته نمی‌شود.
+     * اطمینان از وجود صفحه‌ی مستقل «راهنمای پنل» با نشانی /panel-guide/ (فقط
+     * از seed_pages()). صفحهٔ ذخیره‌شده در هر وضعیتی دست مدیر است: Trash یا
+     * پیش‌نویس هرگز منتشر نمی‌شود و نامکش اجباری عوض نمی‌شود. متن پیش‌فرض
+     * تازه فقط روی صفحهٔ منتشرشده‌ای می‌نشیند که از آخرین seed ویرایش نشده
+     * باشد. صفحهٔ موجود فقط با نامک منتشرشدهٔ panel-guide پذیرفته می‌شود.
      */
-    public static function ensure_guide_page_exists(): void
+    public static function ensure_guide_page_exists(string $context = 'upgrade'): void
     {
-        $content_ver = '2.2';
+        $content_ver = self::GUIDE_CONTENT_VERSION;
         $stored_id   = (int) get_option('zdp_guide_page_id');
+
         if ($stored_id > 0) {
             $page = get_post($stored_id);
-            if ($page && $page->post_type === 'page' && $page->post_status === 'publish') {
-                if (get_option('zdp_guide_content_version') !== $content_ver) {
-                    wp_update_post([
-                        'ID'           => $stored_id,
-                        'post_content' => self::guide_page_content(),
-                    ]);
+
+            if ($page instanceof \WP_Post && $page->post_type === 'page') {
+                if ($page->post_status === 'publish' && get_option('zdp_guide_content_version') !== $content_ver) {
+                    if (self::is_unmodified_seed('guide', $page)) {
+                        wp_update_post(wp_slash([
+                            'ID'           => $stored_id,
+                            'post_content' => self::guide_page_content(),
+                        ]));
+                        self::record_seed('guide', $stored_id);
+                        audit_log('guide_page_content_refreshed', ['page_id' => $stored_id, 'version' => $content_ver]);
+                    } else {
+                        audit_log('guide_page_content_kept', ['page_id' => $stored_id, 'version' => $content_ver]);
+                    }
                     update_option('zdp_guide_content_version', $content_ver);
                 }
+
                 return;
             }
-            if ($page && $page->post_type === 'page' && in_array($page->post_status, ['draft', 'pending', 'trash'], true)) {
-                wp_update_post([
-                    'ID'           => $stored_id,
-                    'post_name'    => 'panel-guide',
-                    'post_status'  => 'publish',
-                    'post_content' => self::guide_page_content(),
-                ]);
-                update_option('zdp_guide_content_version', $content_ver);
-                if (function_exists('flush_rewrite_rules')) {
-                    flush_rewrite_rules(false);
-                }
+
+            if ($context !== 'activation') {
                 return;
             }
+
             delete_option('zdp_guide_page_id');
         }
 
         global $wpdb;
-        $existing = $wpdb->get_row(
-            "SELECT ID, post_status FROM {$wpdb->posts}
-             WHERE post_type = 'page'
-             AND post_status IN ('publish', 'draft', 'pending', 'trash')
-             AND (post_name = 'panel-guide' OR post_title = 'راهنمای پنل')
-             ORDER BY FIELD(post_status, 'publish', 'draft', 'pending', 'trash'), ID ASC
-             LIMIT 1"
+        $existing = $wpdb->get_var(
+            "SELECT ID FROM {$wpdb->posts}
+             WHERE post_type = 'page' AND post_status = 'publish' AND post_name = 'panel-guide'
+             ORDER BY ID ASC LIMIT 1"
         );
         if ($existing) {
-            $existing_id = (int) $existing->ID;
-            $update      = ['ID' => $existing_id];
-            $dirty       = false;
-            if ($existing->post_status !== 'publish') {
-                $update['post_name']   = 'panel-guide';
-                $update['post_status'] = 'publish';
-                $dirty                 = true;
-            }
-            if (get_option('zdp_guide_content_version') !== $content_ver) {
-                $update['post_content'] = self::guide_page_content();
-                update_option('zdp_guide_content_version', $content_ver);
-                $dirty = true;
-            }
-            if ($dirty) {
-                wp_update_post($update);
-                if (function_exists('flush_rewrite_rules')) {
-                    flush_rewrite_rules(false);
-                }
-            }
-            update_option('zdp_guide_page_id', $existing_id);
+            // صفحهٔ خود مدیر است؛ فقط پذیرفته می‌شود و محتوایش دست نمی‌خورد.
+            update_option('zdp_guide_page_id', (int) $existing);
             return;
         }
 
-        $content = self::guide_page_content();
-        $page_id = wp_insert_post([
+        $page_id = wp_insert_post(wp_slash([
             'post_title'   => 'راهنمای پنل',
             'post_name'    => 'panel-guide',
-            'post_content' => $content,
+            'post_content' => self::guide_page_content(),
             'post_status'  => 'publish',
             'post_type'    => 'page',
-        ]);
+        ]));
 
         if (!is_wp_error($page_id) && $page_id) {
             update_option('zdp_guide_page_id', (int) $page_id);
             update_option('zdp_guide_content_version', $content_ver);
+            self::record_seed('guide', (int) $page_id);
             if (function_exists('flush_rewrite_rules')) {
                 flush_rewrite_rules(false);
             }
